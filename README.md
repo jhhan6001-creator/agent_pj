@@ -47,7 +47,7 @@ core/api_server.py                 (v0.4) FastAPI 지휘통제실 (REST + /ws/ev
 mcp_servers/http_runner.py         (v0.4) MCP 서버 Streamable HTTP 모드 + X-Lead-Token 인증
 mcp_servers/blackboard_server.py   (v0.4) 팀장 Antigravity 용 과제 현황/에스컬레이션 조회 + 경험 규칙 제안
 scripts/start_mcp_servers.py       (v0.4) HTTP MCP 서버 5종 일괄 실행 (127.0.0.1:8001~8005) + Antigravity 설정 생성
-dashboard/                         (v0.4) React + Vite + Tailwind + React Flow + Recharts 웹 지휘통제실 (dist/ 빌드 포함)
+dashboard/                         (v0.4) React + Vite + Tailwind + Recharts 웹 지휘통제실 (dist/ 빌드 포함, 디자인 기준은 dashboard/DESIGN.md)
 .agents/mcp_config.example.json    (v0.4) 팀장 Antigravity App MCP 설정 예시
 core/security.py                   (v0.5) Cloudflare Access 이메일/JWT 검증 미들웨어 + 사용자별 Rate Limiter
 core/ppt_watch.py                  (v0.5) PowerPoint COM 렌더링 표시 파일 (멈춘 PowerPoint 정리용)
@@ -115,7 +115,7 @@ PC·폰 확인: [docs/v0_91_PC_확인_가이드.md](docs/v0_91_PC_확인_가이�
 - **결과 PPT 터치 뷰어** (`MobileSlideViewer.tsx`, `react-zoom-pan-pinch` MIT): scroll-snap 캐러셀 · 핀치 줌 · 더블 탭 2배 · 전체 화면 · [이 슬라이드 보완 메모] → `POST /api/projects/{id}/slides/{n}/feedback` (Blackboard 이벤트 + Slack 스레드).
 - **당겨서 새로고침 · 복귀 재동기화** (`PullToRefresh.tsx`, `useMobileReconnect.ts`): visibilitychange/online/pageshow 시 무음 재조회 + 세션 확인 (WebSocket 재연결은 기존 `useEventStream`).
 - **Cloudflare Access 세션 만료 감지** (`lib/apiClient.ts`): 401 · HTML 응답 · 외부 리다이렉트 · 온라인 상태의 fetch 실패 → 상단 배너 [재인증하기].
-- **PWA**: `public/manifest.json`(standalone · #09090B), 아이콘 192/512/maskable/apple-touch, `viewport-fit=cover`, iOS 메타 태그, `manifest` 는 `crossorigin="use-credentials"`(Access 쿠키). `index.html` · `manifest.json` 은 `Cache-Control: no-cache`.
+- **PWA**: `public/manifest.json`(standalone · #F5F8FA), 아이콘 192/512/maskable/apple-touch, `viewport-fit=cover`, iOS 메타 태그, `manifest` 는 `crossorigin="use-credentials"`(Access 쿠키). `index.html` · `manifest.json` 은 `Cache-Control: no-cache`.
 - **모바일 CSS 안전장치** (`index.css`): `100dvh`, `env(safe-area-inset-*)`, 입력창 16px(iOS 자동 확대 방지), 44px 터치 타겟, 탭 하이라이트 제거 + `#1C1C21` 눌림.
 - 새 API: `POST /api/projects/{id}/notes` (아이디어방 메모), `POST /api/projects/{id}/slides/{n}/feedback`. DB 변경 없음.
 

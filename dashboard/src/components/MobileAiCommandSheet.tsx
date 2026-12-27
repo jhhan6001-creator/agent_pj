@@ -153,7 +153,7 @@ export default function MobileAiCommandSheet({ open, onClose, projects, initialP
   const tools = TOOLS.filter((t) => !t.perm || can(t.perm));
 
   return (
-    <MobileBottomSheet open={open} onClose={onClose} title="AI 지시" keyboardDock locked={busy}
+    <MobileBottomSheet open={open} onClose={onClose} title="AI 지시" keyboardDock locked={busy} fallback="[data-copilot-open]"
       footer={<div className="win-f"><button type="button" className="btn-primary" disabled={busy || !prompt.trim()} onClick={submit}>
         <Send className="h-4 w-4" aria-hidden />{busy ? "보내는 중…" : errorMsg ? "다시 보내기" : run}</button></div>}>
       <div className="cmd">

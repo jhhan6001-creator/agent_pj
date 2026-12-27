@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { IconKey, IconRisk } from "../components/icons/AxIcons";
 import { api, fmtAgo, type Credential, type Snippet } from "../api/client";
-import { RouteStop, type StopState } from "../components/ConnectRoute";
+import { RouteStop } from "../components/ConnectRoute";
 import CopyBox from "../components/CopyBox";
 import LoadState, { NotFresh } from "../components/LoadState";
 import { Disclosure, Fold } from "../components/motion";
@@ -14,6 +14,7 @@ import { ProviderMark, providerKey } from "../components/ProviderMark";
 import { SegChoice } from "../components/SegTabs";
 import { Step, Steps } from "../components/Steps";
 import { Dots, Empty } from "../components/ui";
+import type { StopState } from "../lib/connectView";
 import { useArmed } from "../hooks/useArmed";
 import useLoad from "../hooks/useLoad";
 

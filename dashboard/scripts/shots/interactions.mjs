@@ -964,6 +964,39 @@ const checks = {
       await ctx.close();
     }
   },
+  /** 4.30.0: 휴대폰 「내 AI 연결」 시트. 읽기만 하고, 못 읽었을 때 연결이 없다고 말하지 않는다 */
+  async "connect"(ok) {
+    const writes = [];
+    const show = async (routes = {}) => {
+      const o = await open(PHONE, { hash: "home", scenario: "connected", routes });
+      o.page.on("request", (r) => { if (r.method() !== "GET" && r.url().includes("/api/me/connect")) writes.push(r.url()); });
+      await o.page.locator("[data-copilot-open]").click();
+      await o.page.locator(PANEL).getByRole("button", { name: "연결 정보" }).click();
+      const sheet = o.page.getByRole("dialog", { name: "내 AI 연결" });
+      await sheet.waitFor({ timeout: 4000 });
+      await o.page.waitForTimeout(700);
+      return { ...o, sheet, text: (await sheet.innerText()).replace(/\s+/g, " ") };
+    };
+    const a = await show();
+    ok("다음 요청을 맡을 구독을 말한다", a.text.includes("다음 요청은 GPT가 맡습니다."), a.text.slice(0, 120));
+    ok("코파일럿은 닫히고 시트만 남는다", (await a.page.locator(PANEL).count()) === 0);
+    ok("내 PC와 구독이 연결 화면과 같은 순서로 선다", (await a.sheet.locator(".route-name h3").allInnerTexts()).map((t) => t.split(/\s/)[0]).join() === "SYN-PC,GPT,Claude,Gemini", (await a.sheet.locator(".route-name h3").allInnerTexts()).join());
+    await a.page.keyboard.press("Escape");
+    await a.sheet.waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+    ok("닫으면 초점이 코파일럿 단추로 간다", (await active(a.page)) === "copilot-open", await active(a.page));
+    await a.page.locator("[data-copilot-open]").click();
+    await a.page.locator(PANEL).getByRole("button", { name: "연결 정보" }).click();
+    await a.sheet.getByRole("button", { name: "내 AI 연결 열기" }).click();
+    await a.page.waitForTimeout(700);
+    ok("전체 화면으로 이어진다", (await a.page.evaluate(() => location.hash)).includes("models") && (await a.sheet.count()) === 0, await a.page.evaluate(() => location.hash));
+    ok("새 화면의 제목에서 읽기 시작한다", /^H1:/.test(await active(a.page)), await active(a.page));
+    ok("오류 없음", !a.errors.length, a.errors[0]);
+    await a.ctx.close();
+    const lost = await show({ "^/api/me/connect$": 503 });
+    ok("못 읽으면 연결이 없다고 하지 않는다", lost.text.includes("PC 연결은 서버에 그대로 남아 있습니다.") && !/연결 전|꺼짐|로그인 필요/.test(lost.text), lost.text.slice(0, 160));
+    await lost.ctx.close();
+    ok("휴대폰에서는 연결을 바꾸지 않는다", !writes.length, writes[0]);
+  },
   /** 4.30.0: 휴대폰의 라이브 오피스는 캐릭터가 손끝보다 작다. 그림을 누르면 가장 가까운 캐릭터가 골라지고, 키보드는 캐릭터 단추로 간다 */
   async "office"(ok) {
     const { ctx, page, errors } = await open(PHONE, { hash: "office" });

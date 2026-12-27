@@ -14,14 +14,14 @@ import { ProviderMark } from "../components/ProviderMark";
 import { StatusMark, type MarkShape } from "../components/Glyphs";
 import { GuideConnect } from "../components/GuideArt";
 import { useIsMobile } from "../hooks/useIsMobile";
-import { EXPIRED_KEEP_TEXT, loggedInOn, usableProviders, usageLimits } from "../lib/connectView";
-import { SESSION_EXPIRED, AUTO_ROUTE, fmtDay, fmtNear } from "../api/client";
+import useConnectStatus from "../hooks/useConnectStatus";
+import { jobName, jobSay, keepText, loggedInOn, olderThan, planText, readPc, readProvider, readyDevice, usableProviders, type StopState } from "../lib/connectView";
+import { AUTO_ROUTE, fmtDay, fmtNear } from "../api/client";
 import { useFlip } from "../lib/flip";
-import { LimitMeters, RouteStop, type StopState } from "../components/ConnectRoute";
+import { LimitMeters, RouteNow, RouteStop } from "../components/ConnectRoute";
 import { MyDevicesPanel } from "../components/MyDevices";
 import { Disclosure } from "../components/motion";
 import LoadState, { LoadFail, NotFresh, STALE } from "../components/LoadState";
-import { sentence } from "../lib/dialogText";
 import useLoad from "../hooks/useLoad";
 import { ask } from "../lib/ask";
 
@@ -170,30 +170,6 @@ function EngineRow({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCha
     </RouteStop>
   );
 }
-
-/** 내 PC(Connect) 상태. 로그인 · 확인 요청이 진행 중이면 3초, 아니면 15초마다 다시 읽는다. */
-function useConnectStatus(revision: number) {
-  const [data, setData] = useState<ConnectStatus | null>(null);
-  const [error, setError] = useState("");
-  const seq = useRef(0);
-  const refresh = useCallback(async () => {
-    const cur = ++seq.current;
-    try { const s = await api.connectStatus(); if (cur === seq.current) { setData(s); setError(""); } }
-    catch (e) { if (cur === seq.current) setError(e instanceof Error ? e.message : "PC 상태를 불러오지 못했습니다."); }
-  }, []);
-  const busyJob = !!data?.devices.some((d) => d.job && ["pending", "running"].includes(d.job.state));
-  const fast = busyJob || !!data?.pending;
-  useEffect(() => {
-    refresh();
-    const t = window.setInterval(refresh, fast ? 3000 : 15000);
-    return () => { seq.current++; window.clearInterval(t); };
-  }, [refresh, fast, revision]);
-  return { data, error, refresh };
-}
-
-/** 못 읽은 까닭 뒤에 늘 붙는 말: 화면이 못 읽었을 뿐 PC 연결은 살아 있다 */
-const KEEP = "PC 연결은 서버에 그대로 남아 있습니다.";
-const keepText = (why: string) => !why ? "" : !navigator.onLine ? `인터넷 연결이 끊겼습니다. ${KEEP}` : why === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : `${sentence(why)} ${KEEP}`;
 
 type Tab = "subs" | "pc" | "adv";
 const TAB_KEY = "rdax.aiTab";
@@ -362,14 +338,6 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
     catch (e) { toast(e instanceof Error ? e.message : "다시 시도하세요.", "err"); }
     finally { setBusy(false); }
   };
-  const jobTitle = (j: NonNullable<ConnectStatus["devices"][number]["job"]>) => {
-    const who = j.provider === "agy" ? "Gemini" : j.provider === "claude" ? "Claude" : "GPT";
-    if (j.kind === "install") return `${who} 설치`;
-    if (j.kind === "login") return `${who} 로그인`;
-    if (j.kind === "status") return `${who} 계정 확인`;
-    if (j.check) return j.auto ? `${who} 응답 확인 (로그인 후 자동)` : `${who} 응답 확인`;
-    return who;
-  };
   const none = !!data && !data.codex_allowed && !data.claude_allowed && !data.agy_allowed;
   /** 한 PC를 펼친 자리: 이 PC를 쓸지 · 등록 · 최근 요청이나 직접 질문 */
   const detail = (d: Device) => data && (
@@ -402,8 +370,8 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
       </section>
       {d.job ? <section aria-live="polite">
         <h4 className="part-h">최근 요청</h4>
-        <p className="flex items-center gap-2 text-t4 text-fg-strong"><ProviderMark provider={d.job.provider} size={16} />{jobTitle(d.job)}</p>
-        <p className="part-note">{d.job.check && d.job.state === "complete" ? "PC에서 답변을 받았습니다." : (d.job.kind === "login" || d.job.kind === "status") && d.job.state === "complete" ? "PC에서 계정을 보고했습니다." : jobLabel[d.job.state]}</p>
+        <p className="flex items-center gap-2 text-t4 text-fg-strong"><ProviderMark provider={d.job.provider} size={16} />{jobName(d.job)}</p>
+        <p className="part-note">{d.job.check && d.job.state === "complete" ? "PC에서 답변을 받았습니다." : (d.job.kind === "login" || d.job.kind === "status") && d.job.state === "complete" ? "PC에서 계정을 보고했습니다." : <Dots items={[jobSay(d, d.job).word, jobSay(d, d.job).more]} />}</p>
         {!d.job.kind || d.job.kind === "ask" || d.job.kind === "check" ? <p className="mt-2 whitespace-pre-wrap break-words text-t4 text-fg">{d.job.prompt}</p> : null}
         {d.job.answer && <div className="mt-2 whitespace-pre-wrap break-words border-t border-line pt-3 text-t4 text-fg">{d.job.answer}</div>}
         {d.job.state !== "running" && (!d.job.ax || d.job.state === "pending") && <button className="btn-ghost mt-3" disabled={busy}
@@ -460,22 +428,6 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
   );
 }
 
-const jobLabel: Record<string, string> = {
-  pending: "PC 확인 대기 · Connect가 요청을 받으면 알림이 표시됩니다.",
-  running: "실행 또는 결과 공유 검토 중 · 중복 요청하지 마세요.",
-  decline: "PC에서 실행을 거절했습니다.",
-  withheld: "PC에서 결과를 공유하지 않았습니다.",
-  quota: "GPT 한도 도달 · Claude 사용 권한을 확인하세요.",
-  failed: "PC에서 실행 실패 · 로그인과 사용 한도를 확인하세요.",
-  complete: "PC에서 공유한 답변",
-};
-
-function olderThan(version: string, than: string) {
-  const a = version.split(".").map(Number), b = than.split(".").map(Number);
-  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
-  return false;
-}
-
 /** Connect 설치 + 1회용 연결 코드. 「내 PC」 탭과 Claude 연결 카드가 함께 쓴다. */
 function PairSteps({ data, toast, onChanged }: { data: ConnectStatus; toast: Toast; onChanged: () => void }) {
   const [code, setCode] = useState("");
@@ -512,16 +464,6 @@ function PairSteps({ data, toast, onChanged }: { data: ConnectStatus; toast: Toa
     </Steps>
   );
 }
-
-const PLAN_LABEL: Record<string, string> = {
-  max: "Max", pro: "Pro", plus: "Plus", team: "Team", enterprise: "Enterprise", free: "Free", business: "Business",
-  // Platform 1.10.0: Codex app-server planType (밑줄은 서버에서 하이픈으로 바꿔 저장)
-  go: "Go", prolite: "Pro Lite", promax: "Pro Max", edu: "Edu", "edu-plus": "Edu Plus", "edu-pro": "Edu Pro",
-  "self-serve-business-prolite": "Business", "self-serve-business-usage-based": "Business (사용량 기반)",
-  "enterprise-cbp-usage-based": "Enterprise", "enterprise-cbp-automation": "Enterprise", ent26: "Enterprise",
-  "hc-consumption": "Enterprise", finserv: "Enterprise", law: "Enterprise", sci: "Science", "sci-plus": "Science Plus",
-};
-const planText = (brand: string, plan?: string) => (plan ? `${brand} ${PLAN_LABEL[plan] ?? plan}` : "");
 
 /** 사용 모델 · 노력 정도. 바꾸는 즉시 저장하고 다음 요청부터 적용된다. */
 function ModelPicker({ provider, pc, toast, onSaved }: { provider: "codex" | "claude" | "agy"; pc: ConnectStatus | null; toast: Toast; onSaved: () => void }) {
@@ -579,19 +521,11 @@ const Waiting = ({ children }: { children: ReactNode }) => (
   <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />{children}</span>
 );
 
-/** Platform 1.10.0: 구독 연결에 쓸 내 PC. 최신 Connect 를 실행 중인 온라인 PC 만 고른다(사용 PC → 계정 PC → 첫 PC). */
-function readyDevice(pc: ConnectStatus | null, prefer?: string) {
-  const current = (pc?.devices ?? []).filter((d) => d.version === pc?.version && d.online);
-  return current.find((d) => d.id === pc?.route) ?? current.find((d) => d.id === prefer)
-    ?? (pc?.route === AUTO_ROUTE ? current.find((d) => d.logins?.codex || d.logins?.claude || d.logins?.agy) : undefined) ?? current[0];
-}
-
 /** 길의 첫 자리: 내 PC. 여기에 불이 들어와야 구독을 연결할 수 있다. 다른 구독과 함께 쓰는 실행 방식(승인)도 이 자리에서 정한다 */
 function PcStop({ pc, toast, reload, onOpenPc, onPath }: { pc: ConnectStatus; toast: Toast; reload: () => void; onOpenPc: () => void; onPath: boolean }) {
   const mobile = useIsMobile();
   const devices = pc.devices;
-  const device = readyDevice(pc);
-  const older = devices.find((d) => d.online && olderThan(d.version, pc.version));
+  const { device, older, state, word, sub, name } = readPc(pc);
   const [open, setOpen] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const shown = open ?? !device; // 할 일이 있으면(아직 연결 전 · 꺼짐 · 업데이트) 열어 둔다
@@ -605,9 +539,6 @@ function PcStop({ pc, toast, reload, onOpenPc, onPath }: { pc: ConnectStatus; to
       toast("이 PC의 전체 구독 작업 설정을 변경했습니다.", "info"); reload();
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
   };
-  const [state, word, sub]: [StopState, string, ReactNode] = device ? ["done", "켜짐", `RD-AX Connect v${device.version}`]
-    : older ? ["warn", "업데이트 필요", `RD-AX Connect v${older.version} → v${pc.version}`]
-    : devices.length ? ["off", "꺼짐", "PC에서 RD-AX Connect를 켜면 바로 이어집니다."] : ["off", "연결 전", "처음 한 번만 프로그램을 설치하고 연결합니다."];
   let body: ReactNode;
   if (device) body = (
     <div className="route-cols">
@@ -631,7 +562,7 @@ function PcStop({ pc, toast, reload, onOpenPc, onPath }: { pc: ConnectStatus; to
       {mobile ? <p className="part-note">PC 등록은 회사 PC의 대시보드에서 진행하세요.</p> : <PairSteps data={pc} toast={toast} onChanged={reload} />}
     </div>);
   return (
-    <RouteStop id="route-pc" onPath={onPath} mark={<IconDevice className="h-[22px] w-[22px]" />} name={(device ?? older ?? devices[0])?.hostname ?? "내 PC"} rank={devices.length ? "내 PC" : undefined}
+    <RouteStop id="route-pc" onPath={onPath} mark={<IconDevice className="h-[22px] w-[22px]" />} name={name} rank={devices.length ? "내 PC" : undefined}
       sub={sub} state={state} word={word} actions={devices.length ? <button className="btn-quiet touch" onClick={onOpenPc}>PC 관리</button> : undefined}
       toggle={{ text: device ? "설정" : "방법", open: shown, onToggle: () => setOpen(!shown) }}>{body}</RouteStop>
   );
@@ -641,24 +572,18 @@ function PcStop({ pc, toast, reload, onOpenPc, onPath }: { pc: ConnectStatus; to
  *  ① PC 켜짐 ② 계정 로그인 ③ 마지막 응답 확인 ④ 최근 AX 작업(서버가 끝난 작업을 약 5분만 보관하므로 그 안의 것만).
  *  작업이 실패해도 계정 연결이 끊겼다고 쓰지 않는다. */
 type Layer = { k: string; s: "ok" | "warn" | "bad" | "off" | "busy"; v: ReactNode };
-const JOB_STATE: Record<string, [Layer["s"], string]> = {
-  pending: ["busy", "PC에서 승인 대기"], running: ["busy", "PC에서 실행 중"], complete: ["ok", "성공 · 결과 전송됨"],
-  withheld: ["ok", "완료 · 결과는 PC에만 보관"], decline: ["warn", "PC에서 거절함"], quota: ["warn", "GPT 한도 도달 · Claude로 이어 감"],
-  failed: ["bad", "실패"],
-};
+const LAYER: Record<StopState, Layer["s"]> = { done: "ok", busy: "busy", warn: "warn", fail: "bad", off: "off" };
 export function connectLayers(provider: Provider, device: Device | undefined, loggedIn: boolean, acctAt: number | undefined,
   lastCheck: { ok: boolean; detail: string; checked_at: number } | undefined, checking: boolean): Layer[] {
   const job = device?.job && device.job.provider === provider && (device.job.kind ?? "ask") === "ask" && !device.job.check ? device.job : null;
-  const js = job ? JOB_STATE[job.state] ?? ["off", job.state] : null;
-  const failure = (job as { failure?: string } | null)?.failure;
+  const say = job && jobSay(device!, job);
   return [
     { k: "내 PC", s: device ? (device.online ? "ok" : "off") : "off", v: device ? `${device.hostname} · ${device.online ? "켜짐" : "꺼짐"}` : "연결 전" },
     { k: "계정 로그인", s: loggedIn ? "ok" : "off", v: loggedIn ? `확인됨${acctAt ? ` · ${ago(acctAt)}` : ""}` : "로그인 전" },
     { k: "응답 확인", s: checking ? "busy" : lastCheck ? (lastCheck.ok ? "ok" : "bad") : "off",
       v: checking ? "확인 중" : lastCheck ? `${lastCheck.ok ? "답변 받음" : lastCheck.detail} · ${ago(lastCheck.checked_at)}` : "아직 확인 전" },
-    { k: "최근 AX 작업", s: js ? js[0] : "off",
-      v: js ? <>{js[1]}{job!.state === "failed" && <span className="block text-xs text-fg-muted">
-        {failure ? `${failure} · ` : ""}계정 연결은 그대로입니다. PC의 RD-AX Connect 창에서 내용을 확인하고 대시보드에서 다시 요청하세요.</span>}</>
+    { k: "최근 AX 작업", s: say ? LAYER[say.state] : "off",
+      v: say ? <>{say.word}<span className="block text-xs text-fg-muted">{say.more}{say.state === "fail" && " 계정 연결은 그대로입니다. PC의 RD-AX Connect 창에서 내용을 확인하고 대시보드에서 다시 요청하세요."}</span></>
         : "최근 5분 안의 기록 없음" },
   ];
 }
@@ -695,27 +620,11 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
   const mobile = useIsMobile();
   const b = BRAND[provider];
   const [busy, setBusy] = useState("");
-  const latest = pc?.accounts?.[provider];
-  const device = pc?.devices.find(d => d.online && d.job?.provider === provider && ["login","check","install"].includes(d.job.kind || ""))
-    ?? readyDevice(pc, latest?.device);
-  const local = device?.accounts?.[provider];
-  const acct = device && local ? {...local, device: device.id, hostname: device.hostname} : latest;
-  const allowed = pc[`${provider}_allowed`];
+  const { latest, device, acct, allowed, needsSetup, job, checkJob, installing, loginWaiting, loggedIn, on, lastCheck, checkFailed, limits, state, word } = readProvider(pc, provider);
   const eachTime = device?.approval?.[provider] ?? provider === "agy";
-  const installAllowed = pc?.install_allowed?.[provider];
+  const installAllowed = pc.install_allowed?.[provider];
   const install = () => device && act("install", () => api.installProvider(device.id, provider, mobile), "PC의 설치 요청을 확인하세요.");
-  const mine = device?.job && (device.job.provider === provider || device.job.batch?.includes(provider)) ? device.job : null;
   const missing = acct?.installed === false;
-  const job = mine && (mine.kind === "login" || mine.kind === "status" || mine.kind === "install") ? mine : null;
-  const checkJob = mine?.check && ["pending", "running"].includes(mine.state) ? mine : null;
-  const installing = !!job && job.kind === "install" && ["pending", "running"].includes(job.state);
-  const loginWaiting = !!job && job.kind === "login" && ["pending", "running"].includes(job.state);
-  const loggedIn = !!acct?.logged_in && !!device && loggedInOn(pc, device, provider);
-  const on = loggedIn && (pc?.route === device!.id || pc?.route === AUTO_ROUTE);
-  const check = pc?.checks?.[provider];
-  const lastCheck = device && check && (check.device ? check.device === device.id : check.hostname === device.hostname)
-    ? check : undefined;
-  const checkFailed = !!lastCheck && !lastCheck.ok && !checkJob;
   const canRecheck = !device?.job || ((!!device.job.check || ["install","login","status"].includes(device.job.kind || "")) && !["pending", "running"].includes(device.job.state));
 
   const act = async (kind: string, task: () => Promise<unknown>, msg?: string) => {
@@ -735,25 +644,15 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
     act("off", () => api.routeConnect(""));
   };
 
-  const needsGeminiSetup = provider === "agy" && pc?.agy_availability === "setup_required";
-  const [state, word]: [StopState, string] = needsGeminiSetup ? ["warn", "서버 활성화 필요"]
-    : !allowed ? ["off", "사용 제한"]
-    : installing ? ["busy", job.state === "pending" ? "PC 설치 승인 대기" : "설치 중"]
-    : job && ["failed", "decline"].includes(job.state) && (job.kind !== "install" || !acct?.installed) ? ["warn", "확인 필요"]
-    : loginWaiting ? ["busy", "로그인 중"] : checkJob ? ["busy", "응답 확인 중"]
-    : checkFailed ? ["warn", "응답 확인 실패"]
-    : on ? (lastCheck?.ok ? ["done", "연결됨"] : ["warn", "응답 미확인"])
-    : loggedIn ? ["warn", "사용 꺼짐"] : ["off", acct?.installed === false ? "설치 안 됨" : acct?.installed ? "로그인 필요" : "연결 전"];
-  const limits = loggedIn ? usageLimits(provider, local?.usage) : [];
   const spin = (kind: string) => busy === kind && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />;
   const updateRequired = latest?.device === device?.id && latest?.method === "update_required";
   const failedJob = !!job && !loggedIn && ["failed", "decline"].includes(job.state);
 
   let body: ReactNode;
-  if (needsGeminiSetup) body = <p className="part-note">서버에서 Gemini 개인 구독 연결을 아직 활성화하지 않았습니다. 운영 설정이 적용되면 연결할 수 있습니다.</p>;
+  if (needsSetup) body = <p className="part-note">서버에서 Gemini 개인 구독 연결을 아직 활성화하지 않았습니다. 운영 설정이 적용되면 연결할 수 있습니다.</p>;
   else if (!allowed) body = <p className="part-note">관리자가 {b.label} 개인 구독 사용을 제한했습니다. 관리자에게 요청하세요.</p>;
   else if (!device) body = <p className="part-note">내 PC를 먼저 연결하면 이 구독을 연결할 수 있습니다.</p>;
-  else if (installing) body = <div role="status" className="space-y-3">
+  else if (installing && job) body = <div role="status" className="space-y-3">
     <p className="part-note">{job.state === "pending"
       ? <>{device.hostname} 화면에 설치 확인 창이 뜹니다(최대 15초). <b className="font-semibold text-fg-strong">[{job.batch?.length ? "모두 설치" : "설치"}]</b>를 한 번 누르세요.</>
       : <>{device.hostname}에서 설치하는 중입니다. 몇 분 걸릴 수 있습니다. 끝나면 로그인이 이어집니다.</>}</p>
@@ -790,7 +689,7 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
     </div>);
   else body = (
     <div className="space-y-3">
-      {checkFailed && <p className="part-note text-danger">{lastCheck.detail}</p>}
+      {checkFailed && <p className="part-note text-danger">{lastCheck?.detail}</p>}
       <p className="part-note max-w-[46rem]">{missing
         ? <><b className="font-semibold text-fg-strong">{device.hostname}</b>에 {b.cli}가 없습니다. {installAllowed
           ? "버튼을 누르고 PC에 뜨는 확인 창에서 [설치]를 누르면 설치부터 로그인까지 이어집니다."
@@ -822,7 +721,7 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
   const [open, setOpen] = useState<boolean | null>(null);
   useEffect(() => { setOpen(null); }, [must]);
   const shown = !sorting && (open ?? must);
-  const ready = !!device && !!allowed && !needsGeminiSetup;
+  const ready = !!device && !!allowed && !needsSetup;
   const main = solo ? "btn-primary touch" : "btn-ghost touch";
   const actions = sorting ? sorting.actions : !ready || installing || loginWaiting ? undefined
     : !loggedIn ? ((!missing || installAllowed) && !mobile && <button className={main} disabled={!!busy || !canRecheck} aria-label={missing ? `${b.cli} 설치하고 연결` : b.title}
@@ -832,8 +731,8 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
   const checking = checkJob && (checkJob.auto ? `${device!.hostname}에서 짧은 확인 질문으로 응답을 확인하는 중입니다.`
     : checkJob.state === "pending" ? "PC의 RD-AX Connect 창에서 ‘확인 실행’을 눌러 승인하세요." : "PC에서 답변을 기다리는 중입니다.");
   const sub = checking ? <span role="status">{checking}</span>
-    : checkFailed && loggedIn ? lastCheck.detail
-    : loggedIn ? <Dots items={[<Soft key="who">{acct!.account || `${b.plan} 로그인 확인됨`}</Soft>, provider !== "agy" && planText(b.plan, acct!.plan)]} />
+    : checkFailed && loggedIn ? lastCheck?.detail
+    : loggedIn ? <Dots items={[<Soft key="who">{acct!.account || `${b.plan} 로그인 확인됨`}</Soft>, planText(provider, acct!.plan)]} />
     : updateRequired ? "Antigravity CLI 1.5.22 이상으로 업데이트하세요." : b.sub;
   return (
     <RouteStop id={`route-${provider}`} lead={lead} onPath={onPath} mark={<ProviderMark provider={b.mark} size={26} />} name={b.label} rank={`${rank}순위`} sub={sub} state={state} word={word}
@@ -934,11 +833,6 @@ function SubscriptionHub({ toast, revision, onOpenPc, onOpenAdv }: { toast: Toas
   ) : undefined;
   // 연결할 구독이 둘 이상이면 차례로 이어 주는 한 단추(SetupAll), 하나면 그 줄의 단추가 이 화면의 주 단추다
   const waiting = pc && readyPc ? saved.filter((p) => pc[`${p}_allowed`] && !(p === "agy" && pc.agy_availability === "setup_required") && !loggedInOn(pc, readyPc, p)) : [];
-  const now = !pc ? null : usable.length
-    ? <Dots items={[<>AX 작업은 지금 <b>{BRAND[usable[0]].label}</b>로 실행됩니다</>, `내 PC ${readyPc!.hostname}`, usable[1] && `다음: ${BRAND[usable[1]].label}`]} />
-    : !readyPc ? <>지금 응답할 수 있는 내 PC가 없습니다. 내 PC를 연결하거나 켜면 실제 실행 경로가 여기에 표시됩니다.</>
-    : waiting.length < saved.length && saved.some((p) => loggedInOn(pc, readyPc, p)) ? <>PC에는 로그인되어 있지만 AX 작업에 아직 쓰지 않습니다. 쓸 구독의 줄에서 사용을 켜세요.</>
-    : <>내 PC는 준비되었습니다. 구독을 하나 이상 연결하면 실제 실행 경로가 여기에 표시됩니다.</>;
   return (
     <section className="px-7 py-5 max-md:px-4 max-md:py-4" aria-labelledby="sub-hub">
       <article className="panel">
@@ -953,7 +847,7 @@ function SubscriptionHub({ toast, revision, onOpenPc, onOpenAdv }: { toast: Toas
             : <button type="button" className="btn-quiet" onClick={() => setDraft(saved)}><ArrowUpDown className="h-4 w-4" strokeWidth={1.75} />순서 바꾸기</button>)}
           {draft
             ? <p className="route-now" aria-live="polite">다음 PC 요청부터 <b>{draft.map((p, k) => `${k + 1}순위 ${BRAND[p].label}`).join(" · ")}</b> 순서로 실행됩니다.</p>
-            : now && <p className="route-now" aria-live="polite">{now}</p>}
+            : pc && <p className="route-now" aria-live="polite"><RouteNow pc={pc} order={saved} mobile={mobile} /></p>}
         </header>
         {!pc && <LoadState what="연결 상태를" lost={keepText(error)} retry={refresh} rows={4} cols={[2.4, 10, 14, 6]} />}
         {pc && !draft && waiting.length > 1 && <SetupAll pc={pc} order={saved} toast={toast} refresh={refresh} />}

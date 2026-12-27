@@ -202,7 +202,8 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
       </div>
     ));
   } else if (inspect === "bottlenecks") {
-    const items = bottlenecks?.items ?? [], wait = part("bn", "병목 목록을");
+    const items = bottlenecks?.items ?? [];
+    const wait = can("view_milestones_meetings") ? part("bn", "병목 목록을") : <Empty compact art="locked">병목은 「필요 미팅 · 작은 마일스톤 보기」 권한이 있어야 보입니다. 팀장에게 요청하세요.</Empty>;
     name = "병목 · 지연"; count = wait ? "" : `${items.length}건`;
     kicker = items.length > 1 ? "오래 걸린 순서입니다" : undefined;
     body = wait ?? (

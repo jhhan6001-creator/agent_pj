@@ -476,7 +476,7 @@ export interface ConnectStatus {
     accounts?: Partial<Record<LocalProvider, Pick<ConnectAccount,"account"|"plan"|"logged_in"|"checked_at"> & {
       installed?: boolean | null; usage?: {group: string; window:"5h"|"weekly"; remaining:number; resets_at:string; observed_at?:string}[];
     }>>;
-    ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean; /** 4.27.0: 한 번에 설치하는 공급자 목록 */ batch?: LocalProvider[] } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number;
+    ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean; /** 4.27.0: 한 번에 설치하는 공급자 목록 */ batch?: LocalProvider[]; /** 실패한 까닭 */ failure?: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number;
     /** 1.17.0: 이 기기에 로그인된 구독 · 마지막으로 AX 작업을 마친 시각(초, 없으면 0) */
     logins?: Partial<Record<LocalProvider, boolean>>; last_used?: number }[];
   /** Platform 1.8.0: 사용자가 누른 응답 확인 결과 (공급자별 마지막 1건) */

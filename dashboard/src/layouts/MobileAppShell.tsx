@@ -83,7 +83,7 @@ function CopilotButton({ connected }: { connected: boolean }) {
 type Quick = "" | "idea" | "milestone" | "photo" | "voice";
 const todayStr = () => new Date().toLocaleDateString("sv-SE");
 
-export default function MobileAppShell({ route, go, projects, connected, health, children, toast, onChanged }: ShellProps) {
+export default function MobileAppShell({ route, go, projects, connected, children, toast, onChanged }: ShellProps) {
   const { me, can } = useAuth();
   const [switcher, setSwitcher] = useState(false);
 
@@ -186,7 +186,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           <div className="flex shrink-0 items-center gap-1.5 pr-1">
             <AiHeaderChip open={(id) => go({ page: "project", id })} />
             <CopilotButton connected={connected} />
-            <AiQuickSheet compact hideTrigger connected={connected} mock={health?.mock} onOpenFull={() => go({ page: "models" })} />
+            <AiQuickSheet onOpenFull={() => go({ page: "models" })} />
             <AccountButton go={go} />
           </div>
         </div>

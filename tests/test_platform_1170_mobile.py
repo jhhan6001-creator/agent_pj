@@ -14,7 +14,8 @@ def test_mobile_header_removes_redundant_clock_and_unifies_chip():
     shell = read("layouts/MobileAppShell.tsx")
     assert "import SeoulClock" not in shell
     assert "<SeoulClock" not in shell
-    assert "<AiQuickSheet compact" in shell
+    # 4.30.0 (ADR 050): 4.19.0 부터 그리지 않던 머리 단추를 지우고 시트만 남겼다. 코파일럿의 「연결 정보」가 연다
+    assert "<AiQuickSheet onOpenFull" in shell
     assert "line-clamp-2" in shell and "break-keep" in shell
     assert "MobileAiCommandSheet" in shell
 

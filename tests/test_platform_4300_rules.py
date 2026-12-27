@@ -119,7 +119,7 @@ def test_panels_and_figures_have_one_look():
 
 @needs_node
 def test_sizes_and_corners_stay_on_the_scale(code):
-    """글자 크기와 모서리 반경은 DESIGN.md 에 적은 단계만 쓴다. 한때 글자는 15가지, 반경은 19가지까지 늘어나 화면마다 제목 크기가 달랐다."""
+    """글자 크기와 모서리 반경은 DESIGN.md 에 적은 단계만 쓴다. 4.28.1 에서는 글자가 18가지, 반경이 12가지라 화면마다 제목 크기가 달랐다."""
     doc = (DASH / "DESIGN.md").read_text(encoding="utf-8")
     steps = set(re.findall(r'fontSize: "([\d.]+rem)"', doc))
     corners = set(re.findall(r'"(\d+px)"', doc.split("\nrounded:\n")[1].split("\nspacing:")[0]))

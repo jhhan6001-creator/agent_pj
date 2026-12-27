@@ -26,6 +26,8 @@
 | 변경 이력 | [기록](../core/change_log.py)(저장소가 같은 거래에서 적는다), [조회](../core/change_routes.py), [화면](../dashboard/src/components/ChangeHistory.tsx). 저장 주소를 더하면 [시험](../tests/test_platform_4290_changes.py)의 목록에 적는다. [ADR 049](adr/049-change-history-accounts-thumbnails.md) |
 | 내 계정 · 접속 중인 사람 | [계정 칸](../dashboard/src/components/AccountCard.tsx), [사람 표시](../dashboard/src/components/People.tsx), [접속 상태](../core/system_monitor.py) |
 | 과제 썸네일 | [저장과 권한](../core/project_thumbs.py), [표시](../dashboard/src/components/ProjectThumb.tsx), [올리기](../dashboard/src/components/ThumbDialog.tsx) |
+| 화면 모양 · 말 · 움직임 | [디자인 기준서](../dashboard/DESIGN.md), [값의 원본](../dashboard/src/styles/design-tokens.css), [부품 모양](../dashboard/src/styles/instruments.css), [움직임 기준](UI_MOTION.md), [ADR 050](adr/050-one-light-point.md). 기준에서 벗어나면 [시험](../tests/test_platform_4300_rules.py)이 막는다 |
+| 승인 · 답변을 기다리는 말 | [서버](../core/gates.py)와 [화면](../dashboard/src/lib/gate.ts)이 같은 표를 쓴다. 한쪽만 바꾸면 시험이 막는다 |
 | 배포 | [CI 워크플로](../.github/workflows/rdax-ci-deploy.yml), dashboard/dist, Windows 서버 실행 리비전 |
 
 main의 검증된 최신 커밋을 워크플로가 production에 게시한다. Windows 호스트의 실제 반영 여부는 실행 중인 서비스의 버전·빌드와 시작 로그로 확인한다.

@@ -5,7 +5,7 @@
 //  - 눈금 하나 = 할 일 하나. 체크하면 누른 자리에서 바로 바뀌고, 서버가 거절하면 되돌아간다
 //  - 다 끝난 일은 다른 일을 고를 때까지 그 자리에 남는다(요약 · 메일까지 이어서 하도록)
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Check, Paperclip, Plus, Trash2, X } from "lucide-react";
+import { Check, Paperclip, Plus, Trash2 } from "lucide-react";
 import { api, dayWord, fmtDay, fmtTime, type UrgentAiRec, type UrgentParsed, type UrgentTask, type UrgentTaskItem } from "../api/client";
 import { useIsMobile, useMedia } from "../hooks/useIsMobile";
 import { copyText } from "../lib/clipboard";
@@ -112,7 +112,7 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
           {tasks && <NotFresh lost={err} />}
           <label className="mr-2 inline-flex min-h-[2.4rem] cursor-pointer items-center gap-2 text-sm text-fg-secondary">
             <input type="checkbox" checked={showDone} onChange={(e) => { flip.capture(); setShowDone(e.target.checked); }} />완료 포함</label>
-          {creating ? <button type="button" className="btn-ghost" onClick={() => setCreating(false)}><X className="h-4 w-4" />닫기</button>
+          {creating ? <button type="button" className="btn-ghost" onClick={() => setCreating(false)}>등록 닫기</button>
             : <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" />긴급업무 등록</button>}
         </>} />
       <div className="page-wrap !space-y-5 !pt-0">

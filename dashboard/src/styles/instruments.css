@@ -737,6 +737,11 @@ label.todo-row { cursor: pointer; }
   .route-body { padding-left: 0; }
   .route-cols { grid-template-columns: minmax(0, 1fr); }
 }
+@container route (max-width: 290px) { .limits { grid-template-columns: minmax(0, 1fr); } }
+/* 읽기만 하는 길(휴대폰 시트): 누를 것이 없으므로 상태가 이름 오른쪽에 붙고 줄이 낮다 */
+.route[data-glance] .route-row { grid-template: "mark name state" minmax(3.2rem, auto) "mark meters meters" auto / 2.6rem minmax(0, 1fr) auto; }
+.route[data-glance] .route-meters { padding: 0.1rem 0 0.35rem; }
+.route-more-pc { font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); }
 @media (max-width: 767px) { .route-head, .route-setup, .route-foot { padding-inline: 1rem; } .route-pair { grid-template-columns: minmax(0, 1fr); padding-inline: 1rem; } .route { --in: 1.6rem; padding-inline: 1rem; } .route-setup > .btn-primary { flex: 1 0 100%; justify-content: center; } }
 @media (forced-colors: active) { :is(.route, .plan-course) .stop[data-path]::before, :is(.route, .plan-course) .stop[data-lead]::after { background-color: Highlight; } .limits i { forced-color-adjust: none; background-color: GrayText; } .limits i::before { background-color: Highlight; } }
 @media (prefers-reduced-motion: reduce) { :is(.route, .plan-course) .stop::before { transition: none; } }

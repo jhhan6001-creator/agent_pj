@@ -4,17 +4,19 @@
 //  - 제목 line-clamp-2 break-keep (1줄 강제 말줄임 방지)
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
+import { focusPageTitle } from "../hooks/useDialogFocus";
 import { useVisualViewport } from "../hooks/useVisualViewport";
 import { CloseButton } from "./ui";
 
 export const SHEET_SNAPS = [0.55, 0.92];
 let sheetCount = 0;
 
-export default function MobileBottomSheet({ open, onClose, title, kicker, children, footer, snap = false, nested = false, keyboardDock = false, locked = false }: {
+export default function MobileBottomSheet({ open, onClose, title, kicker, children, footer, snap = false, nested = false, keyboardDock = false, locked = false, fallback }: {
   open: boolean; onClose: () => void; title: ReactNode; kicker?: ReactNode; children: ReactNode; footer?: ReactNode;
   /** true 면 [0.55, 0.92] 두 단계 스냅 */ snap?: boolean; nested?: boolean;
   /** true 면 가상 키보드 높이에 맞춰 시트 하단을 키보드 위에 밀착 */ keyboardDock?: boolean;
   /** 저장 · 전송 중: 끌어내리거나 바탕을 눌러도 닫히지 않는다 */ locked?: boolean;
+  /** 연 단추가 시트와 함께 사라지는 경우 대신 돌아갈 단추의 선택자. 없으면 화면 제목(useDialogFocus 와 같은 규칙) */ fallback?: string;
 }) {
   const [active, setActive] = useState<number | string | null>(SHEET_SNAPS[0]);
   const { height: vvh, keyboardHeight } = useVisualViewport(open && keyboardDock);
@@ -57,7 +59,10 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
           onEscapeKeyDown={(e) => { if (document.activeElement?.matches('[role="combobox"][aria-expanded="true"]')) e.preventDefault(); }} // 펼친 목록이 있으면 Esc 는 그 목록만 닫는다
           onCloseAutoFocus={() => {
             const el = opener.current, now = document.activeElement;
-            if (el instanceof HTMLElement && el.isConnected && !el.matches("input, textarea, select") && (!now || now === document.body)) el.focus({ preventScroll: true });
+            if (now && now !== document.body) return; // 다음 화면이나 다른 창이 이미 초점을 잡았다
+            const back = el instanceof HTMLElement && el.isConnected ? el : fallback ? document.querySelector<HTMLElement>(fallback) : null;
+            if (!back) focusPageTitle();
+            else if (!back.matches("input, textarea, select")) back.focus({ preventScroll: true });
           }}
           className={`fixed inset-x-0 bottom-0 z-modal flex flex-col glass-thick rounded-t-2xl border-t border-line-strong outline-none transition-[bottom] duration-hover ease-drawer ${
             snap ? "h-full" : "max-h-[92dvh]"}`}>

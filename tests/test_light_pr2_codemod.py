@@ -73,9 +73,9 @@ def test_pr2_hand_fixes():
     studio = (src / "pages" / "ArtifactStudio.tsx").read_text(encoding="utf-8")
     # 4.30.0 (ADR 050): 달라진 장은 주의할 일이 아니라 바뀐 자리라 청록(변경점 검토의 표시와 같은 색)
     assert "text-black" not in studio and "bg-accent-soft px-1 text-meta text-accent-strong" in studio
-    for rel in ("components/AiQuickSheet.tsx", "components/SessionExpiredBanner.tsx"):
-        t = (src / rel).read_text(encoding="utf-8")
-        assert "bg-[#1A0B0E]" not in t and "bg-danger-tint" in t, rel
+    # 4.30.0 (ADR 050): 휴대폰 시트의 로그인 만료는 붉은 바탕 대신 다른 알림과 같은 줄(■ 로그인 만료 · 다시 로그인)로 바뀌었다
+    banner = (src / "components" / "SessionExpiredBanner.tsx").read_text(encoding="utf-8")
+    assert "bg-[#1A0B0E]" not in banner and "bg-danger-tint" in banner
     raw = re.compile(r"\b(?:bg|border|text|ring|accent)-(?:rose|amber|emerald|orange|indigo|zinc|ink)-\d+")
     for p in _src_files():
         if "components/office" in p.as_posix():

@@ -129,3 +129,38 @@ def test_project_code_appears_only_to_tell_twins_apart():
     names = [{"project_name": "온열 패드", "project_code": "P-1"}, {"project_name": "두피 진단기", "project_code": "P-2"}, {"project_name": "온열 패드", "project_code": "P-3"}, {"project_name": "", "project_code": "P-4"}]
     got = run_screen({"api/client.ts": "pickLabel"}, f"((all) => all.map((p) => pickLabel(p, all)))({_js(names)})")
     assert got == ["온열 패드 (P-1)", "두피 진단기", "온열 패드 (P-3)", "제목 미정 과제"]
+
+
+# ================================================================ 내 AI 연결
+def _connect(online=True, version="0.13.0", job=None, **more) -> dict:
+    dev = {"id": "d1", "hostname": "합성 PC", "version": version, "online": online, "logins": {"codex": True, "claude": False, "agy": False},
+           "accounts": {"codex": {"logged_in": True, "installed": True, "plan": "plus"}, "claude": {"logged_in": False, "installed": True}}, "job": job, "ax_consent": True, "approval": {"claude": True}}
+    last = {"codex": {"logged_in": True, "installed": True, "device": "d1"}, "claude": {"logged_in": False, "installed": True, "device": "d1"}}
+    return {"version": "0.13.0", "route": "@auto", "auto_route": True, "devices": [dev], "accounts": last, "checks": {},
+            "codex_allowed": True, "claude_allowed": True, "agy_allowed": False, "agy_availability": "ready", **more}
+
+
+def test_connection_says_only_what_it_knows():
+    """PC가 꺼져 있거나 Connect 가 오래되었으면 구독을 「로그인 필요」라고 하지 않는다. 로그인은 그대로이고 답할 PC가 없을 뿐이다."""
+    cases = [_connect(), _connect(checks={"codex": {"ok": True, "device": "d1"}}), _connect(online=False), _connect(version="0.12.3"), _connect(devices=[], accounts={})]
+    got = run_screen({"lib/connectView.ts": "readPc, readProvider, usableProviders"},
+                     f"{_js(cases)}.map((pc) => {{ const r = readPc(pc), all = ['codex', 'claude', 'agy'];"
+                     "return [r.word, ...all.map((p) => readProvider(pc, p).word), usableProviders(pc, r.device, all).join()]; })")
+    assert got == [["켜짐", "응답 미확인", "로그인 필요", "사용 제한", "codex"],
+                   ["켜짐", "연결됨", "로그인 필요", "사용 제한", "codex"],
+                   ["꺼짐", "PC 꺼짐", "PC 꺼짐", "사용 제한", ""],
+                   ["업데이트 필요", "PC 업데이트 필요", "PC 업데이트 필요", "사용 제한", ""],
+                   ["연결 전", "연결 전", "연결 전", "사용 제한", ""]]
+
+
+def test_a_waiting_request_says_who_has_to_act():
+    """PC에서 사람이 눌러야 하는 요청만 「승인 대기」다. 한도로 끝난 요청을 다른 구독이 이어 갔다고 하지 않는다: 이어 갈 구독이 있으면 서버가 바꿔 다시 보낸다."""
+    jobs = [{"provider": "codex", "state": "pending", "ax": True}, {"provider": "claude", "state": "pending", "ax": True}, {"provider": "codex", "state": "pending"},
+            {"provider": "codex", "state": "pending", "kind": "login"}, {"provider": "agy", "state": "pending", "kind": "install"},
+            {"provider": "codex", "state": "quota", "ax": True}, {"provider": "codex", "state": "failed", "failure": "시간이 지났습니다"}]
+    got = run_screen({"lib/connectView.ts": "jobName, jobSay"},
+                     f"((pc, jobs) => jobs.map((j) => {{ const s = jobSay(pc.devices[0], j); return [jobName(j), s.state, s.word, s.more]; }}))({_js(_connect())}, {_js(jobs)})")
+    assert [g[:3] for g in got] == [["GPT 요청", "busy", "PC 확인 대기"], ["Claude 요청", "warn", "PC 승인 대기"], ["GPT 요청", "warn", "PC 승인 대기"],
+                                    ["GPT 로그인", "busy", "PC 확인 대기"], ["Gemini 설치", "warn", "PC 승인 대기"],
+                                    ["GPT 요청", "warn", "한도 도달"], ["GPT 요청", "fail", "실패"]]
+    assert got[5][3] == "이어서 맡을 다른 구독이 없었습니다." and got[6][3] == "시간이 지났습니다."

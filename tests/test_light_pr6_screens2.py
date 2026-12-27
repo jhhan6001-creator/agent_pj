@@ -135,7 +135,9 @@ def test_my_ai_connection_layers():
     page = read("pages/MyAiConnectionPage.tsx")
     assert "<PageTabs" in page and "<SubNav" in page
     assert "shadow-[inset_0_-2px_0_#01B2BA]" not in page
-    assert "AX 작업은 지금" in page and "다음: " in page
+    # 4.30.0: 지금 실행 경로 한 문장은 휴대폰 시트와 함께 쓰려고 ConnectRoute.tsx 로 옮겼다
+    route = read("components/ConnectRoute.tsx")
+    assert "AX 작업은 지금" in route and "다음: " in route and "<RouteNow" in page and "<RouteNow" in read("components/AiQuickSheet.tsx")
     # 4.30.0: 만료는 위쪽 띠 대신 그 구독의 줄에서 알린다(호박 ▲ + 다시 로그인 필요, 줄이 스스로 펼쳐진다)
     assert 'if (p.status === "expired") return ["warn", "다시 로그인 필요"];' in page
     assert 'const open = h.live || (want ?? p.status === "expired");' in page and "다시 연결" in page
