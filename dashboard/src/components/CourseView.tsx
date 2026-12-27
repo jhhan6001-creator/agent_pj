@@ -5,13 +5,15 @@
 import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { IconNext, type AxIconType } from "./icons/AxIcons";
 import { stationAt, STATION_LABEL, type StationState } from "../lib/course";
+import { named } from "../lib/text";
 import type { MarkShape } from "./Glyphs";
 import { Soft, Word, type WordTone } from "./ui";
 
 export interface CourseStop {
   key: string; label: string; state: StationState;
   /** 상태를 부르는 말. 비우면 STATION_LABEL */ word?: string;
-  /** 점 아래 작은 글. 살펴야 할 상태면 상태 말이 대신 나온다 */ sub?: ReactNode;
+  /** 점 아래 작은 글. 살펴야 할 상태면 상태 말이 대신 나온다 */ sub?: string;
+  /** sub 를 소리로 읽을 때의 말. sub 로 시작한다(「12/24」 → 「12/24 마감」) */ subSay?: string;
   /** 눈금판의 값(Fact) */ facts?: ReactNode;
   /** 화면 낭독기가 이름 뒤에 이어 읽는 말 */ say?: (string | false | null | undefined)[];
 }
@@ -24,6 +26,11 @@ const ALERT: Partial<Record<StationState, [WordTone, MarkShape]>> = { wait: ["da
 const State = ({ s, mark = false }: { s: CourseStop; mark?: boolean }) => {
   const a = ALERT[s.state], word = s.word ?? STATION_LABEL[s.state];
   return a ? <Word tone={a[0]} shape={mark ? a[1] : undefined}>{word}</Word> : <>{word}</>;
+};
+/** 단추 이름: 「드라이버 회로 설계 12/24 마감, 3단계, 진행 중, 담당 이수민」 */
+const stopName = (s: CourseStop, i: number) => {
+  const word = s.word ?? STATION_LABEL[s.state], alert = !!ALERT[s.state], sub = s.subSay ?? s.sub;
+  return named([s.label, alert ? word : sub].filter(Boolean).join(" "), `${i + 1}단계`, alert ? sub : word, ...(s.say ?? []));
 };
 
 /** 눈금판의 값 한 칸. 비어 있는 값은 무엇이 빠졌는지 적는다 */
@@ -91,20 +98,20 @@ export default function CourseView({ kind, gps = kind, label, stops, at, goal, e
           {stops.map((s, i) => (
             <li key={s.key} data-state={s.state} data-here={i === at || undefined}>
               <button type="button" aria-current={i === at ? "step" : undefined} data-probe={probe === i || undefined} {...hold(i)}
-                aria-label={[`${i + 1}단계 ${s.label}`, s.word ?? STATION_LABEL[s.state], ...(s.say ?? [])].filter(Boolean).join(", ")}
+                aria-label={stopName(s, i)}
                 onClick={() => (mobile ? setProbe(i === at ? null : i) : onStop(i))}>
                 <span className="course-dot" aria-hidden />
-                <span className="course-label"><Soft>{s.label}</Soft></span>
-                <span className="course-sub">{ALERT[s.state] ? <State s={s} /> : s.sub}</span>
+                <span className="course-label"><Soft>{s.label}</Soft></span>{" "}
+                <span className="course-sub">{ALERT[s.state] ? <State s={s} /> : s.sub && <span className="num">{s.sub}</span>}</span>
               </button>
             </li>
           ))}
           {goal && (
             <li className="course-goal" data-here={at === n || undefined}>
-              <button type="button" data-probe={probe === n || undefined} aria-label={`${goal.title}, ${goal.sub}${goal.act ? `. ${goal.act}` : ""}`} disabled={disabled} {...hold(n)}
+              <button type="button" data-probe={probe === n || undefined} aria-label={named(`${goal.title} ${goal.sub}`, goal.act !== goal.title && goal.act)} disabled={disabled} {...hold(n)}
                 onClick={() => (mobile || !goal.run ? setProbe(n) : goal.run())}>
                 <span className="course-dot" aria-hidden><goal.icon size={18} /></span>
-                <span className="course-label">{goal.title}</span><span className="course-sub">{goal.sub}</span>
+                <span className="course-label">{goal.title}</span>{" "}<span className="course-sub">{goal.sub}</span>
               </button>
             </li>
           )}

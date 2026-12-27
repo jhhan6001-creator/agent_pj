@@ -84,10 +84,16 @@ function tornLines() {
   }
   return out;
 }
-const active = (page) => page.evaluate(() => {
+/** 보이는 말이 읽어 주는 이름에 없는 단추(WCAG 2.5.3). 말로 누르는 사람은 보이는 말을 부른다 */
+const unsaidWords = () => {
+  const words = (t) => (t ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return [...document.querySelectorAll(":is(button, a[href], [role=button], [role=tab])[aria-label]")].filter((e) => e.checkVisibility() && words(e.innerText) && !` ${words(e.getAttribute("aria-label"))} `.includes(` ${words(e.innerText)} `))
+    .map((e) => `${e.innerText.trim().replace(/\s+/g, " ").slice(0, 30)} ≠ ${e.getAttribute("aria-label").slice(0, 40)}`);
+};
+const active = (page, max = 30) => page.evaluate((n) => {
   const a = document.activeElement;
-  return !a || a === document.body ? "body" : a.hasAttribute("data-copilot-open") ? "copilot-open" : `${a.tagName}:${(a.getAttribute("aria-label") || a.textContent || "").trim().slice(0, 30)}`;
-});
+  return !a || a === document.body ? "body" : a.hasAttribute("data-copilot-open") ? "copilot-open" : `${a.tagName}:${(a.getAttribute("aria-label") || a.textContent || "").trim().slice(0, n)}`;
+}, max);
 const PANEL = ".copilot-panel";
 const HAS_FILL = 'textarea[aria-label="코파일럿에게 보낼 말"]';
 
@@ -143,14 +149,16 @@ const checks = {
       await page.locator("[data-stage-line]").first().waitFor();
       await page.waitForTimeout(500);
       ok(`${w}: 과제는 맨 위에서 제목 초점`, (await page.evaluate(() => Math.max(scrollY, document.body.scrollTop))) === 0 && (await active(page)).startsWith("H1:"), await active(page));
+      const tab = () => page.getByRole("tablist", { name: "과제 화면" }).locator("[aria-selected=true]").innerText();
+      ok(`${w}: 단추가 말한 탭이 열린다`, (await tab()).includes("과제 계획"), await tab()); // 4.30.0: 과제 화면을 처음 불러오는 순간에도
       if (w > 768) await page.getByRole("button", { name: "오늘 할 일" }).click(); else await page.getByLabel("오늘 할 일로 돌아가기").click();
       await page.waitForTimeout(900);
       const y2 = await page.evaluate(() => Math.round(Math.max(scrollY, document.body.scrollTop)));
       ok(`${w}: 돌아오면 같은 스크롤`, Math.abs(y2 - y1) < 3 && y1 > 0, `${y0} ${y1} ${y2}`);
-      ok(`${w}: 돌아오면 누른 행에 초점`, (await active(page)).includes("과제 계획 보기"), await active(page));
+      ok(`${w}: 돌아오면 누른 행에 초점`, (await active(page, 200)).includes("과제 계획 보기"), await active(page, 200));
       await page.goForward();
       await page.getByRole("tab", { selected: true, name: "과제 계획" }).waitFor({ timeout: 8000 }).catch(() => {});
-      ok(`${w}: 앞으로 가면 떠날 때 탭`, (await page.getByRole("tab", { selected: true }).first().innerText()).includes("과제 계획"));
+      ok(`${w}: 앞으로 가면 떠날 때 탭`, (await tab()).includes("과제 계획"), await tab());
       await ctx.close();
     }
     const { ctx, page } = await open(PC, { hash: "calendar" });
@@ -939,6 +947,49 @@ const checks = {
     await page.getByRole("dialog").waitFor();
     ok("창은 테두리로 바탕과 갈린다", await page.getByRole("dialog").evaluate((e) => { const s = getComputedStyle(e); return s.outlineStyle !== "none" || (s.borderTopStyle !== "none" && parseFloat(s.borderTopWidth) >= 1); }));
     await ctx.close();
+  },
+  /** 4.30.0: 단추를 읽어 주는 이름에 화면에 보이는 말이 그대로 들어 있다. 제안 수처럼 그림으로만 보이던 것도 이름이 말한다 */
+  async "names"(ok) {
+    for (const [size, screens] of [[PC, ["home", "p/P-SYN-001", "p/P-SYN-004", "calendar", "urgent", "history", "office"]], [PHONE, ["home", "projects", "p/P-SYN-001", "p/P-SYN-004", "calendar", "urgent", "office"]]]) {
+      const { ctx, page } = await open(size, { scenario: "flow42" });
+      const bad = [];
+      for (const h of screens) {
+        await page.evaluate((x) => { location.hash = x; }, h);
+        await page.waitForTimeout(500);
+        for (const t of await page.evaluate(unsaidWords)) bad.push(`${h}: ${t}`);
+      }
+      ok(`${size.width}: 보이는 말과 읽어 주는 이름이 같다`, !bad.length, [...new Set(bad)].slice(0, 5).join(" / "));
+      const orb = page.locator("[data-copilot-open]"), count = await orb.locator(".corner-n").getAttribute("data-n").catch(() => null);
+      ok(`${size.width}: 코파일럿 단추가 제안 수를 말한다`, !!count && (await orb.getAttribute("aria-label")).includes(`제안 ${count}건`), `${count} · ${await orb.getAttribute("aria-label")}`);
+      await ctx.close();
+    }
+  },
+  /** 4.30.0: 휴대폰의 라이브 오피스는 캐릭터가 손끝보다 작다. 그림을 누르면 가장 가까운 캐릭터가 골라지고, 키보드는 캐릭터 단추로 간다 */
+  async "office"(ok) {
+    const { ctx, page, errors } = await open(PHONE, { hash: "office" });
+    const hit = page.locator(".office-hit").first(), name = (await hit.getAttribute("aria-label")).split(" 대기")[0];
+    await page.locator(".office-stage").scrollIntoViewIfNeeded();
+    const b = await hit.boundingBox();
+    await page.touchscreen.tap(b.x + b.width / 2 - 4, b.y + b.height * 0.5);
+    const sheet = page.getByRole("dialog");
+    await sheet.waitFor({ timeout: 4000 }).catch(() => {});
+    ok("그림을 눌러 가장 가까운 캐릭터를 고른다", (await sheet.innerText().catch(() => "")).includes(name), `${name} · ${await sheet.innerText().catch(() => "창 없음")}`);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+    const s = await page.locator(".office-stage").boundingBox();
+    await page.touchscreen.tap(s.x + 8, s.y + 8);
+    await page.waitForTimeout(400);
+    ok("먼 곳을 누르면 아무도 고르지 않는다", (await sheet.count()) === 0);
+    await hit.focus();
+    await page.keyboard.press("Enter");
+    await sheet.waitFor({ timeout: 4000 }).catch(() => {});
+    ok("키보드로도 고른다", (await sheet.innerText().catch(() => "")).includes(name));
+    ok("오류 없음", !errors.length, errors[0]);
+    await ctx.close();
+    const pc = await open(PC, { hash: "office" });
+    await pc.page.locator(".office-hit").last().click({ position: { x: 29, y: 20 } });
+    ok("PC 는 캐릭터를 바로 누른다", (await pc.page.locator('.office-hit[aria-pressed="true"]').count()) === 1);
+    await pc.ctx.close();
   },
   async "overflow"(ok) {
     for (const w of [320, 390, 767, 768, 1024, 1279, 1280, 1440]) {

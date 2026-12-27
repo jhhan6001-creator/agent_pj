@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { fmtAgo, type AgentRow, type AgentTelemetry } from "../api/client";
 import { failText } from "../lib/aiActivity";
 import { spanText } from "../lib/dates";
+import { named } from "../lib/text";
 import AgentMark from "./AgentMark";
 import MiniBars from "./MiniBars";
 import LoadState from "./LoadState";
@@ -37,18 +38,19 @@ export default function AgentTelemetryPanel({ data, onRow, lost, retry = () => u
           <div className="divide-y divide-line">
             {rows.map((r) => {
               const total = r.hours.reduce((a, b) => a + b, 0), errs = r.errors.reduce((a, b) => a + b, 0);
+              const name = AGENT_KO[r.key] ?? r.label, state = STATE_KO[r.state] ?? r.state, when = r.state === "RUN" ? elapsed(r.started_at, now) : r.last_at ? fmtAgo(r.last_at) : "기록 없음";
               return (
                 <button key={r.key} onClick={() => onRow?.(r)} className="run-row hover-row"
                   title={`${r.label}${r.last_message ? ` · ${failText(r.last_message)[0]}` : ` · 최근 ${hours}시간 실행 없음`}`}
-                  aria-label={`${AGENT_KO[r.key] ?? r.label} ${STATE_KO[r.state] ?? r.state}, 최근 ${hours}시간 이벤트 ${total}건${errs ? `, 오류 ${errs}건` : ""}`}>
+                  aria-label={named(`${name} ${state} ${when}`, `최근 ${hours}시간 이벤트 ${total}건`, errs > 0 && `오류 ${errs}건`)}>
                   <AgentMark agent={r.key} running={r.state === "RUN"} />
-                  <span className="truncate font-medium text-fg-strong">{AGENT_KO[r.key] ?? r.label}</span>
+                  <span className="truncate font-medium text-fg-strong">{name}</span>{" "}
                   <MiniBars values={r.hours} errors={r.errors} max={max} live={r.state === "RUN"}
                     titleOf={(i) => `${r.hours.length - 1 - i ? `${r.hours.length - 1 - i}시간 전` : "지금"} · 이벤트 ${r.hours[i]}건${r.errors[i] ? ` · 오류 ${r.errors[i]}건` : ""}`} />
                   <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${STATE[r.state]}`}>
-                    <StatusMark shape={r.state === "RUN" ? "run" : r.state === "ERR" ? "stop" : "idle"} live={r.state === "RUN"} />{STATE_KO[r.state] ?? r.state}
-                  </span>
-                  <span className="num whitespace-nowrap text-right text-fg-muted">{r.state === "RUN" ? elapsed(r.started_at, now) : r.last_at ? fmtAgo(r.last_at) : "기록 없음"}</span>
+                    <StatusMark shape={r.state === "RUN" ? "run" : r.state === "ERR" ? "stop" : "idle"} live={r.state === "RUN"} />{state}
+                  </span>{" "}
+                  <span className="num whitespace-nowrap text-right text-fg-muted">{when}</span>
                 </button>
               );
             })}

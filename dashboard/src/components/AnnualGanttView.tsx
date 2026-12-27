@@ -39,8 +39,9 @@ function YearRail({ r, year, today, pct }: { r: AnnualRow; year: number; today: 
   /** 자리가 오른쪽 절반이면 글을 왼쪽으로 뻗는다 */
   const label = (d: string) => { const f = yearFrac(d, year) * 100; return f > 55 ? { right: true, style: { paddingRight: `${100 - f}%` } } : { right: false, style: { paddingLeft: `${f}%` } }; };
   return (
-    <span className="year-plane" aria-hidden>
-      <span className="year-rail">
+    <span className="year-plane">
+      <span className="sr-only">, {dateText(r.start)}부터 {dateText(r.end)}까지{r.estimated && "(종료일 추정)"} </span>
+      <span className="year-rail" aria-hidden>
         <span className="year-bar" style={{ left: `${bar.left}%`, width: `${bar.width}%` }} data-est={r.estimated || undefined} data-from={r.start < y0 || undefined} data-on={r.end > y1 || undefined} />
         {lit > 0 && <span className="year-lit" style={{ left: `${bar.left}%`, width: `${lit}%` }} data-from={r.start < y0 || undefined} data-done={r.status === "done" || undefined} />}
         {stuck.map((b) => { const s = barSpan(b.start, b.end, year); return b.end < y0 || b.start > y1 ? null : <span key={b.id} className="year-stuck" data-tone={b.alert === "red" ? "danger" : "warn"} style={{ left: `${s.left}%`, width: `${s.width}%` }} />; })}
@@ -123,13 +124,6 @@ export default function AnnualGanttView({ year, tick, onOpen, mobile, toast, onR
   };
   const picked = span && { from: fracDate(Math.min(span.a, span.b), year), to: fracDate(Math.max(span.a, span.b), year), left: Math.min(span.a, span.b) * 100, width: Math.abs(span.a - span.b) * 100 };
 
-  /** 줄 하나를 말로: 막대는 보는 사람에게만 뜻이 있으므로 단추 이름에 같은 내용을 적는다 */
-  const spoken = (r: AnnualRow) => {
-    const next = nextStop(r), stuck = openOf(r);
-    return [r.project_name, r.status === "done" ? "완료" : stuck.length ? "병목 · 지연" : "진행 중", `${dateText(r.start)}부터 ${dateText(r.end)}까지${r.estimated ? "(종료일 추정)" : ""}`, pct(r) !== null && `진행률 ${pct(r)}%`,
-      next && `다음 마일스톤 ${dateText(next.date)} ${next.title}`, stuck[0] && `병목 ${stuck[0].title} ${heldText(stuck[0], today)}`].filter(Boolean).join(", ");
-  };
-
   return (
     <>
       <div className="cal-tools">
@@ -166,13 +160,13 @@ export default function AnnualGanttView({ year, tick, onOpen, mobile, toast, onR
             </div></div>
             <ul>{rows.map((r) => (
               <li key={r.project_id}>
-                <button type="button" className="year-row" aria-label={spoken(r)} data-on={r.project_id === selId || undefined} onClick={() => setSelId(r.project_id)}>
+                <button type="button" className="year-row" data-on={r.project_id === selId || undefined} onClick={() => setSelId(r.project_id)}>
                   <span className="year-name">
                     <ProjectThumb id={r.project_id} size={32} />
                     <span className="min-w-0">
-                      <span className="year-title break-keep">{r.project_name}</span>
-                      <span className="year-sub"><RowWord r={r} />{r.owner_email && !owner && <span>{who(r.owner_email)}</span>}</span>
-                    </span>
+                      <span className="year-title break-keep">{r.project_name}</span>{" "}
+                      <span className="year-sub"><RowWord r={r} />{" "}{r.owner_email && !owner && <span>{who(r.owner_email)}</span>}</span>
+                    </span>{" "}
                     {pct(r) !== null && <b className="year-pct num">{pct(r)}%</b>}
                   </span>
                   <YearRail r={r} year={year} today={today} pct={pct(r)} />

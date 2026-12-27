@@ -17,7 +17,10 @@ export function requestProjectTab(projectId: string, tab: string): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent<ProjectTabDetail>(PROJECT_TAB_EVENT, { detail: pendingTab }));
 }
 
-/** 과제 작업실이 처음 뜰 때 한 번 꺼낸다 (코파일럿이 먼저 요청한 탭) */
+/** 요청된 탭을 지우지 않고 본다. 그리는 도중에는 이것만 쓴다: 그리다 만 화면은 버려지고 처음부터 다시 그려진다 */
+export const pendingTabFor = (projectId: string): string => (pendingTab?.projectId === projectId ? pendingTab.tab : "");
+
+/** 과제 작업실이 붙은 뒤에 한 번 꺼낸다 (코파일럿이 먼저 요청한 탭) */
 export function takePendingTab(projectId: string): string {
   if (pendingTab && pendingTab.projectId === projectId) {
     const t = pendingTab.tab;

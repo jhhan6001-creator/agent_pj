@@ -5,7 +5,7 @@
 //  prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
 //  4.30.0 (ADR 050): 쉬는 캐릭터는 두 줄로 나란히 서고 이름은 일하는 캐릭터에만 단다(쉬는 캐릭터는 손을 대거나 고르면 나온다).
 //   구역 이름은 방 밖에 적고, 말풍선 · 피드 · 기록은 「AI 분석 흐름도」와 같은 말을 쓴다. 휴대폰은 말풍선이 상태만 말하고 기록은 아래 시트로 연다
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Palette } from "lucide-react";
 import { api, fmtClock, type ExecEvent, type OfficePreset, type Project } from "../api/client";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -48,9 +48,9 @@ const ZONE_RECT: Record<Zone, [number, number, number, number]> = {
 const pts = (...p: [number, number][]) => p.map(([x, y]) => iso(x, y).join(",")).join(" ");
 
 /** 구역 안 i 번째 자리 (그리드 좌표). 이웃과 1.2칸 넘게 떨어져 이름이 겹치지 않는다.
- *  쉬는 자리는 두 줄로 나란히 서서 가운데부터 차고, 검토 자리는 회의 탁자 둘레다(탁자 위에 서지 않는다) */
+ *  쉬는 자리는 다섯씩 두 줄로 서서 가운데부터 차고(모두 1.3칸 간격이라 뒷줄도 24px 넘게 드러난다), 검토 자리는 회의 탁자 둘레다(탁자 위에 서지 않는다) */
 const SEATS: [number, number][] = [
-  [8.1, 4.9], [9.4, 4.9], [8.1, 6.35], [9.4, 6.35], [10.7, 6.35], [6.8, 4.9], [6.8, 6.35], [10.7, 4.9], [11.85, 6.6], [11.85, 5.2],
+  [7.75, 4.9], [9.05, 4.9], [7.75, 6.35], [9.05, 6.35], [10.35, 6.35], [6.45, 4.9], [6.45, 6.35], [10.35, 4.9], [11.65, 6.35], [11.65, 4.9],
 ];
 const AROUND: [number, number][] = [[1, 5.2], [2.2, 4.7], [3.6, 4.6], [1.2, 7], [4.9, 5]];
 export function slotOf(zone: Zone, i: number): [number, number] {
@@ -347,6 +347,14 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
     return () => window.clearInterval(t);
   }, [awake]);
   const onSelect = useCallback((id: string) => setSel((cur) => (cur === id ? "" : id)), []);
+  /** 휴대폰은 캐릭터가 손끝보다 작다. 그림을 누르면 가장 가까운 캐릭터를 고른다(index.css 의 520px 이하 규칙과 짝) */
+  const pickNear = (e: MouseEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect(), u = box.width / 640;
+    if (box.width > 520 || (e.target as Element).closest(".office-hit")) return; // 넓은 화면과 키보드는 캐릭터 단추가 직접 받는다
+    const far = (a: AgentMeta) => { const [x, y] = positions[a.id]; return Math.hypot((e.clientX - box.left) / u - x, (e.clientY - box.top) / u - (y - 17)); };
+    const near = OFFICE_AGENTS.reduce((a, b) => (far(b) < far(a) ? b : a));
+    if (far(near) * u <= 32) onSelect(near.id);
+  };
 
   const events = useMemo(() => {
     const m = new Map<number | string, Ev>();
@@ -443,7 +451,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
       {!collapsed && (
         <div className={`grid ${sel ? "xl:grid-cols-[1fr_360px]" : ""}`}>
           <div className="min-w-0">
-            <div ref={stageRef} className={`office-stage mx-auto max-w-[716px] ${awake ? "" : "office-paused"}`}
+            <div ref={stageRef} className={`office-stage mx-auto max-w-[716px] ${awake ? "" : "office-paused"}`} onClick={pickNear}
               role="group" aria-label={`에이전트 ${OFFICE_AGENTS.length}명: ${ORDER.map((s) => `${STATE_LABEL[s]} ${counts[s]}`).join(", ")}`}>
               <svg viewBox={FRAME} className="block h-auto w-full" aria-hidden><OfficeScene P={P} /></svg>
               <OfficeLights lights={lights} scope={scope} P={P} />
@@ -460,7 +468,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                 ))}
               </div>
             </div>
-            <div className="border-t border-line px-5 py-2.5 text-t5 leading-6 text-fg-muted max-md:px-4" aria-live="off" aria-label="라이브 피드">
+            <div className="border-t border-line px-5 py-2.5 text-t5 leading-6 text-fg-muted max-md:px-4" role="group" aria-live="off" aria-label="라이브 피드">
               {feed.length ? feed.map((e) => {
                 const a = OFFICE_AGENTS.find((x) => x.id === officeAgentOf(e.agent_id))!, { state, more } = eventWords(e);
                 return (

@@ -308,7 +308,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
             slotMinTime={timed ? "00:00:00" : "08:00:00"} slotMaxTime={timed ? "24:00:00" : "20:00:00"} allDayText="종일"
             dayHeaderContent={headContent} dayCellContent={cellContent} dayCellClassNames={(a) => (dayPick && ymd(a.date) === cursor ? ["cal-picked"] : [])}
             eventContent={eventContent} events={fcEvents} eventOrder="start,-duration,rank,title" datesSet={onDates} eventClick={onClick} dateClick={onDateClick}
-            moreLinkContent={(a) => `${a.num}건 더`} dayPopoverFormat={(a) => dateText(ymd(new Date(a.date.year, a.date.month, a.date.day)))}
+            moreLinkContent={(a) => `${a.num}건 더`} moreLinkDidMount={(a) => a.el.setAttribute("role", "button") /* 달력 도구가 주소 없는 a 에 펼침 상태만 적는다 */} dayPopoverFormat={(a) => dateText(ymd(new Date(a.date.year, a.date.month, a.date.day)))}
             selectable={!monthDrag} selectMinDistance={mobile ? 0 : 6} select={onSelect} unselectAuto={false}
             selectAllow={(info) => !mobile || info.end.getTime() - info.start.getTime() > 86400000}
             editable={canEdit} eventDurationEditable={false} eventDrop={onDrop} />

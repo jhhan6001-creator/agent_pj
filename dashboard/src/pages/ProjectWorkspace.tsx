@@ -33,7 +33,7 @@ import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import { backToHome, useEntryState } from "../lib/viewState";
 import { gateText, gateWord, needsAnswer } from "../lib/gate";
 import { revealElement } from "../lib/motion";
-import { flashHighlight, PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
+import { flashHighlight, pendingTabFor, PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
 import ProjectGpsBanner from "../components/ProjectGpsBanner";
 import LastRunStrip, { LastRunText } from "../components/LastRunStrip";
 import RunHealthPanel from "../components/RunHealthPanel";
@@ -72,9 +72,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     window.addEventListener("hashchange", jump);
     return () => window.removeEventListener("hashchange", jump);
   }, [projectId]);
-  const [firstTab] = useState(() => asSub(takePendingTab(projectId)));
-  const [sub, setSub] = useEntryState<Sub>("project.tab", "brief"); // 뒤로 오면 떠날 때 탭
-  useEffect(() => { if (firstTab) setSub(firstTab); }, [firstTab, setSub]);
+  const [sub, setSub] = useEntryState<Sub>("project.tab", () => asSub(pendingTabFor(projectId)) || "brief"); // 뒤로 오면 떠날 때 탭
+  useEffect(() => { const t = asSub(takePendingTab(projectId)); if (t) setSub(t); }, [projectId, setSub]);
   useEffect(() => {
     const onTab = (e: Event) => {
       const d = (e as CustomEvent<ProjectTabDetail>).detail;

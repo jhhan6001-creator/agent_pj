@@ -233,7 +233,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
                 {why && <span className="mt-0.5 line-clamp-2 break-words text-t4-sub text-fg-secondary">{why}</span>}
               </span>
             </button>
-            <button className="shrink-0 rounded-md px-2 py-1 text-xs text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label={item.title + " 오늘 숨기기"}
+            <button className="shrink-0 rounded-md px-2 py-1 text-xs text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label={`오늘 숨김: ${item.title}`}
               onClick={() => respond(item, "dismissed")}>오늘 숨김</button>
           </li>
           );

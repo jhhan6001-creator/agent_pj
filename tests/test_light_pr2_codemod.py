@@ -66,8 +66,9 @@ def test_pr2_hand_fixes():
     shell = (src / "layouts" / "AppShell.tsx").read_text(encoding="utf-8")
     assert "border-r border-line bg-sidebar" in shell and "theme(colors." not in shell
     gc = (src / "components" / "GlobalCopilot.tsx").read_text(encoding="utf-8")
-    # 4.30.0 (ADR 050): 제안 개수는 경고가 아니라 새로 온 것이라 호박 대신 청록 배지
-    assert "bg-accent-soft px-1 text-meta font-bold text-accent-strong ring-1 ring-inset ring-accent-line/40" in gc
+    # 4.30.0 (ADR 050): 제안 개수는 경고가 아니라 새로 온 것이라 호박 대신 청록 배지. PC · 휴대폰이 스타일 한 곳(.corner-n)을 함께 쓴다
+    badge = next(ln for ln in (src / "styles" / "instruments.css").read_text(encoding="utf-8").split("\n") if ln.startswith(".corner-n {"))
+    assert "corner-n" in gc and "color: rgb(var(--c-accent-strong))" in badge and "background-color: rgb(var(--c-accent-soft))" in badge
     assert "text-zinc-950" not in gc
     studio = (src / "pages" / "ArtifactStudio.tsx").read_text(encoding="utf-8")
     # 4.30.0 (ADR 050): 달라진 장은 주의할 일이 아니라 바뀐 자리라 청록(변경점 검토의 표시와 같은 색)

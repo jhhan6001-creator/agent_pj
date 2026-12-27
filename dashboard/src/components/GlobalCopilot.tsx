@@ -45,7 +45,7 @@ import { ask, askEither, askValue } from "../lib/ask";
 import { useArmed } from "../hooks/useArmed";
 import { useBgJobs } from "../lib/bgJobs";
 import { offerText, offerWord } from "../lib/deskKinds";
-import { tie } from "../lib/text";
+import { named, tie } from "../lib/text";
 
 type Tone = "info" | "ok" | "err";
 interface Msg {
@@ -1046,13 +1046,11 @@ export default function GlobalCopilot({
               </div>
             )}
             <button type="button" data-copilot-open onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) chatToFront(); else { chatToFront(); setOpen((v) => !v); } }}
-              aria-label={`AX 코파일럿 열기 (Ctrl/⌘+K)${answers ? ` · 새 답변 ${answers}건` : ""}`} aria-expanded={open && !yielded}
+              aria-label={named("AX 코파일럿 열기 (Ctrl/⌘+K)", badgeCount > 0 && `제안 ${badgeCount}건`, answers > 0 && `새 답변 ${answers}건`)} aria-expanded={open && !yielded}
               className="glass optical-orb press group relative flex h-12 w-12 items-center justify-center rounded-full border border-line text-accent-strong">
               <OpticalAperture size={22} state={open || anySending ? "focus" : "idle"} />
               {answers > 0 && <span className="led absolute bottom-0.5 right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
-              {badgeCount > 0 && (
-                <span className="num absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent-soft px-1 text-meta font-bold text-accent-strong ring-1 ring-inset ring-accent-line/40">{badgeCount}</span>
-              )}
+              {badgeCount > 0 && <span className="corner-n num" data-n={badgeCount} aria-hidden />}
             </button>
           </div>
         )}

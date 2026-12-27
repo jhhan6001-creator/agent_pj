@@ -183,7 +183,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
       <div className="m-rows">
         {ideas.map((p) => (
           <IdeaRow key={p.project_id} p={p} size={40} onOpen={() => onOpen(p.project_id)}
-            action={can("approve_gates") && <button type="button" className="btn-ghost" aria-label={`${p.project_name} 정식 프로젝트 등록`} title="정식 프로젝트 등록" onClick={() => onPromote(p.project_id)}>정식 등록</button>} />
+            action={can("approve_gates") && <button type="button" className="btn-ghost" aria-label={`정식 등록: ${p.project_name}`} title="정식 프로젝트 등록" onClick={() => onPromote(p.project_id)}>정식 등록</button>} />
         ))}
       </div>
     ));

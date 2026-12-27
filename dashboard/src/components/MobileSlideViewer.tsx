@@ -82,7 +82,7 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
           {full ? <X className="h-5 w-5" /> : <Maximize2 className="h-4 w-4" />}
         </button>
       </div>
-      <div ref={track} onScroll={onScroll}
+      <div ref={track} onScroll={onScroll} tabIndex={0} role="group" aria-label="발표 슬라이드. 옆으로 넘깁니다"
         className={`no-scrollbar flex snap-x snap-mandatory ${zoomed ? "overflow-x-hidden" : "overflow-x-auto"} ${full ? "min-h-0 flex-1" : "border border-line"}`}
         style={{ overscrollBehaviorX: "contain" }}>
         {slides.map((s) => <SlidePane key={s.slide_no} s={s} onZoom={onZoom} full={full} />)}

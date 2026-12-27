@@ -120,7 +120,7 @@ function Row({ row: listed, withProject, onOpen }: { row: ChangeRow; withProject
         <p className="min-w-0 flex-1 break-keep text-t4 text-fg">
           <b className="font-semibold text-fg-strong" title={actor.email || undefined}>{whoText(row)}</b>
           {row.by_ai && actor.name && <span className="text-fg-muted"> 요청 {actor.name}</span>}
-          <span className="mx-1.5 text-fg-disabled" aria-hidden="true">·</span>{whatText(row)}
+          <span className="mx-1.5 text-fg-subtle" aria-hidden="true">·</span>{whatText(row)}
         </p>
         <time dateTime={row.at} title={whenText(row.at)} className="num shrink-0 text-aux text-fg-muted">{clockOf(row.at)}</time>
       </div>

@@ -293,6 +293,12 @@ button.bench-num:focus-visible .stat-open { opacity: 1; }
 .btn-quiet:not(:disabled):active { background-color: rgb(var(--c-surface-press)); color: rgb(var(--c-fg-strong)); }
 @media (hover: hover) and (pointer: fine) { .btn-quiet:not(:disabled):hover:not(:active) { background-color: rgb(var(--c-surface-hover)); color: rgb(var(--c-fg-strong)); } }
 
+/* 청록 글자는 어두운 바닥에서 한 단계 짙어진다. 흰 판 위에서는 5.0:1 이지만 손을 댄 줄(4.3:1)과 사이드바(4.2:1)에서는 기준(4.5:1)에 못 미친다 */
+.ai-dock { --c-accent: var(--c-accent-800); }
+@media (hover: hover) and (pointer: fine) {
+  :is(.hover-row, .trow, tr, .hover\:bg-surface-hover, .btn-quiet, .tile-link, .task-row, .stat, .bench-label, .todo-row, .shelf > li, .bar-row, .plan-head, .plan-revs button, .agenda-row, .range-row, .fit > button, .moves button, .opinion, .case-row, .duty-row, .fc-daygrid-day):hover { --c-accent: var(--c-accent-800); }
+}
+
 /* ════════════════════════════════════════════════════════════════════════════
    7. 작은 레일 (components/SegmentedTrackBar.tsx · 데스크 참여 과제): 과제 계기판과 같은 홈 · 점 · 빛을 표와 카드 크기로 줄인다
       칸의 왼쪽 끝이 단계 자리다. 지나온 칸은 빛이 차 있고, 지금 단계에 광점이 놓인다(승인 대기 · 막힘 = 빨강 네모, 보완 필요 = 호박)
@@ -555,8 +561,7 @@ label.shelf-open { cursor: pointer; }
 .ev-value { grid-area: value; font-size: 1rem; line-height: 1.5; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg-strong)); }
 .ev-value[data-none] { font-size: 0.9333rem; line-height: 1.7; font-weight: 400; color: rgb(var(--c-fg-subtle)); }
 .ev-src { grid-area: src; display: grid; justify-items: start; min-width: 0; padding-top: 0.1rem; font-size: 0.8667rem; line-height: 1.55; word-break: keep-all; color: rgb(var(--c-fg-muted)); }
-.ev-link { position: relative; min-width: 0; text-align: left; overflow-wrap: anywhere; color: rgb(var(--c-fg-muted)); }
-.ev-link::before { content: ""; position: absolute; inset: -3px 0; } /* 누를 자리 24px 이상 */
+.ev-link { min-width: 0; margin-block: -3px; padding-block: 3px; text-align: left; overflow-wrap: anywhere; color: rgb(var(--c-fg-muted)); } /* 글줄은 그대로 두고 누를 자리만 24px 이상 */
 .ev-src .ev-link { color: rgb(var(--c-fg-secondary)); }
 .ev-link > .axi { display: inline; margin-left: 0.25rem; vertical-align: -0.15em; }
 .ev-link:active { color: rgb(var(--c-accent)); }
@@ -1255,6 +1260,10 @@ small[data-tuck] { display: none; }
 .dlg-tasks { padding: 0.65rem 1.25rem 1.25rem; border-top: 1px solid rgb(var(--c-line)); }
 .dlg-tasks .part-h { margin: 0; }
 .dlg-tasks .btn-quiet { margin-right: -0.65rem; }
+
+/* 코파일럿 단추 모서리의 제안 수. 같은 수를 단추 이름이 말하므로 글이 아니라 표시로 그린다 */
+.corner-n { position: absolute; right: -0.25rem; top: -0.25rem; min-width: 1.3333rem; padding: 0 0.25rem; border-radius: var(--radius-round); text-align: center; font-size: 0.8rem; line-height: 1.3333rem; font-weight: 700; color: rgb(var(--c-accent-strong)); background-color: rgb(var(--c-accent-soft)); box-shadow: inset 0 0 0 1px rgb(var(--c-accent-line) / 0.4); }
+.corner-n::before { content: attr(data-n); }
 
 /* AI에게 여러 줄로 쓰는 칸: 글자 · 고르기 · 보내기가 한 틀 안에 있다. 틀(가장자리 빛)은 index.css 의 .light-edge */
 .ask-box > textarea { display: block; width: 100%; min-height: 4rem; padding: 0.7rem 0.9rem 0.35rem; border-radius: inherit; resize: vertical; background: transparent; font-size: 1rem; line-height: 1.55; color: rgb(var(--c-fg-strong)); outline: none; }

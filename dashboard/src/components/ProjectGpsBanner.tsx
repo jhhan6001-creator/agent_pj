@@ -70,9 +70,9 @@ export default function ProjectGpsBanner({ flow, data, lost = "", retry, project
     <CourseView kind={kind} gps={gps ? "agreed" : plan ? "draft" : "track"} label={gps ? `과제 GPS: ${gpsLine(gps)}` : "과제 진행 단계"} at={at} goal={goal} mobile={mobile} disabled={converting}
       stops={stations.map((s, i) => ({
         key: s.key, label: s.label, state: s.state, word: s.state === "wait" ? gateWord(project?.gate_kind) : undefined,
-        sub: kind === "plan" ? s.due && <span className="num">{fmtDay(s.due)}</span> : s.count > 0 && <span className="num">산출물 {s.count}건</span>,
+        sub: kind === "plan" ? s.due && fmtDay(s.due) : s.count > 0 ? `산출물 ${s.count}건` : "", subSay: kind === "plan" && s.due ? `${fmtDay(s.due)} 마감` : undefined,
         facts: <StationFacts s={s} plan={kind === "plan"} here={i === at} pm={pmName} compact={mobile} />,
-        say: [s.owner && `담당 ${s.owner}`, s.due && `마감 ${fmtDay(s.due)}`, s.out],
+        say: [s.owner && `담당 ${s.owner}`, s.out],
       }))}
       end={{ title: goal?.title ?? "모든 단계를 마쳤습니다", state: at === stations.length ? `모든 단계 완료${goal ? ` · ${goal.sub}` : ""}` : goal?.sub,
         facts: plan?.definition_of_done && <Fact name="완료 기준" wide>{plan.definition_of_done}</Fact> }}

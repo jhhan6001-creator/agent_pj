@@ -37,7 +37,7 @@ import { bodyWithoutTitle, figures, metricName, metricText, sizeText, typeName, 
 import { revealElement } from "../lib/motion";
 import { gateText, gateWord, needsAnswer } from "../lib/gate";
 import { fileLabel, isLabSheet, PART_NAME, studioRows, type Part, type StudioRow } from "../lib/studio";
-import { tie } from "../lib/text";
+import { named, tie } from "../lib/text";
 import { PART_ICON, typeIcon } from "../lib/workIcons";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -330,8 +330,8 @@ function SlideDeck({ slides, index, onIndex, changed }: { slides: Slide[]; index
       </div>
       <div ref={strip} className="slides-strip no-scrollbar">
         {slides.map((s, n) => (
-          <button key={s.slide_no} type="button" aria-label={`${s.slide_no}번 슬라이드 ${s.title}`} aria-current={n === i ? "true" : undefined} onClick={() => go(n)}>
-            {s.image_url ? <FileImage src={s.image_url} alt="" loading="lazy" lost={<span className="num">{s.slide_no}</span>} /> : <span className="num">{s.slide_no}</span>}{tag(s.slide_no, "absolute right-0 top-0")}
+          <button key={s.slide_no} type="button" aria-label={named(`${s.slide_no}번${changed.includes(s.slide_no) ? " 변경" : ""}`, s.title)} aria-current={n === i ? "true" : undefined} onClick={() => go(n)}>
+            {s.image_url ? <FileImage src={s.image_url} alt="" loading="lazy" lost={<span className="num">{s.slide_no}번</span>} /> : <span className="num">{s.slide_no}번</span>}{" "}{tag(s.slide_no, "absolute right-0 top-0")}
           </button>
         ))}
       </div>

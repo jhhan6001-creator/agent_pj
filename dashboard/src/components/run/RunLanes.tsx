@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { fmtClock } from "../../api/client";
 import { spanText, tookText } from "../../lib/dates";
 import { laneTime, timeTicks, type Lane, type RunStep, type Timing } from "../../lib/runView";
+import { named } from "../../lib/text";
 import { StatusMark } from "../Glyphs";
 
 const KIND = { work: "작업", check: "검토" };
@@ -60,8 +61,8 @@ export default function RunLanes({ steps, timing, start, sel, onPick, children }
             const text = s.reused ? "지난 결과" : time >= 1 ? (s.state.tone === "run" ? spanText : tookText)(time) : s.done ? "1초 안" : s.state.text;
             return (
               <li key={s.id}>
-                <button type="button" className="lane" data-lane={s.id} aria-pressed={sel === s.id} aria-label={[s.name, s.state.text, time >= 1 && `걸린 시간 ${tookText(time)}`, laneSay(lane)].filter(Boolean).join(", ")} onClick={(e) => onPick(s.id, e.currentTarget)}>
-                  <span className="lane-name">{s.name}</span>
+                <button type="button" className="lane" data-lane={s.id} aria-pressed={sel === s.id} aria-label={named(`${s.name} ${text}`, text !== s.state.text && s.state.text, laneSay(lane))} onClick={(e) => onPick(s.id, e.currentTarget)}>
+                  <span className="lane-name">{s.name}</span>{" "}
                   <LaneTrack lane={lane} total={total} start={start} />
                   <span className="lane-time num" data-none={time < 1 || undefined}>{text}</span>
                 </button>

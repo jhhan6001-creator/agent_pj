@@ -23,6 +23,7 @@ import type { Route, ShellProps } from "./AppShell";
 import { AiHeaderChip } from "../components/AiSignals";
 import { OpticalAperture } from "../components/fx";
 import { openCopilot, useCopilotStatus } from "../lib/copilotBus";
+import { named } from "../lib/text";
 import AiQuickSheet from "../components/AiQuickSheet";
 import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "../components/MobileAiCommandSheet";
@@ -67,12 +68,12 @@ function CopilotButton({ connected }: { connected: boolean }) {
   const s = useCopilotStatus();
   return (
     <button type="button" data-copilot-open onClick={openCopilot} aria-haspopup="dialog" aria-expanded={s.open}
-      aria-label={`AI 비서 열기${s.count ? ` · 제안 ${s.count}건` : ""}${s.answers ? ` · 새 답변 ${s.answers}건` : ""}${connected ? "" : " · 서버 재연결 중"}`}
+      aria-label={named("AI 비서 열기", s.count > 0 && `제안 ${s.count}건`, s.answers > 0 && `새 답변 ${s.answers}건`, !connected && "서버 재연결 중")}
       className="btn-ghost relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-accent-strong">
       <OpticalAperture size={18} strokeWidth={1.75} state={s.sending ? "focus" : "idle"} />
       <span className="whitespace-nowrap max-[359px]:hidden">AI 비서</span>
       {/* 4.30.0: 개수와 새 답변은 모서리에 얹는다. 단추 폭이 바뀌지 않아 옆의 로고가 줄어들지 않는다 */}
-      {s.count > 0 && <span className="num absolute -right-1 -top-1 min-w-[1.35rem] rounded-full bg-accent-soft px-1 text-center text-meta font-bold text-accent-strong ring-1 ring-inset ring-accent-line/40" aria-hidden>{s.count > 9 ? "9+" : s.count}</span>}
+      {s.count > 0 && <span className="corner-n num" data-n={s.count > 9 ? "9+" : s.count} aria-hidden />}
       {s.answers > 0 && <span className="led absolute -bottom-0.5 -right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
       {!connected && <span className="led absolute -bottom-0.5 -left-0.5" data-tone="warn" title="재연결 중" aria-hidden />}
     </button>

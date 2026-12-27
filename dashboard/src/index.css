@@ -182,7 +182,7 @@ p, li, dd { text-wrap: pretty; }
 .fc .fc-daygrid-day.fc-day-sat, .fc .fc-daygrid-day.fc-day-sun { background: rgb(var(--c-surface-subtle) / 0.55); }
 .fc .fc-day-other .fc-daygrid-day-top { opacity: 1; }
 .fc .fc-daygrid-day.fc-day-other { background: rgb(var(--c-surface-subtle)); }
-.fc .fc-day-other .cal-n { color: rgb(var(--c-fg-disabled)); }
+.fc .fc-day-other .cal-n { color: rgb(var(--c-fg-subtle)); }
 /* 이 날에 등록할 수 있다는 표시: 가리킨 칸의 오른쪽 위에만 */
 .cal-add { position: absolute; right: 0.5rem; top: 0.55rem; width: 1.0667rem; height: 1.0667rem; opacity: 0; color: rgb(var(--c-accent-icon)); transition: opacity var(--dur-hover) ease; }
 @media (hover: hover) and (pointer: fine) {
@@ -215,6 +215,7 @@ p, li, dd { text-wrap: pretty; }
 .fc .fc-timegrid-slot-label-cushion, .fc .fc-timegrid-axis-cushion { color: rgb(var(--c-fg-muted)); font-size: 0.8667rem; }
 /* 접힌 일정: 「3건 더」를 누르면 그날 전체가 작은 창으로 */
 .fc .fc-daygrid-more-link { display: inline-block; margin: 0 0.25rem 0.35rem; padding: 0.1rem 0.35rem; border-radius: var(--radius-chip); font-size: 0.8667rem; font-weight: 500; color: rgb(var(--c-accent)); }
+@media (hover: hover) and (pointer: fine) { .fc .fc-daygrid-more-link:hover { background-color: rgb(var(--c-surface)); } }
 .fc .fc-popover { border: 1px solid rgb(var(--c-line-strong)); border-radius: 12px; overflow: hidden; background: rgb(var(--c-surface-raised)); box-shadow: var(--shadow-modal); }
 .fc .fc-more-popover { width: 21rem; }
 .fc .fc-popover-header { padding: 0.5rem 0.6rem 0.35rem 0.85rem; background: transparent; font-size: 1rem; font-weight: 650; color: rgb(var(--c-fg-strong)); }
@@ -481,6 +482,7 @@ p, li, dd { text-wrap: pretty; }
 @container (max-width: 520px) {
   .office-sign { font-size: 22px; }
   .office-name { display: none; }
+  .office-hit { pointer-events: none; } /* 손끝보다 작아 그림판이 대신 받고 가장 가까운 캐릭터를 고른다(LiveOffice pickNear) */
   .office-sign[data-zone="review"] { translate: 0 42px; }
 }
 .office-name { paint-order: stroke; stroke: rgb(var(--c-surface)); stroke-width: 3px; stroke-linejoin: round; transition: opacity var(--dur-hover) ease; }
@@ -656,8 +658,8 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
 .nav-mark::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 var(--radius-mark) var(--radius-mark) 0; background: rgb(var(--c-accent-line)); }
 .nav-mark[data-move="slide"] { transition: transform var(--dur-tab) var(--ease-in-out); }
 .nav-mark[data-move="appear"] { animation: fade-in var(--dur-hover) var(--ease-out); }
-/* 4.30.0 메뉴 줄 끝의 개수: 두 자리까지 동그라미, 넘으면 옆으로만 늘어난다 */
-.nav-count { display: inline-grid; flex-shrink: 0; place-items: center; min-width: 1.4rem; height: 1.4rem; padding-inline: 0.4rem; border-radius: 999px; font-size: 0.8667rem; font-weight: 600; line-height: 1; }
+/* 4.30.0 메뉴 줄 끝의 개수: 두 자리까지 동그라미, 넘으면 옆으로만 늘어난다. 색은 숫자에만 있다 */
+.nav-count { background-color: rgb(var(--c-surface)); display: inline-grid; flex-shrink: 0; place-items: center; min-width: 1.4rem; height: 1.4rem; padding-inline: 0.4rem; border-radius: 999px; font-size: 0.8667rem; font-weight: 600; line-height: 1; }
 /* 높이가 모자라면(낮은 창 · 확대 · 큰 글자) 세 묶음을 한 스크롤 영역으로 합친다 */
 .side-groups { flex: 1 1 0%; min-height: 0; container: side / size; border-top: 1px solid rgb(var(--c-line)); }
 .side-groups-in { display: flex; flex-direction: column; height: 100%; }

@@ -100,7 +100,7 @@ export function IdeaCourse({ data, mobile = false, busy = false, track = "", onG
   return (
     <CourseView kind="idea" mobile={mobile} at={p.at} disabled={busy && p.at === 3} next={next} onStop={(i) => onGo(spots[i])}
       label={`아이디어방 진행 단계: 의견 ${n}개, 정리 ${p.digested}개, 제안서 ${p.version ? `v${p.version}` : "없음"}`}
-      stops={p.steps.map((s, i) => ({ key: s.key, label: s.label, state: s.state, word: s.word, sub: s.sub && <span className="num">{s.sub}</span>, facts: facts[i] }))}
+      stops={p.steps.map((s, i) => ({ key: s.key, label: s.label, state: s.state, word: s.word, sub: s.sub, facts: facts[i] }))}
       goal={{ icon: IconStage, title: "정식 프로젝트 등록", sub: track || "팀장이 등록합니다", run: onPromote }}
       end={{ title: "정식 프로젝트 등록", state: p.at < 3 ? "보통 제안서 초안이 나온 뒤에 등록합니다" : onPromote ? "등록할 차례입니다" : "팀장이 등록하면 시작합니다",
         facts: <>{track && <Fact name="추천 트랙">{track}</Fact>}<Fact name="등록하면" wide>리서치 · 전문 에이전트가 제안서를 이어 받습니다</Fact></> }} />

@@ -12,6 +12,8 @@
     "shots": "node scripts/shots/capture.mjs",
     "shots:interactions": "node scripts/shots/interactions.mjs",
     "shots:diff": "node scripts/shots/diff.mjs",
+    "shots:a11y": "node scripts/shots/a11y.mjs",
+    "shots:contrast": "node scripts/shots/contrast.mjs",
     "shots:impeccable": "node scripts/shots/impeccable-pages.mjs"
   },
   "dependencies": {

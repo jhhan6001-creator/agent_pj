@@ -8,6 +8,9 @@ export const tie = (t: string) =>
 /** 화면에 찍는 글 한 줄: 위의 둘을 함께 한다 */
 export const knit = (t: string) => glue(tie(t));
 
+/** 화면 낭독기가 읽는 단추 이름. 보이는 말로 시작해야 말로도 누를 수 있다(「요구 조건 정리 누르기」). 보이지 않는 뜻은 쉼표로 뒤에 붙인다 */
+export const named = (seen: string, ...more: (string | false | null | undefined)[]) => [seen, ...more].filter(Boolean).join(", ");
+
 /** 서버 글에 섞인 그림 글자(이모지)를 뗀다. 상태는 옆의 도형과 말이 알린다 */
 const PICTO = /[\p{Extended_Pictographic}\u23F9\u23F8\u23FA][\uFE0F\u200D]*\s?/gu;
 export const clean = (t?: string | null) => (t ?? "").replace(PICTO, "").trim();

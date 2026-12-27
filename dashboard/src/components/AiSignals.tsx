@@ -88,11 +88,11 @@ function Lane({ glyph, label, color, line, tone = "", hint, onClick }: {
   glyph: ReactNode; label: string; color: string; line: string; tone?: string; hint?: string; onClick?: () => void;
 }) {
   return (
-    <button onClick={onClick} disabled={!onClick} title={hint} aria-label={hint ? `${label} · ${line} · ${hint}` : undefined}
+    <button onClick={onClick} disabled={!onClick} title={hint}
       className="ai-lane flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-surface disabled:hover:bg-transparent">
       {glyph}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-semibold" style={{ color }}>{label}</span>
+        <span className="block truncate text-xs font-semibold" style={{ color }}>{label}</span>{" "}
         <span className={`block truncate text-xs ${tone || "text-fg-muted"}`}>{line}</span>
       </span>
     </button>
@@ -109,13 +109,13 @@ export function AiDock({ open, office }: { open: (projectId: string) => void; of
   return (
     <div className="ai-dock border-t border-line px-2 py-2" role="status" aria-live="polite" aria-label="지금 일하는 AI">
       {e0 && (
-        <Lane glyph={<EngineGlyph size={22} agentColor={e0.color} />} color={ENGINE_COLOR}
+        <Lane glyph={<EngineGlyph size={22} agentColor={e0.color} />} color={ENGINE_INK}
           label={`AX 코어 엔진${engine.length > 1 ? ` · 과제 ${engine.length}개` : ""}`}
           line={`${e0.agent ? `${e0.agent} 담당 · ` : ""}${e0.name || "과제"}`}
           hint="라이브 오피스에서 보기" onClick={office ?? (() => open(e0.project_id))} />
       )}
       {p0 && (
-        <Lane glyph={<span className="inline-flex items-center gap-1"><PersonalGlyph size={22} state={p0.state} /><ProviderMark provider={p0.provider} size={16} /></span>} color={PERSONAL_COLOR}
+        <Lane glyph={<span className="inline-flex items-center gap-1"><PersonalGlyph size={22} state={p0.state} /><ProviderMark provider={p0.provider} size={16} /></span>} color={PERSONAL_INK}
           label={`내 AI · ${providerName(p0.provider)}`} line={personalLine(p0)}
           tone={p0.state === "approval" || p0.state === "queued" ? "text-warn" : p0.state === "failed" ? "text-danger" : ""}
           onClick={p0.project_id ? () => open(p0.project_id) : undefined} />

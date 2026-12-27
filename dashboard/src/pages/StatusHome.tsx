@@ -413,7 +413,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                 </span>
                 <span className="inline-flex w-28 shrink-0 items-center justify-end gap-2 text-fg-subtle"><LastEditor project={p} /><span className="num whitespace-nowrap text-sm">{fmtAgo(p.last_change?.at || p.updated_at)}</span></span>
                 {can("approve_gates") && (
-                  <button className="btn-ghost shrink-0" onClick={() => setPromoteId(p.project_id)} aria-label={`${p.project_name} 정식 프로젝트 등록`} title="정식 프로젝트 등록">정식 등록</button>
+                  <button className="btn-ghost shrink-0" onClick={() => setPromoteId(p.project_id)} aria-label={`정식 등록: ${p.project_name}`} title="정식 프로젝트 등록">정식 등록</button>
                 )}
               </div>
             ))}

@@ -191,7 +191,7 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
             const Icon = DESK_ICON[a.kind] ?? taskIcon(a.kind);
             return <button key={a.kind + a.label} type="button" className="btn-ghost" onClick={() => onRun(a)} title="코파일럿에 맡기기"><Icon className="h-4 w-4" aria-hidden />{a.label}</button>;
           })}
-          {b && <button type="button" className="btn-ghost" aria-label={`${b.title} 오늘 숨기기`} onClick={() => onBrief("dismissed")}>오늘 숨김</button>}
+          {b && <button type="button" className="btn-ghost" aria-label={`오늘 숨김: ${b.title}`} onClick={() => onBrief("dismissed")}>오늘 숨김</button>}
           {handoff && (
             <button type="button" disabled={busy} onClick={() => onRun(handoff)} onBlur={() => { if (armed) onDisarm(); }} data-armed={armed || undefined}
               className={`btn-ghost ${armed ? "border-accent-line text-accent-strong" : ""}`}>
@@ -209,7 +209,7 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
       <div className="trail-row">
       <div className="flex items-center gap-x-3">
         {!lead && mobile
-          ? <button type="button" className="min-w-0 flex-1 text-left" onClick={go} aria-label={`${label}: ${title}`}>{text}</button>
+          ? <button type="button" className="min-w-0 flex-1 text-left" onClick={go}>{text}<span className="sr-only">, {label}</span></button>
           : <div className="min-w-0 flex-1">{text}</div>}
         {!lead && (mobile ? toggle || <ChevronRight className="mr-3 h-4 w-4 shrink-0 text-fg-subtle" aria-hidden /> : (
           <div className="flex shrink-0 items-center">

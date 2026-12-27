@@ -177,6 +177,28 @@ def test_chosen_things_stay_visible_in_high_contrast():
 
 
 @needs_node
+def test_text_stays_readable_on_every_floor():
+    """글자색은 놓이는 바닥마다 4.5:1 을 넘는다(WCAG 1.4.3). 청록(accent)은 밝은 바닥에서만 넘으므로, 더 어두운 바닥에서 한 단계 진하게 바꾸는 규칙이 함께 있다.
+    금속 바탕 위의 실제 글자는 dashboard/scripts/shots/contrast.mjs 가 화면에서 잰다."""
+    colours = next(r["set"] for r in css_rules("styles/design-tokens.css") if "--c-canvas" in r["set"])
+
+    def light(name: str) -> float:
+        parts = [int(v) / 255 for v in colours[f"--c-{name}"].split()]
+        return sum(w * (c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4) for w, c in zip((0.2126, 0.7152, 0.0722), parts))
+
+    def faint(ink: str, floors: tuple[str, ...]) -> list[str]:
+        pairs = {f: sorted((light(ink), light(f))) for f in floors}
+        return [f for f, (low, high) in pairs.items() if (high + 0.05) / (low + 0.05) < 4.5]
+
+    bright, dark = ("surface", "surface-subtle", "canvas"), ("surface-sunken", "sidebar", "surface-hover")
+    for ink in ("fg", "fg-strong", "fg-secondary", "fg-muted", "fg-subtle", "accent-800", "warn", "danger", "run", "personal"):
+        assert faint(ink, bright + dark) == [], ink
+    assert faint("accent", bright) == []
+    deeper = [s for r in css_rules("styles/instruments.css") if r["set"].get("--c-accent") == "var(--c-accent-800)" for s in r["selectors"]]
+    assert ".ai-dock" in deeper and any(".hover-row" in s and s.endswith(":hover") for s in deeper)
+
+
+@needs_node
 def test_nothing_moves_by_itself():
     """돌아가는 움직임은 AI 가 정말 일할 때만 쓰는 부품이 맡는다. 새로 짠 화면의 스타일에는 끝없는 움직임을 두지 않는다."""
     for sheet in ("styles/instruments.css", "styles/motion-response.css"):

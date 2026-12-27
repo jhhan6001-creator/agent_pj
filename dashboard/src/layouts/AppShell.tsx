@@ -116,7 +116,7 @@ function GroupLabel({ children, count, first = false }: { children: ReactNode; c
   return (
     <div className={`flex items-center gap-1.5 px-2.5 pb-1.5 text-t5 ${first ? "pt-0.5" : "mt-2.5 border-t border-line pt-3"}`}>
       <span className="font-semibold text-fg-muted">{children}</span>
-      <span className="num text-fg-subtle">{count || (ready ? "없음" : "")}</span>
+      <span className="num text-fg-muted">{count || (ready ? "없음" : "")}</span>
     </div>
   );
 }
@@ -174,7 +174,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
         <Icon className={`relative h-[18px] w-[18px] shrink-0 group-active:opacity-60 ${on ? "text-accent-icon" : "text-fg-muted group-hover:text-fg-secondary"}`} strokeWidth={1.75} aria-hidden />
         <span className="relative flex-1 text-left">{label}</span>
         {/* 이름 칸이 남는 폭을 모두 쓰므로 숫자 자릿수가 바뀌어도 이름이 밀리지 않는다 */}
-        {b && <span title={b.title} className={`nav-count num relative ${b.red ? "bg-danger-led/15 text-danger" : "bg-warn-led/15 text-warn"}`}>
+        {b && <span title={b.title} className={`nav-count num relative ${b.red ? "text-danger" : "text-warn"}`}>
           <span className="sr-only">{b.title}</span><span aria-hidden>{b.n > 99 ? "99+" : b.n}</span></span>}
         {r.page === "models" && <WorkerStatus tail />}
         {lock && <IconLock className="relative h-3.5 w-3.5 shrink-0 text-fg-muted" aria-label="관리자 전용" />}
