@@ -589,14 +589,16 @@ class ProactiveEngine:
         return picked
 
     # ================================================================ Layer 2 응답
-    @staticmethod
-    def badge_for(c: dict[str, Any]) -> str:
+    _STATED = ("gate_approval", "bottleneck_mail", "stage_risk", "collab_reply")  # 이름표가 곧 상태인 제안. 지금 보는 화면과 맞닿아도 상태를 적는다
+
+    @classmethod
+    def badge_for(cls, c: dict[str, Any]) -> str:
         if c.get("directive_matched"):
             return "내 지시 반영"
         dd = c.get("due_days")
         if dd is not None and dd <= 1:
             return "기한 지남" if dd < 0 else "마감 임박"
-        if (c.get("_parts") or {}).get("A", 0) >= 0.75:
+        if c.get("type") not in cls._STATED and (c.get("_parts") or {}).get("A", 0) >= 0.75:
             return "지금 작업"
         return c.get("badge") or "제안"
 

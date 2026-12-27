@@ -425,13 +425,13 @@ p, li, dd { text-wrap: pretty; }
 
 /* 행·셀 반응: 호버 명도 · 클릭 순간 살짝 눌림 */
 .drow, .trow { transition: background-color var(--t-fast) var(--ease-out); }
-/* 4.13.0 M-13: 누름은 두 가지(.97 단추 · .985 넓은 면) 160ms. 모션 감소에서도 피드백은 남긴다(즉시 적용 · 즉시 복귀) */
-.press, .btn { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, color var(--dur-hover) ease, box-shadow var(--dur-hover) ease; }
-.press:not(:disabled):active, .btn:not(:disabled):active { transform: scale(0.97); }
-/* 4.19.0 6장: 줄어든 동안에도 누를 수 있는 면적은 그대로(가장자리를 눌렀다 놓아도 실행된다). 변형된 단추가 기준 상자가 된다 */
-.press:not(:disabled):active::after, .btn:not(:disabled):active::after { content: ""; position: absolute; inset: -2%; border-radius: inherit; }
-.press-card { transition: transform var(--dur-press) var(--ease-out), border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, background-color var(--dur-hover) ease; }
-.press-card:active { transform: scale(0.985); }
+/* 4.30.0 (ADR 050): 누름은 한 가지다. 단추 · 칩 · 카드가 1px 내려앉고 크기는 그대로다(4.21.0 금속 단추와 같은 답). 글자 단추와 줄은 바탕만 바뀐다.
+   모션 감소에서도 피드백은 남긴다(즉시 적용 · 즉시 복귀) */
+.press, .btn { transition: transform var(--dur-press-out) var(--ease-out), background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, color var(--dur-hover) ease, box-shadow var(--dur-hover) ease; }
+/* 내려앉은 사이에도 위 끝 1px 을 누른 손을 놓치지 않는다. 변형된 단추가 기준 상자가 된다 */
+.press:not(:disabled):active::after, .btn:not(:disabled):active::after { content: ""; position: absolute; inset: -1px 0 0; border-radius: inherit; }
+.press-card { transition: transform var(--dur-press-out) var(--ease-out), border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+:is(.press, .btn, .press-card):not(:disabled):active { transform: translateY(1px); transition-duration: var(--dur-press-in); }
 
 /* 좌측 메뉴 활성 표시: 왼쪽 2px 선이 위아래로 미끄러진다 */
 

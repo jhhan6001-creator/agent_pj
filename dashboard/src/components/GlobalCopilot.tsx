@@ -1085,7 +1085,7 @@ function Waiting({ status, since }: { status?: string; since: number }) {
     const t = window.setTimeout(() => setLong(true), Math.max(0, since + 10_000 - Date.now()));
     return () => window.clearTimeout(t);
   }, [since]);
-  return <p className="cop-text text-fg-muted" data-copilot-waiting>{long ? `아직 응답을 기다리고 있어요${status ? ` · ${status}` : ""}` : status || "응답 기다리는 중"}</p>;
+  return <p className="cop-text text-fg-muted" data-copilot-waiting>{long ? `아직 응답을 기다리는 중입니다${status ? ` · ${status}` : ""}` : status || "응답 기다리는 중"}</p>;
 }
 
 function SeenMarker({id}: {id:string}) {

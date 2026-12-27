@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Optional
 
 from .commitments import mail_candidate_plan
@@ -34,6 +35,13 @@ def due_phrase(days: int) -> str:
     if days < 0:
         return f"기한이 {-days}일 지났습니다."
     return f"마감까지 {days}일 남았습니다." if days else "오늘이 마감입니다."
+
+
+def day_word(label: str) -> str:
+    """서버 이름표(「지연 D+2」 「오늘(D-day)」 「병목 D+5」)를 사람이 읽는 글에 적는 말로. 화면의 lib/dates.ts dayWord 와 같다."""
+    held = label.startswith("병목")
+    label = re.sub(r"^지연\s+(?=D\+)", "", re.sub(r"오늘\(D-day\)|D-Day", "오늘 마감", label)).replace("일정 미정", "기한 미정")
+    return re.sub(r"D\+(\d+)", lambda m: f"{m[1]}일 지남" if not held else "오늘 생김" if m[1] == "0" else f"{m[1]}일째", label)
 
 
 def urgent_progress(task: dict[str, Any]) -> str:
@@ -154,7 +162,7 @@ class NextActionEngine:
                         action_kind="synthesize_urgent",
                         base_score=92.0,
                         payload={"task_id": tid},
-                        badge="마감 임박",
+                        badge="기한 지남" if ut["delta_days"] < 0 else "마감 임박",
                     )
 
         # ------------------------------------------------------------------

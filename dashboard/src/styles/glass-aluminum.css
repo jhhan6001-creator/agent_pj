@@ -91,14 +91,6 @@
 /* ════════════════════════════════════════════════════════════════════════════
    3. 물리 키캡 버튼 · 작은 버튼 · 동심원 아이콘 소켓 (Emil 비대칭 피드백)
    ════════════════════════════════════════════════════════════════════════════ */
-:root:not([data-theme="dark"]) .btn-primary:where(:not(.no-9slice))::before,
-:root:not([data-theme="dark"]) .btn-ghost:where(:not(.no-9slice))::before {
-  display: none;
-}
-:root:not([data-theme="dark"]) .btn-primary.no-9slice::after {
-  display: none;
-}
-
 :root:not([data-theme="dark"]) .btn-primary:not(:disabled) {
   border: 1px solid rgb(var(--c-accent-strong) / 0.85);
   background-color: rgb(var(--c-accent-solid));

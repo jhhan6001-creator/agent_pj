@@ -1,5 +1,6 @@
 // 4.19.0: 조작 검사. 화면 캡처로는 보이지 않는 것(초점 복귀 · 빠른 재열기 · 고정 폭 · 가로 넘침 · 전송 의도)을 합성 자료로 확인한다.
 //   node scripts/shots/interactions.mjs [--only 이름,이름] [--dist 경로]
+import fs from "node:fs";
 import path from "node:path";
 import { DASH, launch, newContext, parseArgs, serveDist } from "./rig.mjs";
 
@@ -9,8 +10,15 @@ const browser = await launch();
 const PC = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-async function open(size, { hash = "home", scenario = "", init, reducedMotion, font, stream } = {}) {
-  const ctx = await newContext(browser, { size, theme: "light", scenario, reducedMotion, font });
+/** routes = { 주소식: 응답 | 상태 번호 | (요청) => 응답 } 는 합성 자료보다 먼저 답한다 */
+async function open(size, { hash = "home", scenario = "", init, reducedMotion, forcedColors, font, stream, routes = {} } = {}) {
+  const ctx = await newContext(browser, { size, theme: "light", scenario, reducedMotion, forcedColors, font });
+  for (const [re, reply] of Object.entries(routes)) {
+    await ctx.route((u) => new RegExp(re).test(u.pathname), (r) => {
+      const a = typeof reply === "function" ? reply(r.request()) : reply;
+      return r.fulfill(typeof a === "number" ? { status: a, json: { detail: "합성 오류" } } : { json: a });
+    });
+  }
   if (stream) await ctx.addInitScript(fakeStream);
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
@@ -48,6 +56,33 @@ function fakeStream() {
     o.signal?.addEventListener("abort", () => { e.aborted = true; try { c.error(new DOMException("stop", "AbortError")); } catch { /* 이미 끝남 */ } });
     return Promise.resolve(new Response(new ReadableStream({ start: (x) => { c = x; } }), { headers: { "Content-Type": "text/event-stream" } }));
   };
+}
+/** 합성 자료의 한 응답을 꺼낸다. 검사에서 한 칸만 바꿔 쓸 때 */
+const FIX = (file, route) => JSON.parse(fs.readFileSync(path.join(DASH, "scripts", "shots", "fixtures", `${file}.json`), "utf8")).routes.find((r) => r.path === route).body;
+/** 화면에서 실행한다: 새 줄이 가운뎃점으로 시작하거나 숫자와 단위가 갈라진 글을 모은다 */
+function tornLines() {
+  const unit = /^(?:°C|℃|[µμmknpMG]?(?:m|g|s|A|V|W|F|H|Ω|L|Hz|Pa|Ah|Wh|cd)|cm|dB|J|N|K|lx|lm|sr|rpm|%p?)(?![A-Za-z0-9])/;
+  const block = (n) => { let e = n.parentElement; while (e && getComputedStyle(e).display === "inline") e = e.parentElement; return e; };
+  const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest("svg, .sr-only, [aria-hidden=true], [inert]"); };
+  const range = document.createRange(), out = [];
+  const at = (n, i) => { range.setStart(n, i); range.setEnd(n, i + 1); return range.getClientRects()[0]; };
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let prev = null;
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const t = n.data;
+    if (!t.trim() || !n.parentElement || !seen(n.parentElement)) continue;
+    const b = block(n);
+    for (const m of t.matchAll(/·|(?<=\d )\S+/g)) {
+      if (m[0] !== "·" && !unit.test(m[0])) continue;
+      const r = at(n, m.index);
+      let k = m.index - 1;
+      while (k >= 0 && /\s/.test(t[k])) k--;
+      const q = k >= 0 ? at(n, k) : prev?.b === b ? at(prev.n, prev.k) : null;
+      if (r?.width && q && r.top > q.bottom - 4) out.push(t.replace(/\s+/g, " ").trim().slice(0, 40));
+    }
+    prev = { n, b, k: t.trimEnd().length - 1 };
+  }
+  return out;
 }
 const active = (page) => page.evaluate(() => {
   const a = document.activeElement;
@@ -166,6 +201,52 @@ const checks = {
     await page.mouse.up();
     await page.getByRole("dialog").waitFor({ timeout: 2000 });
     ok("가장자리를 눌러도 실행된다", true);
+    await ctx.close();
+
+    // 4.30.0 (ADR 050): 단추 · 칩 · 둥근 단추가 모두 1px 내려앉고 크기는 그대로다. 글자 단추와 탭은 바탕만 바뀐다
+    const sink = async (page, sel) => {
+      const el = page.locator(`${sel} >> visible=true`).first();
+      await el.evaluate((n) => n.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(100);
+      const a = await el.boundingBox();
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(240);
+      const c = await el.boundingBox();
+      await page.mouse.move(1, 1); // 밖에서 손을 떼 실행하지 않는다
+      await page.mouse.up();
+      return [c.y - a.y, c.width - a.width, c.height - a.height].map((n) => Math.round(n * 10) / 10 + 0).join();
+    };
+    for (const [size, kinds] of [[PC, [[".btn-primary", "1,0,0"], [".btn-ghost", "1,0,0"], [".chip.press", "1,0,0"], ["main button.press", "1,0,0"], [".optical-orb", "1,0,0"], [".btn-quiet", "0,0,0"], ["main [role=tab]", "0,0,0"]]],
+      [PHONE, [["nav .press", "1,0,0"], [".btn-ghost", "1,0,0"]]]]) {
+      const w = await open(size), got = [];
+      for (const [sel, want] of kinds) { const v = await sink(w.page, sel); if (v !== want) got.push(`${sel} ${v}`); }
+      ok(`${size.width}: 어느 단추든 같은 느낌으로 눌린다`, !got.length, got.join(" · "));
+      await w.ctx.close();
+    }
+  },
+  /** 4.30.0: 근거 눈금. 눈금 하나가 근거 하나이고, 누르면 그 줄로 간다 */
+  async "evidence"(ok) {
+    const { ctx, page, errors } = await open(PC, { hash: "research", scenario: "results" });
+    const ticks = page.locator(".bench-tick"), label = page.locator(".bench-label"), rows = page.locator("[data-hl^=ev_]");
+    await ticks.first().waitFor({ timeout: 8000 });
+    const said = (await label.allInnerTexts()).map((t) => +/(\d+)\s*$/.exec(t)[1]);
+    ok("눈금 수와 등급마다 적힌 건수가 같다", (await ticks.count()) === said.reduce((a, b) => a + b, 0), `${await ticks.count()} ${said}`);
+    const ids = () => rows.evaluateAll((e) => e.map((x) => x.dataset.hl)), shown = await ids();
+    await label.last().click();
+    const kept = await ids();
+    ok("출처 미확인은 골랐을 때만 목록에 나온다", kept.length === said.at(-1) && !kept.some((x) => shown.includes(x)), `${kept}`);
+    await label.last().click();
+    await ticks.nth(9).click();
+    await page.waitForTimeout(700);
+    const hit = await page.locator("[data-hl^=ev_].copilot-hl").boundingBox({ timeout: 1000 }).catch(() => null);
+    ok("눈금을 누르면 그 근거의 줄이 보이는 곳에서 켜진다", !!hit && hit.y >= 0 && hit.y + hit.height <= PC.height, JSON.stringify(hit));
+    await label.first().focus();
+    await page.keyboard.press("Enter");
+    ok("글쇠로 등급을 고르면 그 등급만 남는다", (await label.first().getAttribute("aria-pressed")) === "true" && (await rows.count()) === said[0], `${await rows.count()}`);
+    await page.keyboard.press("Enter");
+    ok("다시 누르면 모두 돌아온다", (await label.first().getAttribute("aria-pressed")) === "false" && (await rows.count()) > said[0]);
+    ok("오류 없음", !errors.length, errors[0]);
     await ctx.close();
   },
   async "short"(ok) {
@@ -312,7 +393,7 @@ const checks = {
     ok("첫 글자 전 문구", /응답 기다리는 중/.test(await log.innerText()));
     const moving = () => panel.evaluate((p) => { const own = new Set(); document.getAnimations().forEach((a) => { const t = a.effect?.target; if (a.playState === "running" && a.effect.getTiming().iterations === Infinity && t?.checkVisibility?.()) own.add(t.closest?.("svg,.ai-glyph,.light-sweep,.copilot-caret") ?? t); }); return [...own].map((x) => String(x.className?.baseVal ?? x.className)); });
     await page.clock.runFor(10_500);
-    ok("10초가 넘으면 기다린다고 알린다", /아직 응답을 기다리고 있어요/.test(await log.innerText()), await log.innerText());
+    ok("10초가 넘으면 기다린다고 알린다", /아직 응답을 기다리는 중입니다/.test(await log.innerText()), await log.innerText());
     await emit(0, "status", { text: "자료 찾는 중…", session_id: "cp_a" });
     await emit(0, "delta", { text: "가나다라 ".repeat(400) });
     await page.waitForTimeout(150);
@@ -742,6 +823,122 @@ const checks = {
     ok("휴대폰: 인용을 누르면 의견 탭의 그 의견으로 간다", (await p.getByRole("tab", { name: /자유의견/ }).getAttribute("aria-selected")) === "true" && at && at.y >= 0 && at.y < PHONE.height - 160, JSON.stringify(at));
     ok("휴대폰: 가로 넘침 · 오류 없음", !phone.errors.length && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), phone.errors[0]);
     await phone.ctx.close();
+  },
+  /** 4.30.0: 목록과 읽는 칸. 좁은 창에서는 읽는 칸이 옆에서 열리고, 그동안 승인 바는 비켜 있다 */
+  async "reader"(ok) {
+    const name = /정전류 벅 구동 회로와 과열 차단 조건/;
+    for (const w of [1440, 1024]) {
+      const { ctx, page, errors } = await open({ width: w, height: 800 }, { hash: "p/P-SYN-001", scenario: "studio" });
+      await page.getByRole("tab", { name: "목표 · 입력자료 · 산출물" }).click();
+      const row = page.locator(".shelf-open").filter({ hasText: name }).first(), bar = page.locator(".studio-bar"), note = page.getByRole("textbox", { name: "보완할 점" });
+      await row.waitFor({ timeout: 8000 });
+      await note.fill("방열판 두께를 표로");
+      await row.click();
+      await page.waitForTimeout(600);
+      if (w >= 1280) {
+        ok(`${w}: 고른 산출물을 같은 화면에서 읽고 승인 바도 남는다`, name.test(await page.getByRole("article", { name: "산출물 읽기" }).innerText()) && (await bar.isVisible()));
+      } else {
+        const side = page.getByRole("dialog").filter({ hasText: name });
+        ok(`${w}: 읽는 칸이 옆에서 열리고 승인 바는 비켜 있다`, (await side.count()) === 1 && !(await bar.isVisible()), `${await side.count()} ${await bar.isVisible()}`);
+        await page.keyboard.press("Escape");
+        await side.waitFor({ state: "detached", timeout: 2000 }).catch(() => {});
+        ok(`${w}: 닫으면 누른 줄로 돌아오고, 적던 보완 글이 그대로 있다`, (await row.evaluate((e) => e === document.activeElement)) && (await bar.isVisible()) && (await note.inputValue()) === "방열판 두께를 표로", await active(page));
+      }
+      ok(`${w}: 오류 없음`, !errors.length, errors[0]);
+      await ctx.close();
+    }
+  },
+  /** 4.30.0: AX가 물은 과제. 머리의 단추에서 답하는 칸까지 한 번에 간다 */
+  async "answer"(ok) {
+    const project = { ...FIX("core", "^/api/projects$")[0], gate_kind: "stage_input", signal: "ok" };
+    const sent = [];
+    const routes = {
+      "^/api/projects$": [project],
+      "^/api/projects/P-SYN-001/dialog$": (r) => { if (r.method() !== "POST") return { items: [], awaiting: { kind: "answer", label: "AI 질문에 답하기", hint: "예산 · 일정 조건을 적어 주세요.", gate_kind: "stage_input" }, busy: false, brief_running: false }; sent.push(r.postDataJSON()); return { ok: true, items: [] }; },
+      "^/api/projects/P-SYN-001/(?:revise|commands?)$": (r) => { sent.push(r.postDataJSON()); return { ok: true, status: "accepted" }; },
+    };
+    const { ctx, page, errors } = await open(PC, { hash: "p/P-SYN-001", routes });
+    const go = page.getByRole("button", { name: "질문에 답하기" });
+    await go.first().waitFor({ timeout: 8000 });
+    ok("「승인」이 아니라 「답변 대기」로 부른다", (await page.getByText("답변 대기", { exact: true }).count()) > 0 && !(await page.getByText("승인할 결과 검토").count()));
+    await go.first().click();
+    await page.waitForTimeout(700);
+    const box = page.locator('[data-hl="dialog-answer"]').locator("xpath=ancestor::*[self::section or self::div][.//textarea][1]").locator("textarea");
+    ok("누르면 물은 말과 답하는 칸이 보인다", (await box.count()) === 1 && (await box.isVisible()) && (await page.getByText("예산 · 일정 조건을 적어 주세요.").first().isVisible()));
+    await box.fill("예산 500만원, 6주");
+    await box.press("Enter");
+    await page.waitForTimeout(500);
+    ok("Enter 로 답을 보내고 칸을 비운다", sent.length === 1 && JSON.stringify(sent[0]).includes("예산 500만원, 6주") && (await box.inputValue()) === "", JSON.stringify(sent));
+    ok("오류 없음", !errors.length, errors[0]);
+    await ctx.close();
+  },
+  /** 4.30.0: 못 읽은 자료는 못 읽었다고 말한다. 다시 부르는 단추는 제자리에 남아 초점을 잃지 않는다 */
+  async "reload"(ok) {
+    let state = 500, calls = 0;
+    const body = FIX("people", "^/api/changes$");
+    const { ctx, page, errors } = await open(PC, { hash: "history", routes: { "^/api/changes$": () => { calls++; return state === 200 ? body : state === 0 ? {} : 500; } } });
+    const main = page.locator("main"), again = main.getByRole("button", { name: "다시 불러오기" });
+    await again.waitFor({ timeout: 8000 });
+    ok("서버가 답하지 않으면 불러오지 못했다고 알린다", /불러오지 못했습니다/.test(await main.innerText()) && !/변경 이력이 없습니다|기록이 없습니다/.test(await main.innerText()), (await main.innerText()).slice(0, 200));
+    await again.focus();
+    const n = calls;
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(500);
+    ok("다시 불러오기가 또 실패해도 단추와 초점이 그대로다", calls > n && (await again.evaluate((e) => e === document.activeElement)), await active(page));
+    state = 0;
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(500);
+    ok("모양이 다른 답도 빈 목록이 아니라 실패로 다룬다", (await again.count()) === 1 && !errors.length, errors[0]);
+    state = 200;
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(700);
+    ok("읽고 나면 내용이 나오고 실패 알림은 사라진다", !(await again.count()) && /이수민/.test(await main.innerText()));
+    await ctx.close();
+  },
+  /** 4.30.0: 제안은 그 일이 있는 자리를 연다 */
+  async "offer"(ok) {
+    const { ctx, page, errors } = await open(PC);
+    await page.keyboard.press("Control+k");
+    const panel = page.locator(PANEL);
+    await panel.getByRole("button", { name: "검토하기" }).waitFor({ timeout: 6000 });
+    ok("제안에는 상태가 이름표로 붙고 제목에 되풀이하지 않는다", ((await panel.innerText()).match(/승인 대기/g) || []).length === 1, await panel.innerText());
+    await panel.getByRole("button", { name: "검토하기" }).click();
+    await page.waitForFunction(() => location.hash.startsWith("#p/P-SYN-002"), null, { timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    ok("승인 제안은 목표와 견주는 탭을 연다", (await page.getByRole("tab", { name: "목표 · 입력자료 · 산출물" }).getAttribute("aria-selected")) === "true", page.url());
+    ok("오류 없음", !errors.length, errors[0]);
+    await ctx.close();
+  },
+  /** 4.30.0: 좁은 창에서도 줄이 가운뎃점으로 시작하지 않고, 숫자와 기호 단위가 두 줄로 갈라지지 않는다 */
+  async "lines"(ok) {
+    for (const [w, font] of [[1280], [960], [390], [320, "large"]]) {
+      const { ctx, page } = await open({ width: w, height: 800 }, { font });
+      const bad = [];
+      for (const h of ["home", "p/P-SYN-001", "p/P-SYN-004", "calendar", "urgent", "models", "settings"]) {
+        await page.evaluate((x) => { location.hash = x; }, h);
+        await page.waitForTimeout(500);
+        for (const t of await page.evaluate(tornLines)) bad.push(`${h}: ${t}`);
+      }
+      ok(`${w}${font ? " 큰 글자" : ""}: 줄이 바르게 바뀐다`, !bad.length, bad.slice(0, 4).join(" / "));
+      await ctx.close();
+    }
+  },
+  /** 4.30.0: Windows 대비 테마. 바탕색이 지워져도 고른 것과 고르지 않은 것이 눈으로 갈린다 */
+  async "contrast"(ok) {
+    const { ctx, page } = await open(PC, { hash: "improve", scenario: "admin", forcedColors: true });
+    const look = (sel) => page.locator(`${sel} >> visible=true`).first().evaluate((e) => { const s = getComputedStyle(e); return [s.backgroundColor, s.color, s.outlineStyle, s.borderColor].join(); });
+    await page.getByRole("tab", { name: /관제/ }).click();
+    await page.getByRole("tab", { name: "팀원 · 권한 설정" }).click();
+    await page.locator(".perm-table .switch").first().waitFor();
+    ok("켠 손잡이와 끈 손잡이", (await look(".switch[aria-checked=true]")) !== (await look(".switch[aria-checked=false]")), await look(".switch[aria-checked=true]"));
+    await page.evaluate(() => { location.hash = "calendar"; });
+    await page.locator(".seg.is-on").first().waitFor();
+    ok("고른 칸", (await look(".seg.is-on")) !== (await look(".seg:not(.is-on)")), await look(".seg.is-on"));
+    await page.evaluate(() => { location.hash = "home"; });
+    await page.getByRole("button", { name: "새 과제" }).first().click();
+    await page.getByRole("dialog").waitFor();
+    ok("창은 테두리로 바탕과 갈린다", await page.getByRole("dialog").evaluate((e) => { const s = getComputedStyle(e); return s.outlineStyle !== "none" || (s.borderTopStyle !== "none" && parseFloat(s.borderTopWidth) >= 1); }));
+    await ctx.close();
   },
   async "overflow"(ok) {
     for (const w of [320, 390, 767, 768, 1024, 1279, 1280, 1440]) {
