@@ -217,6 +217,21 @@ def test_text_stays_readable_on_every_floor():
 
 
 @needs_node
+def test_readouts_and_rails_hold_together():
+    """훑어 읽는 한 줄이 모자라면 긴 글만 줄고 상태 이름과 시각은 남는다. 세로 길은 다음 줄 밑에 조금 깔아 두어 줄이 미끄러지는 동안에도 이어지되, 길 끝의 점을 넘지 않는다."""
+    rules = css_rules("styles/instruments.css")
+    shrink = {s: r["set"]["flex-shrink"] for r in rules for s in r["selectors"] if s.startswith(".bench-read") and "flex-shrink" in r["set"]}
+    assert shrink == {".bench-read > *": "0", ".bench-read > .bench-give": "1"}
+    assert "<b>{seen.label}</b>" in read("components/StatusBreakdown.tsx") and "<b>{seen.name}</b>" in read("components/EvidenceBench.tsx")
+
+    def rem(prop: str, *selectors: str) -> list[float]:
+        return [abs(float(r["set"][prop].removesuffix("rem"))) for r in rules if prop in r["set"] and set(selectors) & set(r["selectors"])]
+
+    assert rem("bottom", ".trail .stop:has(+ .stop)::before")[0] <= min(rem("--dot", ".trail .stop[data-lead]"))
+    assert rem("bottom", ".plan-course .stop:has(+ .stop)::before")[0] <= min(rem("--dot", ".plan-course .stop"))
+
+
+@needs_node
 def test_nothing_moves_by_itself():
     """돌아가는 움직임은 AI 가 정말 일할 때만 쓰는 부품이 맡는다. 새로 짠 화면의 스타일에는 끝없는 움직임을 두지 않는다."""
     for sheet in ("styles/instruments.css", "styles/motion-response.css"):

@@ -25,10 +25,10 @@ export default function StatusBreakdown({ rows, projects, loaded, filter, onFilt
     <div className="bench" data-probing={!!probe || undefined} onPointerLeave={() => setProbe(null)}>
       <p className="bench-read" aria-hidden>
         {!loaded ? "상태를 불러오는 중입니다"
-          : hit && seen ? <><b>{hit.project_name}</b><Word tone={seen.tone}>{seen.label}</Word><span>{fmtAgo(hit.latest_run_updated_at || hit.updated_at)}</span></>
-          : seen ? <><b>{seen.label}</b><span>{names || "해당하는 과제가 없습니다"}</span></>
-          : look ? <><b>{look}건</b><span>확인이 필요합니다</span></>
-          : <span>확인이 필요한 과제가 없습니다</span>}
+          : hit && seen ? <><b className="bench-give">{hit.project_name}</b><Word tone={seen.tone}>{seen.label}</Word><span>{fmtAgo(hit.latest_run_updated_at || hit.updated_at)}</span></>
+          : seen ? <><b>{seen.label}</b><span className="bench-give">{names || "해당하는 과제가 없습니다"}</span></>
+          : look ? <><b>{look}건</b><span className="bench-give">확인이 필요합니다</span></>
+          : <span className="bench-give">확인이 필요한 과제가 없습니다</span>}
       </p>
       <p className="sr-only">{loaded ? `상태별 정식 과제: ${rows.map((r) => `${r.label} ${r.count}건`).join(", ")}` : "상태별 정식 과제를 불러오는 중"}</p>
       <ul aria-label="상태로 표 거르기" className="bench-groups">

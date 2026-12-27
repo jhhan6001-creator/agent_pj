@@ -264,6 +264,18 @@ const checks = {
     await label("정상").focus();
     await page.keyboard.press("Shift+Tab");
     ok("글쇠로 옮겨 다니면 한 줄이 따라온다", /^엔진 실행 중/.test(await read()), await read());
+    // 도구가 늘어 줄이 좁아져도 상태 이름과 시각은 끝까지 읽힌다(과제 이름과 이름 목록만 줄어든다)
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await label("보완 필요").click();
+    const cut = new Set();
+    for (const spot of await page.locator(".bench-label, .bench-tick").all()) {
+      await spot.hover();
+      for (const t of await page.evaluate(() => {
+        const line = document.querySelector(".bench-read"), edge = line.getBoundingClientRect().right + 1;
+        return [...line.children].filter((e) => e.getBoundingClientRect().right > edge || (!e.matches(".bench-give") && e.scrollWidth > e.clientWidth + 1)).map((e) => e.textContent);
+      })) cut.add(t);
+    }
+    ok("좁은 창에서 걸러도 한 줄의 상태 이름과 시각이 잘리지 않는다", !cut.size, [...cut].join(", "));
     ok("오류 없음", !errors.length, errors[0]);
     await ctx.close();
   },

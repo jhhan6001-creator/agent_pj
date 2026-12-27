@@ -334,7 +334,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
             <KpiCell label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")} />
             {active.length > 0 && <StatusBreakdown rows={statusRows} projects={byTrack} loaded={segments.length > 0 || !!updatedAt} filter={statusFilter} onFilter={pickStatus} onOpen={onOpen} />}
             <div className="bench-tools">
-              <span className={statusFilter || trackFilter ? "num text-sm text-fg-muted" : "sr-only"} role="status">
+              {/* 상태만 골랐을 때는 눈금 아래의 체크와 건수가 이미 같은 말을 한다. 트랙까지 고르면 남은 줄 수를 적는다 */}
+              <span className={trackFilter ? "num text-sm text-fg-muted" : "sr-only"} role="status">
                 {statusFilter && `${statusMeta(statusFilter).label} `}{shown.length}건 / 전체 {active.length}건</span>
               {statusFilter && <button type="button" className="btn-ghost" onClick={() => pickStatus("")}>전체 보기<X className="h-4 w-4" aria-hidden /></button>}
               {tracks.length > 1 && (

@@ -192,8 +192,9 @@ button.bench-num:focus-visible .stat-open { opacity: 1; }
 
 .bench-read { grid-area: 1 / 2; display: flex; align-items: baseline; gap: 0.5rem; min-height: 1.5rem; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 0.9333rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); }
 .bench-read b { font-weight: 600; color: rgb(var(--c-fg-strong)); }
+/* 줄이 모자라면 긴 쪽(과제 이름 · 이름 목록 · 설명)만 줄어든다. 상태 이름과 시각은 끝까지 읽힌다 */
 .bench-read > * { flex-shrink: 0; }
-.bench-read > :last-child, .bench-read > b { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bench-read > .bench-give { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bench-groups { --gap: 1.5rem; grid-area: 2 / 2 / 3 / -1; align-self: end; display: flex; flex-wrap: wrap; row-gap: 0.5rem; min-width: 0; clip-path: inset(-8px 0 -8px -12px); }
 .bench-groups > li { padding-right: var(--gap); }
 .bench-ticks { position: relative; display: flex; flex-wrap: wrap-reverse; align-items: flex-end; min-height: 32px; max-width: 24rem; padding: 0 0 4px 2px; }
@@ -330,6 +331,8 @@ button.bench-num:focus-visible .stat-open { opacity: 1; }
 .trail .stop[data-lead] > .trail-row { padding: 0.6rem 0 1.1rem; }
 /* 홈: 첫 점에서 마지막 점까지 끊기지 않는다 */
 .trail :is(section > h3, .stop)::before { content: ""; position: absolute; left: calc(var(--x) - 2px); top: 0; bottom: 0; width: 4px; background-color: rgb(var(--c-well)); box-shadow: var(--shadow-groove-v); }
+/* 다음 줄 밑으로 조금 더 내려가 깔린다: 줄이 새 자리로 미끄러지는 동안에도 홈이 끊겨 보이지 않는다(멈춰 있을 때는 다음 줄의 홈이 덮는다) */
+.trail .stop:has(+ .stop)::before { bottom: -1.15rem; }
 .trail > section:first-child > h3::before, .trail > section:only-child .stop:only-child::before { display: none; }
 .trail > section:first-child .stop:first-child::before { top: var(--dot, 1.35rem); border-radius: var(--radius-mark) var(--radius-mark) 0 0; }
 .trail > section:last-child .stop:last-child::before { bottom: auto; height: var(--dot, 1.35rem); border-radius: 0 0 var(--radius-mark) var(--radius-mark); }
@@ -676,7 +679,8 @@ label.todo-row { cursor: pointer; }
 .route .trail-dot { z-index: 1; }
 :is(.route, .plan-course) .stop::before { transition: background-color var(--dur-panel-in) ease; }
 :is(.route, .plan-course) .stop[data-path]::before { background-color: rgb(var(--c-seg-done)); box-shadow: none; }
-:is(.route, .plan-course) .stop[data-lead]::after { content: ""; position: absolute; left: calc(var(--x) - 2px); top: 0; width: 4px; height: var(--dot); background-color: rgb(var(--c-seg-done)); }
+:is(.route, .plan-course) .stop[data-lead]::after { content: ""; position: absolute; left: calc(var(--x) - 2px); top: 0; width: 4px; height: var(--dot); background-color: rgb(var(--c-seg-done)); transition: opacity var(--dur-panel-in) ease; }
+@starting-style { :is(.route, .plan-course) .stop[data-lead]::after { opacity: 0; } } /* 새로 맡은 줄의 홈도 윗줄과 함께 물든다 */
 
 .route-row { display: grid; grid-template: "mark name meters state act more" minmax(3.8rem, auto) / 2.6rem minmax(12rem, 1.1fr) minmax(0, 1.2fr) 7.8rem minmax(8.2rem, auto) 4.6rem; align-items: center; gap: 0 1rem; }
 .route-mark { grid-area: mark; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: var(--radius-control); color: rgb(var(--c-fg-secondary)); background-color: rgb(var(--c-surface)); box-shadow: inset 0 0 0 1px rgb(var(--c-line-strong)); }
@@ -747,7 +751,7 @@ label.todo-row { cursor: pointer; }
 .route-more-pc { font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); }
 @media (max-width: 767px) { .route-head, .route-setup, .route-foot { padding-inline: 1rem; } .route-pair { grid-template-columns: minmax(0, 1fr); padding-inline: 1rem; } .route { --in: 1.6rem; padding-inline: 1rem; } .route-setup > .btn-primary { flex: 1 0 100%; justify-content: center; } }
 @media (forced-colors: active) { :is(.route, .plan-course) .stop[data-path]::before, :is(.route, .plan-course) .stop[data-lead]::after { background-color: Highlight; } .limits i { forced-color-adjust: none; background-color: GrayText; } .limits i::before { background-color: Highlight; } }
-@media (prefers-reduced-motion: reduce) { :is(.route, .plan-course) .stop::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.route, .plan-course) .stop::before, :is(.route, .plan-course) .stop[data-lead]::after { transition: none; } }
 
 /* 줄 모양만 쓰는 목록(등록한 키 · 연결한 앱 · 서버 구독): 순서도 「지금 맡는 자리」도 없다 */
 .route[data-flat="plain"] { --in: 0rem; }
@@ -1076,6 +1080,7 @@ small[data-tuck] { display: none; }
 .plan-course { --in: 2.1rem; container: plan / inline-size; padding: 0.35rem 1.25rem 0.6rem; }
 .plan-course .stop, .plan-course .stop[data-lead] { --dot: 1.75rem; }
 .plan-course .stop > .trail-row, .plan-course .stop[data-lead] > .trail-row { padding: 0.35rem 0 0.9rem; }
+.plan-course .stop:has(+ .stop)::before { bottom: -1.5rem; }
 .plan-course .trail-dot { z-index: 1; }
 .plan-course .stop[data-lead] .trail-title { font-size: 1.1333rem; }
 /* 막힌 단계의 광점: 같은 자리에서 모양과 색이 함께 바뀐다(머리의 계기판과 같다) */

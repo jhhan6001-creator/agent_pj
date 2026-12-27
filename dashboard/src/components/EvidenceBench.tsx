@@ -21,11 +21,11 @@ export default function EvidenceBench({ groups, loaded, filter, onFilter, onOpen
     <div className="bench" data-kind="evidence" data-probing={!!probe || undefined} onPointerLeave={() => setProbe(null)}>
       <p className="bench-read" aria-hidden>
         {!loaded ? null
-          : probe?.e ? <><b>{probe.e.claim_summary}</b>{probe.e.quantitative_data?.trim() && <span>{probe.e.quantitative_data}</span>}</>
-          : seen ? <><b>{seen.name}</b><span>{seen.what}</span></>
-          : groups.decide.length ? <><b>{groups.decide.length}건</b><span>이전 결과를 고칠지 정해야 합니다</span></>
-          : groups.open.length ? <span>출처 미확인 {groups.open.length}건은 목록에서 빼 두었습니다</span>
-          : total ? <span>모든 근거의 출처를 확인했습니다</span> : null}
+          : probe?.e ? <><b className="bench-give">{probe.e.claim_summary}</b>{probe.e.quantitative_data?.trim() && <span className="bench-give">{probe.e.quantitative_data}</span>}</>
+          : seen ? <><b>{seen.name}</b><span className="bench-give">{seen.what}</span></>
+          : groups.decide.length ? <><b>{groups.decide.length}건</b><span className="bench-give">이전 결과를 고칠지 정해야 합니다</span></>
+          : groups.open.length ? <span className="bench-give">출처 미확인 {groups.open.length}건은 목록에서 빼 두었습니다</span>
+          : total ? <span className="bench-give">모든 근거의 출처를 확인했습니다</span> : null}
       </p>
       {loaded && <p className="sr-only">근거 {total}건: {shown.map((g) => `${g.name} ${groups[g.id].length}건`).join(", ")}</p>}
       <ul aria-label="근거 등급" className="bench-groups">

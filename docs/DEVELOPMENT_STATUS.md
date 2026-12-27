@@ -6,7 +6,7 @@
 
 새 화면을 만들 때: 모양은 `styles/instruments.css`(번호 붙은 31구역), 누르고 답하는 움직임은 `styles/motion-response.css`에 있다. 아이콘은 `components/icons/AxIcons.tsx`, 창은 `SheetDialog`, 휴대폰 시트는 `MobileBottomSheet`, 불러오기와 실패는 `LoadState`, 되묻기는 `lib/ask.ts`, 1초마다 도는 시계는 `hooks/useSecond.ts`, 훑어 읽는 눈금은 `hooks/useProbe.ts`를 쓴다. 글자 크기 8단계 · 모서리 8값을 벗어나거나 같은 일을 하는 부품이 둘이 되면 `tests/test_platform_4300_*.py`가 막는다. 앱 아이콘과 표시는 `scripts/brand/build_brand_assets.mjs`로 다시 만든다.
 
-자동: 전체 pytest 1,172건 통과 · 16건 건너뜀(새 시험 50건), `npm run build`(tsc 포함) 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 합성 자료와 실제 Chromium으로 조작 검사 37묶음 308건 통과, PC 59개 · 휴대폰 51개 화면에서 axe 위반 0건(4.26.0은 335 · 101건), 글자 대비 미달 0건, 가로 넘침 0. 폭 320 ~ 1440px, 큰 글자, 고대비, 움직임 · 투명도 줄이기 화면도 보았다. 첫 번들은 1,102 → 759 kB로 줄고 스타일은 241 → 401 kB로 늘었다.
+자동: 전체 pytest 1,173건 통과 · 16건 건너뜀(새 시험 51건), `npm run build`(tsc 포함) 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 합성 자료와 실제 Chromium으로 조작 검사 37묶음 309건 통과, PC 59개 · 휴대폰 51개 화면에서 axe 위반 0건(4.26.0은 335 · 101건), 글자 대비 미달 0건, 가로 넘침 0. 폭 320 ~ 1440px, 큰 글자, 고대비, 움직임 · 투명도 줄이기 화면도 보았다. 첫 번들은 1,102 → 759 kB로 줄고 스타일은 241 → 401 kB로 늘었다.
 
 미검증: 운영 자료와 실제 계정, 실제 휴대폰(iOS Safari · Android Chrome)과 Windows Edge · Chrome, 화면 낭독기, 홈 화면에 추가한 앱 아이콘과 시작 화면, Slack의 링크 미리보기, 팀원의 실제 사용감. 알려진 점: Playwright로 배율 2 이상에서 찍으면 유리(하단 메뉴)의 아래쪽 글자가 흐려지지 않은 채 나온다. 실제 배율로 띄운 창에서는 정상이다. 다음 행동: 배포 뒤 PC와 휴대폰에서 첫 화면 → 과제 → 「목표 · 입력자료 · 산출물」 탭의 승인 → 뒤로를 한 번씩 확인하고, 불편한 화면은 [디자인 기준서](../dashboard/DESIGN.md)의 규칙과 함께 고친다.
 
