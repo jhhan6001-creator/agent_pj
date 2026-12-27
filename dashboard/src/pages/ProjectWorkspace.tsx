@@ -291,7 +291,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                     {can("run_commands") && <button type="button" className="pointer-coarse-44" aria-label="과제 이름 고치기" onClick={() => setEditName(name)}><IconEdit className="h-4 w-4" /></button>}</h1>
                 ) : (
                   <span className="flex items-center gap-1.5">
-                    <input autoFocus className="input flex-1 text-base" maxLength={80} value={editName} aria-label="과제 이름"
+                    <input autoFocus className="input flex-1" maxLength={80} value={editName} aria-label="과제 이름"
                       onChange={(e) => setEditName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveName(); if (e.key === "Escape") setEditName(null); }} />
                     <button type="button" className="btn-primary px-2.5" onClick={saveName} aria-label="이름 저장"><Check className="h-4 w-4" /></button>
                     <button type="button" className="btn-quiet is-icon" onClick={() => setEditName(null)} aria-label="취소"><X className="h-4 w-4" /></button>

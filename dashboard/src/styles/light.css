@@ -21,13 +21,11 @@
   --btn-primary-hover-filter: none;
   --btn-ghost-bg: rgb(var(--c-surface)); /* 보조 단추(btn-secondary 값). 이름 정리는 PR-7 */
   --input-bg: var(--c-surface);
-  --chip-radius: 6px;               /* 칩은 반경 6으로 통일(9.3) */
+  --chip-radius: var(--radius-chip); /* 칩은 반경 6으로 통일(9.3) */
   --chip-border: transparent;
   --chip-bg: rgb(var(--c-surface-sunken));
   --seg-bar-border: transparent;    /* 분할 선택: 우물 트랙 + 흰 알약(9.4) */
   --seg-bar-bg: rgb(var(--c-surface-sunken));
-  --seg-on-bg: var(--c-surface);
-  --seg-on-shadow: var(--shadow-raised-pill);
   --seg-pill-bg: rgb(var(--c-surface));
   --seg-indicator-line: rgb(var(--c-overlay) / 0.04);
   --seg-indicator-filter: drop-shadow(0 1px 1.5px rgb(var(--c-overlay) / 0.10)); /* 잘린 표시기를 따라 생기는 그림자 */
@@ -65,13 +63,10 @@
 }
 
 /* ── 달력 끌기 표시(9.9 어두운 툴팁 규격). 달력 표 · 일정은 index.css 한 곳에서 정한다(4.30.0) ── */
-:root:not([data-theme="dark"]) .span-drag-tip { background: rgb(var(--c-overlay) / 0.94); color: rgb(var(--c-thumb)); border-color: transparent; border-radius: 6px; box-shadow: var(--shadow-e2); }
+:root:not([data-theme="dark"]) .span-drag-tip { background: rgb(var(--c-overlay) / 0.94); color: rgb(var(--c-thumb)); border-color: transparent; border-radius: var(--radius-chip); box-shadow: var(--shadow-e2); }
 
 /* ── 차트(9.12) ───────────────────────────────────────────────────────────── */
 :root:not([data-theme="dark"]) .recharts-cartesian-axis-tick-value { font-variant-numeric: tabular-nums; }
-
-/* ── 바뀜 · 표시 · 진행(M-11 · 9.18) ──────────────────────────────────────── */
-:root:not([data-theme="dark"]) { --block-now: var(--c-fg-strong); }
 
 /* ── AI 진행 표시: 흰 바탕에서 읽히게 ───────────────────────────────────────── */
 :root:not([data-theme="dark"]) .ai-shimmer { color: rgb(var(--c-fg-strong)); }
@@ -79,7 +74,7 @@
 /* ── 로그인 · 시작 화면(10.14) ────────────────────────────────────────────── */
 /* 오른쪽 40% 그림은 4.17.0부터 .auth-art(tactile.css, auth-optical-bench-light). 바탕은 canvas */
 :root:not([data-theme="dark"]) .auth-bg { background-color: rgb(var(--c-canvas)); background-image: none; }
-:root:not([data-theme="dark"]) .auth-card { background: var(--light-studio); /* 7.1 스튜디오 조명: 로그인 카드 */ border-radius: 16px; box-shadow: var(--shadow-e2); }
+:root:not([data-theme="dark"]) .auth-card { background: var(--light-studio); /* 7.1 스튜디오 조명: 로그인 카드 */ border-radius: var(--radius-section); box-shadow: var(--shadow-e2); }
 
 /* ── 라이브 오피스 말풍선: 장면 색은 PR-6(9.15). 지금은 흰 바탕에서 깨지지 않게만 ─────── */
 :root:not([data-theme="dark"]) .office-hit:focus-visible { outline-color: rgb(var(--c-focus)); }

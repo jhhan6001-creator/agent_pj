@@ -1000,7 +1000,7 @@ export default function GlobalCopilot({
           ref={inputRef}
           rows={1}
           data-autofocus={mobile ? undefined : ""}
-          className={`max-h-28 flex-1 resize-none bg-transparent px-2 py-2 leading-[1.45] text-fg-strong outline-none placeholder:text-fg-subtle ${mobile ? "min-h-[44px] text-base" : "min-h-[36px] text-sm"}`}
+          className={`max-h-28 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-[1.45] text-fg-strong outline-none placeholder:text-fg-subtle ${mobile ? "min-h-[44px]" : "min-h-[36px]"}`}
           value={askText}
           onChange={(e) => setAskText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}

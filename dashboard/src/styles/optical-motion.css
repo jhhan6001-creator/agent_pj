@@ -118,7 +118,7 @@
   right: 12px;
   bottom: 0;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-mark);
   pointer-events: none;
   background: var(--light-guide-beam);
   opacity: 0;

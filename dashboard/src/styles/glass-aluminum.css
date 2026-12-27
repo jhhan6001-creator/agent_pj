@@ -260,7 +260,7 @@
 /* 4-1. 3층 광학 텔레메트리 쓸기 바 (.light-sweep) */
 :root:not([data-theme="dark"]) .light-sweep {
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-round);
   background-color: rgb(var(--c-well));
   background-image: var(--bar-track-ticks);
   box-shadow: var(--shadow-well-recessed);
@@ -311,7 +311,7 @@
   top: 0;
   bottom: 0;
   width: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-round);
   background-color: rgb(var(--c-surface) / 0.78);
 }
 :root:not([data-theme="dark"]) .meter[data-level="high"] > i {

@@ -12,7 +12,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
   const { can } = useAuth();
   const [font, setFont] = useFontSize();
   const isLead = can("manage_rules") || can("manage_users_permissions");
-  const row = "touch flex w-full items-center gap-3 px-4 py-3 text-left text-base text-fg-strong";
+  const row = "touch flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-fg-strong";
   return (
     <div>
       <h1 className="sr-only">더보기</h1>
@@ -45,7 +45,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
           <IconSettings className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">내 설정 · 회사 메일</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
         </button>
         <div className="flex min-h-[56px] items-center gap-3 px-4">
-          <Type className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1 text-base text-fg-strong">글자 크기</span>
+          <Type className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1 text-sm text-fg-strong">글자 크기</span>
           <SegChoice label="글자 크기" value={font === "large" ? "large" : "base"} onChange={setFont} items={[{ id: "base", label: "기본" }, { id: "large", label: "크게" }]} />
         </div>
         {isLead && (

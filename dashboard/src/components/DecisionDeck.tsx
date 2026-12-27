@@ -141,8 +141,8 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
         kicker={card ? <span className="num">{all.length - cards.length + 1} / {all.length}</span> : undefined}
         footer={card ? (
           <div className="grid grid-cols-2 gap-2">
-            <button className="btn-ghost min-h-[52px] justify-center text-base" onClick={() => decide(card, -1)}>{labels(card)[0]}</button>
-            <button className="btn-primary min-h-[52px] justify-center text-base" onClick={() => decide(card, 1)}>{labels(card)[1]}</button>
+            <button className="btn-ghost min-h-[52px] justify-center text-sm" onClick={() => decide(card, -1)}>{labels(card)[0]}</button>
+            <button className="btn-primary min-h-[52px] justify-center text-sm" onClick={() => decide(card, 1)}>{labels(card)[1]}</button>
           </div>) : undefined}>
         {card ? (
           <div className="px-4 pb-4 pt-5">

@@ -279,13 +279,6 @@ button.bench-num:focus-visible .stat-open { opacity: 1; }
 .heat > i { width: 3px; height: 3px; border-radius: 50%; background-color: rgb(var(--c-line-control)); }
 @media (forced-colors: active) { .mini-bars > i { forced-color-adjust: none; background-color: CanvasText; } .mini-bars > i[data-tone="danger"] { background-color: Highlight; } }
 
-/* 완료 칸: 손을 대면 체크가 옅게 보이고, 누르면 채워진다 */
-.tick-box { display: grid; flex-shrink: 0; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-chip); color: transparent; background-color: rgb(var(--c-surface)); box-shadow: inset 0 0 0 1.5px rgb(var(--c-line-control)); transition: color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, background-color var(--dur-press-in) ease; }
-.tick-box:focus-visible { color: rgb(var(--c-accent-icon)); }
-.tick-box:not(:disabled):active { color: rgb(var(--c-surface)); background-color: rgb(var(--c-accent-solid)); box-shadow: none; }
-.tick-box:disabled { box-shadow: inset 0 0 0 1.5px rgb(var(--c-line-strong)); }
-@media (hover: hover) and (pointer: fine) { .tick-box:not(:disabled):hover:not(:active) { color: rgb(var(--c-accent-icon)); box-shadow: inset 0 0 0 1.5px rgb(var(--c-accent-icon)); } }
-
 /* 조용한 단추(DESIGN.md button-quiet): 곁가지 일. 바탕도 테두리도 없고 손을 대면 자리가 드러난다 */
 .btn-quiet { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.4rem; padding: 0 0.65rem; border-radius: var(--radius-control); font-size: 0.9333rem; font-weight: 500; white-space: nowrap; color: rgb(var(--c-fg-muted)); transition: color var(--dur-hover) ease, background-color var(--dur-hover) ease; }
 .btn-quiet:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -296,7 +289,7 @@ button.bench-num:focus-visible .stat-open { opacity: 1; }
 /* 청록 글자는 어두운 바닥에서 한 단계 짙어진다. 흰 판 위에서는 5.0:1 이지만 손을 댄 줄(4.3:1)과 사이드바(4.2:1)에서는 기준(4.5:1)에 못 미친다 */
 .ai-dock { --c-accent: var(--c-accent-800); }
 @media (hover: hover) and (pointer: fine) {
-  :is(.hover-row, .trow, tr, .hover\:bg-surface-hover, .btn-quiet, .tile-link, .task-row, .stat, .bench-label, .todo-row, .shelf > li, .bar-row, .plan-head, .plan-revs button, .agenda-row, .range-row, .fit > button, .moves button, .opinion, .case-row, .duty-row, .fc-daygrid-day):hover { --c-accent: var(--c-accent-800); }
+  :is(.hover-row, .trow, tr, .hover\:bg-surface-hover, .btn-quiet, .task-row, .stat, .bench-label, .todo-row, .shelf > li, .bar-row, .plan-head, .plan-revs button, .agenda-row, .range-row, .fit > button, .moves button, .opinion, .case-row, .duty-row, .fc-daygrid-day):hover { --c-accent: var(--c-accent-800); }
 }
 
 /* ════════════════════════════════════════════════════════════════════════════

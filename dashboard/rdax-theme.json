@@ -11,13 +11,10 @@
       "boxShadow": {
         "surface": "var(--shadow-surface)",
         "control": "var(--shadow-control)",
-        "float": "var(--shadow-float)",
-        "glow": "0 0 12px rgb(1 178 186 / 0.28), 0 0 2px rgb(34 211 238 / 0.45)",
-        "glow-md": "0 4px 20px rgb(1 178 186 / 0.22), 0 0 0 1px rgb(1 178 186 / 0.35)",
-        "glow-danger": "0 0 12px rgb(233 79 69 / 0.30)"
+        "float": "var(--shadow-float)"
       },
       "borderRadius": {
-        "sm": "4px",
+        "sm": "2px",
         "DEFAULT": "6px",
         "md": "6px",
         "lg": "8px",
@@ -35,31 +32,6 @@
       "spacing": {
         "panel": "1.25rem",
         "control": "0.5rem"
-      },
-      "fontSize": {
-        "display": [
-          "44px",
-          {
-            "lineHeight": "44px",
-            "fontWeight": "590",
-            "letterSpacing": "-0.01em"
-          }
-        ],
-        "section": [
-          "32px",
-          {
-            "lineHeight": "40px",
-            "fontWeight": "590",
-            "letterSpacing": "-0.005em"
-          }
-        ],
-        "body": [
-          "16px",
-          {
-            "lineHeight": "24px",
-            "fontWeight": "400"
-          }
-        ]
       }
     }
   }

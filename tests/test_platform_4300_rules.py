@@ -1,6 +1,7 @@
 """Platform 4.30.0 (ADR 050): 한 번 정한 모양과 말이 화면마다 다시 갈라지지 않게 지킨다. 소스와 스타일을 읽어 확인한다."""
 from __future__ import annotations
 
+import json
 import re
 from collections import defaultdict
 
@@ -134,6 +135,11 @@ def test_sizes_and_corners_stay_on_the_scale(code):
     assert stray == []
     raw = {size for text in code.values() for size in re.findall(r"\btext-\[([\d.]+(?:px|rem))\]", text)}
     assert raw <= {"16px"}  # iOS 가 화면을 확대하지 않는 입력칸 크기
+    # Tailwind 의 이름(text-sm · rounded-lg …)도 같은 단계를 가리킨다
+    named = (DASH / "tailwind.config.js").read_text(encoding="utf-8").split("fontSize: {")[1].split("fontFamily:")[0]
+    sizes = set(re.findall(r'\[\s*"([\d.]+(?:rem|px))"', named))
+    theme = json.loads((DASH / "rdax-theme.json").read_text(encoding="utf-8"))["theme"]["extend"]
+    assert sizes and sizes <= steps and "fontSize" not in theme and set(theme["borderRadius"].values()) <= corners
 
 
 @needs_node

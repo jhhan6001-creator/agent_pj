@@ -4,6 +4,37 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [Connect 화면 안](CONNECT_UX_PROPOSAL.md) · [Platform 이력](CHANGELOG_PLATFORM.md)
 
+**지금 지켜야 할 기준은 바로 아래 「지금 기준 (4.30.0)」 절이다.** 그 뒤의 절은 버전 순서대로 쌓은 이력이라 지금은 쓰지 않는 이름과 값이 섞여 있다.
+
+## 지금 기준 (4.30.0)
+
+움직임은 대답이다. 누른 것 · 바뀐 곳 · 끝난 일만 반응하고, 아무 일도 없으면 화면은 멈춰 있다. 화면에서 실제로 움직이는 것은 되도록 빛점 하나다([ADR 050](adr/050-one-light-point.md)). 값의 원본은 `dashboard/src/styles/design-tokens.css`, 규칙은 `styles/motion-response.css`에 있다.
+
+| 언제 | 무엇이 | 시간 · 곡선 | 어디에 |
+|---|---|---|---|
+| 손을 댐 | 색만 바뀐다. 아이콘의 빛점이 청록으로 켜지고 뜻하는 쪽으로 1 ~ 2칸 옮긴다 | 150ms · 돌아올 때 180ms | `AxIcons.tsx`, `.axi-*` |
+| 누름 | 단추 · 칩 · 카드 · 둥근 단추 · 휴대폰 아래 메뉴가 1px 내려앉는다. 크기는 그대로다. 탭 · 메뉴 · 넓은 줄 · 글자 단추는 바탕색만 | 누를 때 100ms(`--dur-press-in`) · 뗄 때 180ms(`--dur-press-out`) | `glass-aluminum.css` |
+| 단추의 답 | 하는 중 → 체크가 그려짐 → 제자리. 단추 너비는 그대로 | 체크 200ms(`--dur-ack`), 1.6초 뒤 돌아온다 | `ActionButton.tsx` |
+| 들어옴 | 메뉴 180 · 팝오버 200 · 창 250 · 패널 260 · 시트 500ms | `--ease-out`, 시트만 `--ease-drawer` | 각 부품 |
+| 나감 | 들어올 때보다 늘 짧고, 점점 빨라지며 빠진다 | 120 · 140 · 180 · 200ms, `--ease-exit` | `motion-response.css` 2 |
+| 자리 바뀜 | 사용자가 거르거나 정렬하거나 처리한 줄이 새 자리로 미끄러진다. 새로 온 줄은 옅게 나타난다. 뒤에서 도착한 자료에는 쓰지 않는다 | 280ms(`--dur-move`), 한 번에 60줄까지 | `lib/flip.ts` |
+| 손가락으로 밂 | 놓으면 밀던 속도를 이어받아 스프링으로 돌아오거나, 밀던 쪽으로 빠져나간다. **스프링은 몸짓에만 쓴다** | 스프링 420 / 36, 최대 0.6초 | `lib/spring.ts`, `SwipeableRow` · `DecisionDeck` |
+| 단계가 넘어감 | 계기판의 빛점이 다음 단계로 옮겨 가고, 끝난 곳에 체크가 남는다 | 280ms | `PlanReviewBoard`, `DeskNow` |
+| 값이 바뀜 | 바뀐 줄의 바탕이 한 번 켜졌다 옅어진다. 수는 굴리지 않고 바로 바뀐다 | 900ms(`--dur-changed`) | `.is-changed`, `AnimatedNumber` |
+| AI가 일함 | 쓸기 선, 에이전트 궤도, 조리개가 돈다. **실제로 실행되는 동안에만** 켜고, 코파일럿이 답하는 동안에는 답 옆의 하나만 움직인다 | 1.1 ~ 4.8초 되풀이 | `.light-sweep`, `AiSignals`, `OpticalAperture` |
+| 도면에서 고름 | 고른 자리로 화면이 옮겨 간다 | 280ms | 설계함(`PlaneStage.tsx`) |
+
+- 바꾸는 속성은 `translate` · `rotate` · `opacity` · 색뿐이다. 높이를 움직이는 곳은 펼침(`Disclosure`) 하나이고 grid 0fr → 1fr 을 쓴다.
+- 화면을 옮길 때의 전환 효과, 들어올 때 차례로 나타나기, 숫자 굴리기는 쓰지 않는다.
+- 모든 움직임은 도중에 방향이 바뀌면 지금 보이는 자리에서 이어 간다.
+- 움직임 감소 설정이면 이동 · 회전 · 되풀이가 멈추고 색과 투명도만 남는다. 규칙은 `index.css`의 마지막 `prefers-reduced-motion` 블록에 모은다(시험이 마지막 블록을 읽는다).
+- 새 라이브러리는 없다. 1.16.0의 `motion`(LazyMotion · `layoutId`)은 걷어 냈고 CSS 전환과 Web Animations API만 쓴다.
+- 더는 없는 이름: `page-enter`, `rise`(줄의 순차 등장)와 `stagger()`, `overlay-in`, `modal-in`, `toast-in` · `toast-out`, `seg-run-live`, `block-cell` · `block-row` · `grow-y`, `live-dot`, `nav-ind`, `seg-pill`, `nav-pill`.
+
+이 아래는 버전별 이력이다.
+
+---
+
 Platform 1.0.2(Claude Code, 2026-12-13 KST)에서 대시보드에 공통 모션 계층을 넣었다. v0.8 hairline 톤(1px 선, 직각, 모노크롬과 상태색)은 그대로 두고 움직임만 더했다.
 
 ## 원칙
@@ -131,5 +162,5 @@ Platform 1.0.2(Claude Code, 2026-12-13 KST)에서 대시보드에 공통 모션 
 - 직각 hairline → 동심원 라운드(구역 16 · 카드 12 · 단추 8px). 표면은 4단 남색(`--surface-1..3`).
 - Teal 그라데이션(`--grad-brand`)과 글로우(`--glow-teal-sm/md`)는 기본 단추, 활성 탭 · 메뉴 표시, 실행 중 노드에만 쓴다. 본문 글자 · 표 · 차트 수치에는 쓰지 않는다. `BorderBeam`은 실행 중처럼 살아 있는 요소에만 쓴다.
 - 미끄러지는 선택 표시: `motion` 15의 `layoutId`(`SegTabs`의 `seg-pill`, 사이드바 `nav-pill`), 0.22s `cubic-bezier(0.16, 1, 0.3, 1)`. `LazyMotion` + `motion/react-m`으로 쓰고 기능 묶음(`lib/motionFeatures.ts`)은 따로 불러온다. `MotionConfig reducedMotion="user"`라 모션 감소면 이동 없이 바뀐다.
-- 누름: 단추 `scale(0.975)`, 카드 `scale(0.985)`, `--dur-tap`. 모션 감소 블록에서 이동 · 축소를 끈다.
+- 누름: 단추 `scale(0.975)`, 카드 `scale(0.985)`, `--dur-tap`. 모션 감소 블록에서 이동 · 축소를 끈다. (4.30.0에서 바뀜: 줄어들지 않고 1px 내려앉는다)
 - 숫자 굴리기는 계속 쓰지 않는다(1.14.0 결정).

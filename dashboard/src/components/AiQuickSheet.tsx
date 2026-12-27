@@ -91,7 +91,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
           {(data?.devices ?? []).map((d) => (
             <div key={d.id} className="space-y-2 px-4 py-3">
               {/* 1열 스택: 상태 + 이름 / 버전·확인 시각 / 현재 작업 */}
-              <div className="flex items-center gap-2 text-base">
+              <div className="flex items-center gap-2 text-sm">
                 <StatusMark shape={d.online ? "ok" : "idle"} className={d.online ? "text-accent" : "text-fg-subtle"} />
                 <span className="min-w-0 flex-1 truncate font-semibold text-fg-strong">{d.hostname}</span>
                 <span className={`text-sm ${d.online ? "text-accent" : "text-fg-muted"}`}>{d.online ? "온라인" : "오프라인"}</span>
