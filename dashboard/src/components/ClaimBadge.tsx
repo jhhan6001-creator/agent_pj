@@ -1,7 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import { lazy, Suspense, useMemo, useState } from "react";
+import type { Components } from "react-markdown";
 import type { Element, ElementContent, Root } from "hast";
-import remarkGfm from "remark-gfm";
+import { api, type Claim } from "../api/client";
+import useLoad from "../hooks/useLoad";
+import { LoadFail } from "./LoadState";
+import Markdown from "./Markdown";
 import { Word, type WordTone } from "./ui";
 
 const PdfAnchorViewer = lazy(() => import("./PdfAnchorViewer"));
@@ -9,9 +12,6 @@ const PdfAnchorViewer = lazy(() => import("./PdfAnchorViewer"));
 const labels: Record<string, [text: string, tone: WordTone, shape?: "warn" | "stop"]> = {
   match: ["수치 일치", "muted"], mismatch: ["수치 불일치", "danger", "stop"], quote_not_found: ["원문 확인 필요", "warn", "warn"],
   unit_incompatible: ["단위 불일치", "danger", "stop"], no_source: ["출처 미확인", "warn", "warn"]};
-type Claim = {text: string; page?: number; source_page?: number; status?: string;
-  source_doc?: string; sha?: string; bbox?: number[]; value?: string; unit?: string;
-  original?: string; original_unit?: string};
 
 function ClaimBadge({c}: {c: Claim}) {
   const [open, setOpen] = useState(false);
@@ -82,14 +82,11 @@ export function claimMarkup(claims: Claim[]) {
 }
 
 export function ClaimReport({projectId, artifactId, content}: {projectId: string; artifactId: string; content: string}) {
-  const [claims, setClaims] = useState<Claim[]>([]);
-  useEffect(() => {
-    const ctl = new AbortController();
-    const path = "/api/projects/" + encodeURIComponent(projectId) + "/artifacts/" + encodeURIComponent(artifactId) + "/claims";
-    fetch(path, {signal: ctl.signal}).then(r => r.ok ? r.json() : null)
-      .then(r => {if (!ctl.signal.aborted) setClaims(r?.claims || []);}).catch(() => undefined);
-    return () => ctl.abort();
-  }, [projectId, artifactId]);
-  const markup = useMemo(() => claimMarkup(claims), [claims]);
-  return <ReactMarkdown remarkPlugins={[remarkGfm]} {...markup}>{content}</ReactMarkdown>;
+  const {data, lost, load} = useLoad(() => api.claims(projectId, artifactId), [projectId, artifactId]);
+  const markup = useMemo(() => claimMarkup(data?.claims ?? []), [data]);
+  // 대조 결과를 못 읽으면 어긋난 수치가 없는 보고서처럼 보인다. 본문은 그대로 두고 맨 위에 알린다
+  return <>
+    {lost && <LoadFail flush word="원문 대조 결과를 불러오지 못했습니다" retry={load}>{lost}</LoadFail>}
+    <Markdown {...markup}>{content}</Markdown>
+  </>;
 }

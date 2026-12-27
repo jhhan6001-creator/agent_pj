@@ -97,7 +97,7 @@ function EvidenceTab({ projects, tick, onOpen, toast }: {
             <h2 id="ev-h" className="t-section">모은 근거</h2>
             {total > 0 && <span className="bench-num"><span className="num">{total}</span>건</span>}
           </div>
-          <EvidenceBench groups={groups} loaded={!!items} filter={group?.id ?? ""} onFilter={pick} onOpen={open} />
+          {(items || !lost) && <EvidenceBench groups={groups} loaded={!!items} filter={group?.id ?? ""} onFilter={pick} onOpen={open} />}
           <div className="bench-tools">
             {items && <NotFresh lost={lost} />}
             <span className={group ? "num text-sm text-fg-muted" : "sr-only"} role="status">{group ? `${group.name} ${rows.length}건만 보는 중` : `근거 ${rows.length}건`}</span>

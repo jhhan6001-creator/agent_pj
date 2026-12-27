@@ -6,8 +6,6 @@
 //  - 다 끝난 일은 다른 일을 고를 때까지 그 자리에 남는다(요약 · 메일까지 이어서 하도록)
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Paperclip, Plus, Trash2, X } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { api, dayWord, fmtDay, fmtTime, type UrgentAiRec, type UrgentParsed, type UrgentTask, type UrgentTaskItem } from "../api/client";
 import { useIsMobile, useMedia } from "../hooks/useIsMobile";
 import { copyText } from "../lib/clipboard";
@@ -20,6 +18,7 @@ import { useArmed } from "../hooks/useArmed";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { IconCopy, IconDigest, IconMail, IconOpen } from "./icons/AxIcons";
 import LoadState, { NotFresh } from "./LoadState";
+import Markdown from "./Markdown";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
 import { SkeletonRows } from "./motion";
 import { HistoryButton } from "./ChangeHistory";
@@ -271,7 +270,7 @@ function TaskBody({ task: t, act, toast }: { task: UrgentTask; act: Actions; toa
               <button type="button" className="btn-quiet" onClick={() => act.mail({ context_type: "urgent_task", context_id: t.id, instruction: `긴급업무 '${t.title}' 결과를 간결하게 전달하는 메일 초안 작성` })}><IconMail className="h-4 w-4" />메일 초안</button>
             </span>
           </div>
-          <div className="markdown digest text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{digestText(t.summary_md)}</ReactMarkdown></div>
+          <div className="markdown digest text-sm"><Markdown>{digestText(t.summary_md)}</Markdown></div>
         </section>
       )}
     </>

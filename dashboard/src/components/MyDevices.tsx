@@ -3,14 +3,16 @@
 //  - 대기열: 모든 내 기기가 꺼져 있으면 요청을 보관했다가 기기가 켜지면 처리한다(서버 메모리, 기본 30분).
 //  - 팀 엔진 수동 실행: 본인이 직접 누를 때만 30분 동안 팀 비용으로 돈다. 팀원별 하루 횟수 한도.
 //  - 본인 기기끼리만: 다른 사람의 기기 · 계정으로는 보내지 않는다(서버가 판정).
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { IconDevice, IconTeam } from "./icons/AxIcons";
 import { Fold } from "./motion";
 import { ProviderMark } from "./ProviderMark";
 import { RouteStop } from "./ConnectRoute";
+import { LoadFail } from "./LoadState";
 import { Dots, Word } from "./ui";
-import { api, fmtClock, AUTO_ROUTE, fmtAgo, type ConnectQueue, type ConnectStatus } from "../api/client";
+import { api, fmtClock, AUTO_ROUTE, fmtAgo, type ConnectStatus } from "../api/client";
+import useLoad from "../hooks/useLoad";
 import { ask } from "../lib/ask";
 
 type Device = ConnectStatus["devices"][number];
@@ -33,10 +35,9 @@ export function MyDevicesPanel({ data, mobile, busy, change, toast, add, detail,
 }) {
   const auto = data.route === AUTO_ROUTE;
   const next = nextDevice(data);
-  const [queue, setQueue] = useState<ConnectQueue | null>(null);
+  const { data: queue, lost, load } = useLoad(() => api.connectQueue());
   const [acting, setActing] = useState("");
-  const load = useCallback(() => { api.connectQueue().then(setQueue).catch(() => setQueue(null)); }, []);
-  useEffect(() => { load(); const t = window.setInterval(load, 5000); return () => window.clearInterval(t); }, [load]);
+  useEffect(() => { const t = window.setInterval(load, 5000); return () => window.clearInterval(t); }, [load]);
 
   const toggleAuto = (on: boolean) => {
     if (on) { change(async () => { await api.routeConnect(AUTO_ROUTE); toast("이제 켜져 있는 내 기기가 요청을 처리합니다.", "ok"); }); return; }
@@ -87,6 +88,7 @@ export function MyDevicesPanel({ data, mobile, busy, change, toast, add, detail,
       </div>
       {auto && !next && <p className="border-t border-line px-5 py-3 text-t4 text-warn max-md:px-4">지금 켜진 내 기기가 없습니다. 새 요청은 보관했다가 기기가 켜지면 처리합니다(최대 {Math.round((queue?.wait_s ?? 1800) / 60)}분).</p>}
 
+      {!queue && lost && <LoadFail word="기다리는 요청을 불러오지 못했습니다" retry={load}>{lost}</LoadFail>}
       {(queue?.items.length || teamOn) ? <div className="space-y-2 border-t border-line px-5 py-3 max-md:px-4" aria-live="polite">
         {queue!.items.map((w) => <div key={w.id} className="flex flex-wrap items-center gap-2 text-t4">
           <Word tone="run" shape="run" className="min-w-0 flex-1 max-sm:basis-full">켜진 내 기기를 기다리는 요청 · {Math.max(1, Math.round(w.waited_s / 60))}분째</Word>

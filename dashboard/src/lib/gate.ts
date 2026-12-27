@@ -19,5 +19,5 @@ export const gateWhat = (kind = "") => of(kind).what;
 export const gateAct = (kind = "", short = false) => (needsAnswer(kind) ? (short ? "답하기" : "질문에 답하기") : short ? "검토하기" : "승인할 결과 검토");
 /** 여는 자리: 물은 것은 과제 대화에서 답하고, 승인할 것은 목표와 견줘 보며 정한다(산출물을 볼 수 없으면 흐름도) */
 export const gateTab = (kind = "", canArtifacts = true): "brief" | "spec" | "flow" => (needsAnswer(kind) ? "brief" : canArtifacts ? "spec" : "flow");
-/** 한 줄 설명: 왜 멈췄고 정하면 무슨 일이 이어지는지 */
-export const gateText = (kind = "") => `${of(kind).why}. ${gateLead(kind)} ${of(kind).then}`;
+/** 두 문장 설명: 왜 멈췄고 정하면 무슨 일이 이어지는지. 한 문장만 적는 줄과 달리 마침표까지 찍는다 */
+export const gateText = (kind = "") => `${of(kind).why}. ${gateLead(kind)} ${of(kind).then}.`;

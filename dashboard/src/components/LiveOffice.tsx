@@ -5,16 +5,18 @@
 //  prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
 //  4.30.0 (ADR 050): 쉬는 캐릭터는 두 줄로 나란히 서고 이름은 일하는 캐릭터에만 단다(쉬는 캐릭터는 손을 대거나 고르면 나온다).
 //   구역 이름은 방 밖에 적고, 말풍선 · 피드 · 기록은 「AI 분석 흐름도」와 같은 말을 쓴다. 휴대폰은 말풍선이 상태만 말하고 기록은 아래 시트로 연다
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Palette } from "lucide-react";
 import { api, fmtClock, type ExecEvent, type OfficePreset, type Project } from "../api/client";
 import { useIsMobile } from "../hooks/useIsMobile";
+import useLoad from "../hooks/useLoad";
 import { useUiPrefs } from "../hooks/useUiPrefs";
 import { StatusMark, type MarkShape } from "./Glyphs";
 import { eventWords, stepState } from "../lib/runView";
 import { tie } from "../lib/text";
 import { dayOf, dayText } from "../lib/when";
 import { CloseButton, Empty, Word } from "./ui";
+import LoadState, { LoadFail } from "./LoadState";
 import MobileBottomSheet from "./MobileBottomSheet";
 import CharacterCustomizer from "./CharacterCustomizer";
 import Character from "./office/Character";
@@ -299,9 +301,9 @@ function useAwake(ref: RefObject<HTMLElement | null>) {
 }
 
 /** 한 에이전트가 한 일. 「AI 분석 흐름도」의 전체 기록과 같은 말이고, 과제와 날이 이어지는 동안은 머리글을 처음 한 번만 적는다 */
-function AgentLog({ id, events, names, onOpen }: { id: string; events: Ev[]; names: Record<string, string>; onOpen?: (pid: string) => void }) {
+function AgentLog({ id, events, names, onOpen, blank }: { id: string; events: Ev[]; names: Record<string, string>; onOpen?: (pid: string) => void; /** 기록을 아직 못 받았을 때 */ blank: ReactNode }) {
   const rows = events.filter((e) => officeAgentOf(e.agent_id) === id && e.status !== "queued").slice(-20).reverse();
-  if (!rows.length) return <Empty art="flow" compact>최근 실행 기록이 없습니다.</Empty>;
+  if (!rows.length) return blank || <Empty art="flow" compact>최근 실행 기록이 없습니다.</Empty>;
   return (
     <ul className="office-log">
       {rows.map((e, i) => {
@@ -329,14 +331,13 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
 }) {
   const mobile = useIsMobile();
   const { prefs, save } = useUiPrefs();
-  const [seed, setSeed] = useState<Ev[]>([]);
+  const { data: seed, lost, load } = useLoad(() => api.recentEvents(80), [], tick);
   const [now, setNow] = useState(Date.now());
   const [sel, setSel] = useState("");
   const [custom, setCustom] = useState(false);
   // 1.23.0: 한 화면에 사무실이 둘 이상 그려져도 SVG id(그라데이션·아바타 자르기)가 겹치지 않도록 범위를 붙인다
   const P = useOfficePalette();
   const scope = `o${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  useEffect(() => { api.recentEvents(80).then((r) => setSeed(r)).catch(() => undefined); }, [tick]);
   const stageRef = useRef<HTMLDivElement>(null);
   const awake = useAwake(stageRef);
   useEffect(() => {
@@ -349,7 +350,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
 
   const events = useMemo(() => {
     const m = new Map<number | string, Ev>();
-    [...seed, ...execs].forEach((e) => m.set(e.id ?? `${e.agent_id}${e.created_at}`, e));
+    [...(seed ?? []), ...execs].forEach((e) => m.set(e.id ?? `${e.agent_id}${e.created_at}`, e));
     return [...m.values()].sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
   }, [seed, execs]);
   /** 말풍선 · 상태는 엔진 글 대신 사람이 읽는 말로 */
@@ -423,6 +424,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
     </div>
   );
 
+  const blank = seed ? null : <LoadState what="실행 기록을" lost={lost} retry={load} cols={[3, 14]} />;
   const detail = selMeta && (
     <>
       <div className="flex min-h-[3rem] items-center gap-2 border-b border-line px-4">
@@ -431,7 +433,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
         <span className="text-aux text-fg-muted">{STATE_LABEL[live[sel].state]}</span>
         <CloseButton className="-mr-2 ml-auto" onClick={() => setSel("")} />
       </div>
-      <AgentLog id={sel} events={events} names={names} onOpen={onOpen} />
+      <AgentLog id={sel} events={events} names={names} onOpen={onOpen} blank={blank} />
     </>
   );
 
@@ -465,14 +467,15 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                   <div key={e.id} className="line-clamp-2 break-keep md:truncate"><span className="num mr-2 text-fg-subtle">{fmtClock(e.created_at, true)}</span>
                     <button type="button" className="mr-1.5 font-semibold text-fg hover:underline" onClick={() => setSel(a.id)}>{prefs.agents[a.id]?.nickname || a.label}</button><Word tone={state.tone} shape={state.shape}>{state.text}</Word>{more && ` · ${tie(more)}`}</div>
                 );
-              }) : <div>아직 실행 기록이 없습니다. 과제를 지시하면 캐릭터가 해당 구역으로 이동합니다.</div>}
+              }) : lost ? <LoadFail flush word="실행 기록을 불러오지 못했습니다" retry={load}>{lost}</LoadFail>
+                : <div>{seed ? "아직 실행 기록이 없습니다. 과제를 지시하면 캐릭터가 해당 구역으로 이동합니다." : <span className="skel inline-block h-3 w-56 max-w-full align-middle" role="status" aria-label="불러오는 중" />}</div>}
             </div>
           </div>
           {detail && !mobile && <aside className="border-line max-xl:border-t xl:border-l">{detail}</aside>}
         </div>
       )}
       {mobile && <MobileBottomSheet open={!!sel} onClose={() => setSel("")} title={selMeta ? (prefs.agents[sel]?.nickname || selMeta.label) : ""} kicker="실행 기록">
-        {selMeta && <AgentLog id={sel} events={events} names={names} onOpen={(pid) => { setSel(""); onOpen?.(pid); }} />}
+        {selMeta && <AgentLog id={sel} events={events} names={names} blank={blank} onOpen={(pid) => { setSel(""); onOpen?.(pid); }} />}
       </MobileBottomSheet>}
       <CharacterCustomizer open={custom} onClose={() => setCustom(false)} toast={toast} />
     </section>

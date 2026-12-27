@@ -9,6 +9,7 @@ import { flashHighlight } from "../../lib/copilotBus";
 import { statusName } from "../../lib/studio";
 import { StatusMark } from "../Glyphs";
 import { IconDownload } from "../icons/AxIcons";
+import FileImage from "../FileImage";
 import LoadState, { NotFresh } from "../LoadState";
 import { PcFiles } from "../PcFiles";
 import { AuthorTag } from "../People";
@@ -75,10 +76,10 @@ export function SchematicViewer({ projectId, tick, toast }: { projectId: string;
             {shown ? (
               <SheetStage key={current.artifact_id + shown} label="회로도">
                 {/* design-lint-disable-next-line L01: 산출물 종이 */}
-                <img alt={`회로도 v${current.version} ${shown}`} src={url(shown)} className="max-h-full max-w-full rounded-md bg-white p-2" draggable={false} />
+                <FileImage alt={`회로도 v${current.version} ${shown}`} src={url(shown)} lost="도면을 불러오지 못했습니다" className="max-h-full max-w-full rounded-md bg-white p-2" draggable={false} />
               </SheetStage>
             ) : <Empty compact art="artifacts">이 판본에는 도면 그림이 없습니다.</Empty>}
-            <p className="view-note">{info.kicad?.roundtrip ? `KiCad ${info.kicad.version ?? ""}로 열어 확인한 배치 초안입니다.` : `KiCad로 확인하지 않은 초안 그림입니다${info.kicad?.reason ? ` (${info.kicad.reason})` : ""}.`} {shown && STAGE_NOTE}</p>
+            <p className="view-note">{info.kicad?.roundtrip ? `KiCad ${info.kicad.version ?? ""}로 열어 확인한 배치 초안입니다.` : `KiCad로 확인하지 않은 초안 그림입니다${info.kicad?.reason ? ` (${info.kicad.reason})` : ""}.`} {shown && <span data-how>{STAGE_NOTE}</span>}</p>
           </div>
           <Checks key={current.artifact_id} checks={info.checks} refs={refs} />
         </div>

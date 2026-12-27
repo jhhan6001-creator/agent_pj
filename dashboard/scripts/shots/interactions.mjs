@@ -419,7 +419,7 @@ const checks = {
       const w = size.width, box = page.locator("[data-run-health]");
       await box.waitFor({ timeout: 8000 });
       const t = await box.innerText();
-      ok(`${w}: 실패 직군 · 원인 · 남은 결과를 함께 보인다`, /회로 실패/.test(t) && /한글이 깨져/.test(t) && /방열 구조 검토/.test(t), t);
+      ok(`${w}: 실패 직군 · 원인 · 남은 결과를 함께 보인다`, /회로 실패/.test(t) && /한글 깨짐/.test(t) && /방열 구조 검토/.test(t), t);
       ok(`${w}: 깨진 계획은 이어서 재시도할 수 없다`, (await page.getByRole("button", { name: /이 단계부터 재시도|실행 이력 · 재시도/ }).count()) === 0);
       await box.getByRole("button", { name: "새 계획 미리보기" }).click();
       const dlg = page.getByRole("dialog", { name: "새 계획 미리보기" });

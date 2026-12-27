@@ -14,6 +14,7 @@ import { HistoryButton } from "../components/ChangeHistory";
 import { ClaimReport } from "../components/ClaimBadge";
 import EngineeringStudio from "../components/EngineeringStudio";
 import { IconApprove, IconDownload, IconEdit, IconOpen, IconSheet, IconSlides } from "../components/icons/AxIcons";
+import FileImage from "../components/FileImage";
 import InputShelf from "../components/InputShelf";
 import LoadState, { NotFresh } from "../components/LoadState";
 import MobileSlideViewer from "../components/MobileSlideViewer";
@@ -103,7 +104,8 @@ export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) 
   const body = cur && (cur.part ? <PartView key={cur.id} part={cur.part} /> : split && isDeck(cur) ? (
     <>{slideDeck}{cur.art?.content && <Disclosure lazy className="slides-more" summary="슬라이드 글로 보기">{doc(cur)}</Disclosure>}</>
   ) : doc(cur));
-  const foot = cur?.art && !cur.part && <DocTools projectId={projectId} art={cur.art} all={bundle?.artifacts ?? []} toast={toast} />;
+  const read = cur?.part ? undefined : cur?.art;
+  const foot = read && <DocTools projectId={projectId} art={read} all={bundle?.artifacts ?? []} toast={toast}>{!mobile && <Made art={read} />}</DocTools>;
 
   return (
     <div className={`studio ${bar ? "pb-24" : ""}`}>
@@ -161,7 +163,7 @@ export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) 
         </section>
       )}
       {!split && (
-        <AdaptiveInspector open={!!cur} onClose={() => setOpenId("")} label="산출물 읽기" title={cur ? titleOf(cur) : ""} kicker={cur && <PickMeta p={cur} />} bodyClass="" footer={foot || undefined}>{body}</AdaptiveInspector>
+        <AdaptiveInspector open={!!cur} onClose={() => setOpenId("")} label="산출물 읽기" title={cur ? titleOf(cur) : ""} kicker={cur && <PickMeta p={cur} />} bodyClass="" footer={foot || undefined}>{body}{mobile && read && <Made art={read} />}</AdaptiveInspector>
       )}
       <PcFiles key={projectId} pid={projectId} files={bundle?.files ?? []} />
       {/* 휴대폰의 승인 · 보완 요청은 과제 화면의 엄지 영역 바(ProjectWorkspace)가 맡는다 */}
@@ -253,21 +255,27 @@ function EvidenceNotices({ notices }: { notices?: EvidenceNotice[] }) {
   return (
     <div className="reader-notes">
       {notices.map((n, i) => (
-        <p key={i} title={n.names?.join(", ")}>{n.kind === "value_changed" ? <Word tone="warn" shape="warn">인용 근거 정정</Word> : <Word tone="accent" shape="idle">새 근거</Word>}<span>{n.text}</span></p>
+        <p key={i} title={n.names?.join(", ")}>{n.kind === "value_changed" ? <Word tone="warn" shape="warn">인용 근거 정정</Word> : <Word tone="accent" shape="idle">새 근거</Word>}<span>{tie(n.text)}</span></p>
       ))}
       <p className="text-fg-muted">본문은 작성 당시 그대로입니다.</p>
     </div>
   );
 }
-function DocTools({ projectId, art, all, toast }: { projectId: string; art: Artifact; all: Artifact[]; toast: Toast }) {
+/** 어느 모델이 어느 판의 AX에서 만들었는지. PC는 도구 줄 오른쪽, 휴대폰은 본문 끝에 둔다: 시트 바닥에는 누를 것만 남는다 */
+function Made({ art }: { art: Artifact }) {
+  return (
+    <span className="studio-made">
+      {art.author_model && <span><ProviderMark provider={art.author_model} size={14} />{art.author_model}</span>}
+      {art.release && <span title={art.release.build || undefined}>Platform v{art.release.platform_version} · AX Engine v{art.release.engine_version}</span>}
+    </span>
+  );
+}
+function DocTools({ projectId, art, all, toast, children }: { projectId: string; art: Artifact; all: Artifact[]; toast: Toast; children: ReactNode }) {
   return (
     <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
       <RevisionReviewButton projectId={projectId} artifact={art} all={all} toast={toast} />
       <HistoryButton entity="artifact" id={art.artifact_id} title={titleOf({ id: "", art })} className="btn-quiet -ml-2" />
-      <span className="studio-made">
-        {art.author_model && <span><ProviderMark provider={art.author_model} size={14} />{art.author_model}</span>}
-        {art.release && <span title={art.release.build || undefined}>Platform v{art.release.platform_version} · AX Engine v{art.release.engine_version}</span>}
-      </span>
+      {children}
     </div>
   );
 }
@@ -306,13 +314,13 @@ function SlideDeck({ slides, index, onIndex, changed }: { slides: Slide[]; index
     e.preventDefault();
     go(to);
   };
+  /** 그림이 없는 장은 제목과 내용을 글로 보여 준다 */
+  const words = (why = "") => <div className="slides-text"><b>{cur.title}</b><ul>{(cur.bullets ?? []).map((b, n) => <li key={n}>{b}</li>)}</ul>{why && <small>{why}</small>}</div>;
   const tag = (n: number, cls = "") => changed.includes(n) && <span className={`rounded bg-accent-soft px-1 text-meta text-accent-strong ${cls}`} title="앞 판과 달라진 장">변경</span>;
   return (
     <div className="slides" role="group" aria-roledescription="슬라이드" aria-label="발표 슬라이드" onKeyDown={onKeyDown}>
       <div className="slides-stage" tabIndex={0} aria-label={`${cur.slide_no}번 슬라이드. 좌우 방향키로 넘깁니다`}>
-        {cur.image_url ? <img src={cur.image_url} alt={`${cur.slide_no}번 슬라이드 ${cur.title}`} /> : (
-          <div className="slides-text"><b>{cur.title}</b><ul>{(cur.bullets ?? []).map((b, n) => <li key={n}>{b}</li>)}</ul></div>
-        )}
+        {cur.image_url ? <FileImage src={cur.image_url} alt={`${cur.slide_no}번 슬라이드 ${cur.title}`} lost={words("그림을 불러오지 못해 글로 보여 줍니다.")} /> : words()}
       </div>
       <div className="slides-line">
         <button type="button" className="btn-quiet is-icon" aria-label="이전 슬라이드" disabled={i <= 0} onClick={() => go(i - 1)}><ChevronLeft className="h-5 w-5" strokeWidth={1.75} /></button>
@@ -323,18 +331,19 @@ function SlideDeck({ slides, index, onIndex, changed }: { slides: Slide[]; index
       <div ref={strip} className="slides-strip no-scrollbar">
         {slides.map((s, n) => (
           <button key={s.slide_no} type="button" aria-label={`${s.slide_no}번 슬라이드 ${s.title}`} aria-current={n === i ? "true" : undefined} onClick={() => go(n)}>
-            {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : <span className="num">{s.slide_no}</span>}{tag(s.slide_no, "absolute right-0 top-0")}
+            {s.image_url ? <FileImage src={s.image_url} alt="" loading="lazy" lost={<span className="num">{s.slide_no}</span>} /> : <span className="num">{s.slide_no}</span>}{tag(s.slide_no, "absolute right-0 top-0")}
           </button>
         ))}
       </div>
       {!cur.image_url && <p className="view-note">서버에 슬라이드 그림을 만드는 도구가 없어 글로 보여 줍니다.</p>}
-      {cur.notes && <div className="slides-notes"><h4>발표 노트 · 예상 질문</h4><p>{cur.notes}</p></div>}
+      {cur.notes && <div className="slides-notes"><h4>발표 노트 · 예상 질문</h4><p>{tie(cur.notes)}</p></div>}
     </div>
   );
 }
 
 // ── 산출물이 아직 없을 때 ───────────────────────────────────────────────────
 function FirstTasks({ projectId, busy, toast }: { projectId: string; busy: boolean; toast: Toast }) {
+  const canRun = useAuth().can("run_commands"); // 맡길 수 없는 사람에게는 무엇이 쌓이는지만 알린다
   const [asked, setAsked] = useState(false);
   const run = async (label: string, prompt: string) => {
     setAsked(true);
@@ -344,11 +353,13 @@ function FirstTasks({ projectId, busy, toast }: { projectId: string; busy: boole
   return (
     <>
       <Empty art="artifacts" title="아직 산출물이 없습니다">AX에게 일을 맡기면 보고서 · 회로도 · 시뮬레이터 · 발표 자료가 이 자리에 쌓입니다. 입력자료를 먼저 올려 두면 그 자료를 근거로 씁니다.</Empty>
-      <div className="studio-first">
-        <TaskList label="먼저 맡길 일">
-          {["research", "integrated", "report"].map((id) => { const a = axById(id)!; return <TaskRow key={id} id={id} title={a.label} detail={a.what} disabled={busy || asked} onRun={() => void run(a.label, a.prompt)} />; })}
-        </TaskList>
-      </div>
+      {canRun && (
+        <div className="studio-first">
+          <TaskList label="먼저 맡길 일">
+            {["research", "integrated", "report"].map((id) => { const a = axById(id)!; return <TaskRow key={id} id={id} title={a.label} detail={a.what} disabled={busy || asked} onRun={() => void run(a.label, a.prompt)} />; })}
+          </TaskList>
+        </div>
+      )}
     </>
   );
 }

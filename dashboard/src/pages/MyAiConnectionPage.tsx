@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type DragEventHandler, type ReactNode } from "react";
 import { ArrowUpDown, ChevronDown, ChevronUp, GripVertical, Loader2 } from "lucide-react";
 import { IconDevice, IconDownload, IconOpen, IconRefresh, IconRisk } from "../components/icons/AxIcons";
-import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
+import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus, type CliProfile, type HostedEngine } from "../api/client";
 import CopyBox from "../components/CopyBox";
 import { SegChoice } from "../components/SegTabs";
 import { Step, Steps } from "../components/Steps";
@@ -29,13 +29,6 @@ type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)", gemini: "Gemini" };
 const CARD_TITLE: Record<HostedEngine, string> = { codex: "ChatGPT / GPT", gemini: "Google Gemini" };
 const CARD_SUB: Record<HostedEngine, string> = { codex: "ChatGPT Plus · Pro 구독 (Codex)", gemini: "회사 계정(Workspace · Code Assist) 전용" };
-
-export function useMyWorker(poll = 15000) {
-  const [w, setW] = useState<MyWorker | null>(null);
-  const load = useCallback(() => { api.myWorker().then(setW).catch(() => setW(null)); }, []);
-  useEffect(() => { load(); const t = window.setInterval(load, poll); return () => window.clearInterval(t); }, [load, poll]);
-  return { worker: w, reload: load, setWorker: setW };
-}
 
 function hostedState(p: CliProfile): [StopState, string] {
   if (p.allowed === false) return ["off", "관리자 차단"];
@@ -291,67 +284,70 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
 /** 고급 · 로컬 폴더 브릿지용 PC 워커 (v0.85/v0.9 eztem-worker). 평소에는 접혀 있다. */
 function LegacyWorkerPanel({ toast }: { toast: Toast }) {
   const [open, setOpen] = useState(false);
-  const [w, setW] = useState<MyWorker | null>(null);
+  return (
+    <details className="text-t4" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="part-note py-1">로컬 폴더 브릿지용 PC 워커 (대부분의 팀원은 필요 없습니다)</summary>
+      {open && <LegacyWorker toast={toast} />}
+    </details>
+  );
+}
+
+function LegacyWorker({ toast }: { toast: Toast }) {
+  const { data: w, lost, load } = useLoad(() => api.myWorker());
   const [fresh, setFresh] = useState<{ token: string; command: string } | null>(null);
   const [label, setLabel] = useState("");
-  const load = useCallback(() => { api.myWorker().then(setW).catch(() => setW(null)); }, []);
-  useEffect(() => { if (open) load(); }, [open, load]);
   const issue = async () => {
     try {
       const t = await api.issueWorkerToken(label.trim() || "내 PC");
       setFresh({ token: t.token, command: t.command }); setLabel("");
-      toast("워커 연결 토큰을 발급했습니다. 지금 한 번만 보입니다 — 아래 명령을 복사해 두세요.", "ok");
+      toast("워커 연결 토큰을 발급했습니다. 지금 한 번만 보이니 아래 명령을 복사해 두세요.", "ok");
       load();
     } catch (e: any) { toast(e.message, "err"); }
   };
-  const online = !!w?.online;
   const { armed, twice } = useArmed<string>();
   return (
-    <details className="text-t4" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary className="part-note py-1">로컬 폴더 브릿지용 PC 워커 (대부분의 팀원은 필요 없습니다)</summary>
-      {open && (
-        <div className="space-y-5 pb-2 pt-3">
-          <p className="part-note">내 PC의 C:\Easytem_MyWork 폴더 자료를 AI에 넘겨야 할 때만 씁니다. 위의 브라우저 연결이 있으면 그쪽이 먼저 쓰입니다.</p>
-          <Word tone={online ? "accent" : "muted"} shape={online ? "ok" : "idle"}>{online ? `PC 워커 연결됨 (${w?.active_label || "이름 없음"})` : "PC 워커 꺼짐"}</Word>
-          <Steps label="PC 워커 설치 순서">
-            <Step n={1} title="Codex 또는 Gemini CLI를 내 PC에 설치하고 로그인">
-              <dl className="route-layers">
-                <dt>GPT (Codex)</dt><dd className="mono">npm i -g @openai/codex → codex login</dd>
-                <dt>Gemini</dt><dd><span className="mono">npm i -g @google/gemini-cli</span> → gemini 실행 후 Google 계정 로그인</dd>
-              </dl>
-            </Step>
-            <Step n={2} title="워커 파일을 내려받아 압축 풀기">
-              <a className="btn-ghost touch" href="/api/me/worker/download"><IconDownload className="h-4 w-4" />eztem-worker.zip</a>
-            </Step>
-            <Step n={3} title="그 폴더에서 PowerShell을 열고 한 번 실행">
-              <CopyBox text="python -m pip install websockets" label="설치 명령을" toast={toast} />
-            </Step>
-            <Step n={4} title="연결 토큰을 발급하고, 나온 명령을 PowerShell에 붙여 넣기">
-              <form className="flex max-w-xl flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void issue(); }}>
-                <label className="block min-w-[14rem] flex-1"><span className="label">토큰 이름 (어느 PC용인지)</span>
-                  <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="예: 사무실 데스크톱" /></label>
-                <button type="submit" className="btn-ghost touch">연결 토큰 발급</button>
-              </form>
-              {fresh && <p className="part-note text-warn">새 토큰은 지금 한 번만 보입니다.</p>}
-              {(fresh || w) && <CopyBox text={(fresh ?? w!).command} label="실행 명령을" toast={toast} />}
-            </Step>
-          </Steps>
-          {w && w.tokens.length > 0 && (
-            <ul className="divide-y divide-line border-y border-line" aria-label="발급한 토큰">
-              {w.tokens.map((t) => (
-                <li key={t.token_id} className="flex min-h-[3rem] flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
-                  <span className="min-w-0 flex-1 basis-48 break-keep text-fg-strong">{t.label} <span className="mono text-fg-muted">{t.token_hint}</span></span>
-                  <span className="part-note">{fmtAgo(t.created_at)} 발급 · {t.last_used_at ? `${fmtAgo(t.last_used_at)} 마지막 사용` : "아직 사용 안 함"}</span>
-                  <button type="button" className={`btn-quiet -mr-2 ${armed === t.token_id ? "is-armed" : ""}`}
-                    onClick={twice(t.token_id, async () => { try { await api.revokeToken(t.token_id); toast("토큰을 폐기했습니다.", "ok"); load(); } catch (e: any) { toast(e.message, "err"); } })}>
-                    {armed === t.token_id ? <span role="status">한 번 더 누르면 폐기</span> : "폐기"}</button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+    <div className="space-y-5 pb-2 pt-3">
+      <p className="part-note">내 PC의 C:\Easytem_MyWork 폴더 자료를 AI에 넘겨야 할 때만 씁니다. 위의 브라우저 연결이 있으면 그쪽이 먼저 쓰입니다.</p>
+      {w ? <Word tone={w.online ? "accent" : "muted"} shape={w.online ? "ok" : "idle"}>{w.online ? `PC 워커 연결됨 (${w.active_label || "이름 없음"})` : "PC 워커 꺼짐"}</Word>
+        : lost ? <LoadFail flush word="PC 워커 상태를 불러오지 못했습니다" retry={load}>{lost}</LoadFail>
+          : <span className="skel block h-3 w-32" role="status" aria-label="불러오는 중" />}
+      <Steps label="PC 워커 설치 순서">
+        <Step n={1} title="Codex 또는 Gemini CLI를 내 PC에 설치하고 로그인">
+          <dl className="route-layers">
+            <dt>GPT (Codex)</dt><dd className="mono">npm i -g @openai/codex → codex login</dd>
+            <dt>Gemini</dt><dd><span className="mono">npm i -g @google/gemini-cli</span> → gemini 실행 후 Google 계정 로그인</dd>
+          </dl>
+        </Step>
+        <Step n={2} title="워커 파일을 내려받아 압축 풀기">
+          <a className="btn-ghost touch" href="/api/me/worker/download"><IconDownload className="h-4 w-4" />eztem-worker.zip</a>
+        </Step>
+        <Step n={3} title="그 폴더에서 PowerShell을 열고 한 번 실행">
+          <CopyBox text="python -m pip install websockets" label="설치 명령을" toast={toast} />
+        </Step>
+        <Step n={4} title="연결 토큰을 발급하고, 나온 명령을 PowerShell에 붙여 넣기">
+          <form className="flex max-w-xl flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void issue(); }}>
+            <label className="block min-w-[14rem] flex-1"><span className="label">토큰 이름 (어느 PC용인지)</span>
+              <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="예: 사무실 데스크톱" /></label>
+            <button type="submit" className="btn-ghost touch">연결 토큰 발급</button>
+          </form>
+          {fresh && <p className="part-note text-warn">새 토큰은 지금 한 번만 보입니다.</p>}
+          {(fresh || w) && <CopyBox text={(fresh ?? w!).command} label="실행 명령을" toast={toast} />}
+        </Step>
+      </Steps>
+      {w && w.tokens.length > 0 && (
+        <ul className="divide-y divide-line border-y border-line" aria-label="발급한 토큰">
+          {w.tokens.map((t) => (
+            <li key={t.token_id} className="flex min-h-[3rem] flex-wrap items-center gap-x-4 gap-y-1 py-1.5">
+              <span className="min-w-0 flex-1 basis-48 break-keep text-fg-strong">{t.label} <span className="mono text-fg-muted">{t.token_hint}</span></span>
+              <span className="part-note">{fmtAgo(t.created_at)} 발급 · {t.last_used_at ? `${fmtAgo(t.last_used_at)} 마지막 사용` : "아직 사용 안 함"}</span>
+              <button type="button" className={`btn-quiet -mr-2 ${armed === t.token_id ? "is-armed" : ""}`}
+                onClick={twice(t.token_id, async () => { try { await api.revokeToken(t.token_id); toast("토큰을 폐기했습니다.", "ok"); load(); } catch (e: any) { toast(e.message, "err"); } })}>
+                {armed === t.token_id ? <span role="status">한 번 더 누르면 폐기</span> : "폐기"}</button>
+            </li>
+          ))}
+        </ul>
       )}
-    </details>
+    </div>
   );
 }
 

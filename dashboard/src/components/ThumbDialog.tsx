@@ -7,6 +7,7 @@ import { api, thumbUrl } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
 import useLoad from "../hooks/useLoad";
 import { whenText } from "../lib/when";
+import FileImage from "./FileImage";
 import { IconCamera, IconImage } from "./icons/AxIcons";
 import { ProjectThumb } from "./ProjectThumb";
 import { LoadFail, STALE } from "./LoadState";
@@ -185,7 +186,8 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   } : {};
 
   const picture = img ? <CropBox img={img} view={view} onView={setView} />
-    : thumb ? <img src={thumbUrl(projectId, thumb.sha)} alt={`${project.project_name} 썸네일`} className="aspect-square w-full rounded-xl border border-line object-cover" />
+    : thumb ? <FileImage src={thumbUrl(projectId, thumb.sha)} alt={`${project.project_name} 썸네일`} className="aspect-square w-full rounded-xl border border-line object-cover"
+        lost={<div className="grid aspect-square w-full place-items-center rounded-xl border border-line bg-surface-subtle"><Word tone="warn" shape="warn">그림을 불러오지 못했습니다</Word></div>} />
       : canEdit ? (
         <button type="button" onClick={() => picker.current?.click()}
           className="flex aspect-square w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line-control bg-surface-subtle px-6 text-t4-sub text-fg-secondary hover:bg-surface-hover">
@@ -238,7 +240,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
           <span className="label">전에 쓰던 그림</span>
           <ul className="flex flex-wrap gap-2">
             {info.past.map((x) => {
-              const picture = <img src={thumbUrl(projectId, x.sha, "s")} alt="" className="h-11 w-11 rounded-lg border border-line object-cover" />;
+              const picture = <FileImage src={thumbUrl(projectId, x.sha, "s")} alt="" className="h-11 w-11 rounded-lg border border-line object-cover" lost={<span className="grid h-11 w-11 place-items-center rounded-lg border border-line text-fg-subtle"><IconImage className="h-4 w-4" aria-hidden /></span>} />;
               const text = `${x.by} 올림 · ${whenText(x.at)}`;
               return (
                 <li key={x.sha} title={text}>

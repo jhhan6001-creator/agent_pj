@@ -6,6 +6,7 @@ import { dday, fmtDay, type Flow, type PlanGps, type PlanGpsStage, type PlanResp
 import { buildCourse, isWaiting, nextStep, type Course, type StageTab, type Station } from "../lib/course";
 import { gateWord, needsAnswer } from "../lib/gate";
 import CourseView, { Fact, type CourseGoal } from "./CourseView";
+import { LoadFail } from "./LoadState";
 import { PersonTag } from "./People";
 
 const who = (s: PlanGpsStage | null) => {
@@ -44,15 +45,16 @@ function StationFacts({ s, plan, here, pm, compact }: { s: Station; plan: boolea
   );
 }
 
-export default function ProjectGpsBanner({ flow, data, project, pmName = "", busy = false, mobile = false, converting = false, canApprove = false, canAnswer = false, canArtifacts = false,
+export default function ProjectGpsBanner({ flow, data, lost = "", retry, project, pmName = "", busy = false, mobile = false, converting = false, canApprove = false, canAnswer = false, canArtifacts = false,
   onOpenPlan, onConvert, onOpen, onStation, quiet = false }: {
-  flow: Flow | null; data: PlanResponse | null; project?: Project; pmName?: string; busy?: boolean; mobile?: boolean; converting?: boolean; /** 같은 화면에 승인 단추가 따로 있으면 머리 단추는 채우지 않는다 */ quiet?: boolean;
+  flow: Flow | null; data: PlanResponse | null; /** 계획을 읽지 못한 까닭 */ lost?: string; retry?: () => unknown; project?: Project; pmName?: string; busy?: boolean; mobile?: boolean; converting?: boolean; /** 같은 화면에 승인 단추가 따로 있으면 머리 단추는 채우지 않는다 */ quiet?: boolean;
   canApprove?: boolean; canAnswer?: boolean; canArtifacts?: boolean;
   onOpenPlan: () => void; onConvert: () => void; onOpen: (t: StageTab) => void; onStation: (key: string, kind: Course["kind"]) => void;
 }) {
   const plan = data?.plan ?? null;
   const gps = data?.gps?.agreed ? data.gps : null;
-  const course = buildCourse(flow, data, isWaiting(project));
+  const course = data && buildCourse(flow, data, isWaiting(project)); // 계획이 있는지 모르는 동안 트랙의 기본 단계를 그리면 과제가 다른 단계에 있는 것처럼 보인다
+  if (!data && lost) return <div className="course-wait"><LoadFail flush word="과제 계획을 불러오지 못했습니다" retry={retry}>{lost}</LoadFail></div>;
   if (!course) return <div className="course-wait" role="status">현재 단계를 불러오는 중입니다.</div>;
 
   const { stations, at, kind } = course;

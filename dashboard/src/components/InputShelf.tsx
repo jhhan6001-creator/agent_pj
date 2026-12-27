@@ -1,6 +1,6 @@
 // Platform 4.30.0 · 입력자료 (ADR 050): AX 에게 먼저 읽힐 자료를 놓는 칸. 카드 전체가 놓는 자리이고, 분류와 설명은 필요한 사람만 편다.
 //  올린 자료는 줄마다 「누가 · 언제 · 얼마나」와 AX 가 읽었는지를 한 낱말로 답한다. 읽지 못한 자료에만 색이 붙는다
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { api, fmtNear, type ProjectInputItem } from "../api/client";
 import { ask } from "../lib/ask";
@@ -8,9 +8,11 @@ import { AUTO_CAT, INPUT_CATS, inputCategory } from "../lib/inputs";
 import { sizeText } from "../lib/library";
 import { inputIcon } from "../lib/workIcons";
 import { useIsMobile } from "../hooks/useIsMobile";
+import useLoad from "../hooks/useLoad";
 import { KindMark } from "./AgentMark";
 import { IconUpload } from "./icons/AxIcons";
-import { Disclosure, SkeletonRows } from "./motion";
+import LoadState, { NotFresh } from "./LoadState";
+import { Disclosure } from "./motion";
 import { PersonTag } from "./People";
 import { Word } from "./ui";
 
@@ -18,16 +20,13 @@ type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
 export default function InputShelf({ projectId, tick, toast }: { projectId: string; tick: number; toast: Toast }) {
   const mobile = useIsMobile();
-  const [items, setItems] = useState<ProjectInputItem[]>();
+  const { data: items, lost, load } = useLoad(() => api.projectInputs(projectId).then((r) => r.items), [projectId], tick);
   const [cat, setCat] = useState(AUTO_CAT);
   const [memo, setMemo] = useState("");
   const [busy, setBusy] = useState(0);
   const [over, setOver] = useState(false);
   const [all, setAll] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-
-  const load = useCallback(() => api.projectInputs(projectId).then((r) => setItems(r.items || [])).catch(() => setItems((x) => x ?? [])), [projectId]);
-  useEffect(() => { void load(); }, [load, tick]);
 
   const upload = async (files: File[]) => {
     if (!files.length || busy) return;
@@ -53,7 +52,7 @@ export default function InputShelf({ projectId, tick, toast }: { projectId: stri
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={(e) => { e.preventDefault(); setOver(false); void upload(Array.from(e.dataTransfer.files || [])); }}>
-      <div className="sec-h"><h2>입력자료</h2>{!!items?.length && <span className="sec-n">{items.length}건</span>}</div>
+      <div className="sec-h"><h2>입력자료</h2>{!!items?.length && <span className="sec-n">{items.length}건</span>}{items && <NotFresh lost={lost} />}</div>
       <div className="intake-drop">
         <p>{over ? "여기에 놓으면 올립니다" : mobile ? "사진, 도면, 논문, 측정 파일" : "이 칸에 파일을 끌어다 놓거나"}</p>
         <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => file.current?.click()}><IconUpload className="h-4 w-4" />{busy ? `${busy}개 올리는 중` : "파일 고르기"}</button>
@@ -70,7 +69,7 @@ export default function InputShelf({ projectId, tick, toast }: { projectId: stri
           <p>고른 값은 다음에 올리는 파일에 붙습니다. 파일 하나에 25MB까지 받습니다.</p>
         </div>
       </Disclosure>
-      {!items ? <SkeletonRows rows={3} cols={[2, 10]} className="shelf-skel" /> : items.length === 0 ? (
+      {!items ? <LoadState what="올린 자료를" lost={lost} retry={load} cols={[2, 10]} skel="shelf-skel" /> : items.length === 0 ? (
         <p className="intake-none">회로도, 기구 사진, 도면, 논문, 측정 CSV를 먼저 올려 두면 AX가 리서치와 설계에 근거로 씁니다.</p>
       ) : (
         <ul className="intake-list">{shown!.map((i) => <Row key={i.id} i={i} onRemove={() => void remove(i)} />)}</ul>

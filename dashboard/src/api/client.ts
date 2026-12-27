@@ -825,6 +825,11 @@ export interface Library {
 export interface ShareResult {
   token: string; url: string; title: string; expires_at: string; artifact_ids: string[]; removed_sensitive_lines: number;
 }
+/** 보고서 문장 하나와 그 원문: 수치를 원문과 견준 결과(status)는 ClaimBadge 가 그린다 */
+export interface Claim {
+  text: string; page?: number; source_page?: number; status?: string; source_doc?: string; sha?: string; bbox?: number[];
+  value?: string; unit?: string; original?: string; original_unit?: string;
+}
 export interface ShareRow {
   token: string; url: string; title: string; artifact_ids: string[]; project_id: string; created_by: string;
   removed_lines: number; expires_at: string; revoked: boolean; expired: boolean; created_at: string;
@@ -1463,6 +1468,7 @@ export const api = {
   createShare: (artifact_ids: string[], share_title: string, expire_days = 7, include_summary = true) =>
     req<ShareResult>("POST", "/api/artifacts/share", { artifact_ids, share_title, expire_days, include_summary }),
   shares: () => load<ShareRow[]>("/api/artifacts/shares"),
+  claims: (projectId: string, artifactId: string) => load<{ claims: Claim[] }>(`/api/projects/${enc(projectId)}/artifacts/${enc(artifactId)}/claims`, "claims"),
   revokeShare: (token: string) => req("DELETE", `/api/artifacts/shares/${enc(token)}`),
   ragStats: (sync = true) => load<RagStats>(`/api/admin/rag/stats?sync=${sync}&${testQ()}`, "cells", "tiers", "total"),
   ragCatalog: (tier = "", category = "", status = "") =>
@@ -1575,7 +1581,7 @@ export const api = {
   askConnect: (device: string, prompt: string, provider: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt, provider }),
   clearConnect: (device: string, job: string) => req("DELETE", "/api/me/connect/devices/" + device + "/jobs/" + job),
   connectStatus: () => load<ConnectStatus>("/api/me/connect", "devices"),
-  connectQueue: () => req<ConnectQueue>("GET", "/api/me/connect/queue"),
+  connectQueue: () => load<ConnectQueue>("/api/me/connect/queue", "items"),
   cancelQueued: (id: string) => req("DELETE", "/api/me/connect/queue/" + encodeURIComponent(id)),
   teamEngine: (wait = "") => req<{ ok: boolean; team: ConnectQueue["team"] }>("POST", "/api/me/connect/team-engine" + (wait ? "?wait=" + encodeURIComponent(wait) : ""), {}),
   teamEngineOff: () => req<{ ok: boolean; team: ConnectQueue["team"] }>("DELETE", "/api/me/connect/team-engine"),
@@ -1599,7 +1605,7 @@ export const api = {
   setProjectOwner: (projectId: string, owner_email: string) => req<{ ok: boolean }>("PUT", `/api/projects/${enc(projectId)}/owner`, { owner_email }),
   checkConnect: (device: string, provider: LocalProvider) => req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/check", { provider }),
   forgetDevice: (id: string) => req<{ ok: boolean }>("DELETE", "/api/me/connect/devices/" + enc(id)),
-  myWorker: () => req<MyWorker>("GET", "/api/me/worker"),
+  myWorker: () => load<MyWorker>("/api/me/worker", "tokens"),
   aiConnection: () => load<AiConnection>("/api/me/ai-connection", "profiles"),
   aiAuthStart: (engine: HostedEngine) => req<AiAuthSession>("POST", "/api/me/ai-auth/start", { engine }),
   aiAuthSession: (id: string) => req<AiAuthSession>("GET", `/api/me/ai-auth/sessions/${encodeURIComponent(id)}`),
@@ -1762,7 +1768,7 @@ export const api = {
   respondCollab: (reqId: string, body: { action: CollabAction | "discuss"; note?: string; proposed_due_date?: string; request_id?: string; expected_version?: number }) =>
     req<CollabRequest>("POST", `/api/collab-requests/${enc(reqId)}/respond`, body),
   retryCollabSchedule: (reqId: string) => req<CollabRequest>("POST", `/api/collab-requests/${enc(reqId)}/schedule`),
-  projectInputs: (projectId: string) => req<{ items: ProjectInputItem[]; categories: Record<string, string> }>("GET", `/api/projects/${enc(projectId)}/inputs`),
+  projectInputs: (projectId: string) => load<{ items: ProjectInputItem[]; categories: Record<string, string> }>(`/api/projects/${enc(projectId)}/inputs`, "items"),
   uploadProjectInput: async (projectId: string, file: File, category: string, memo: string, analyzeImages = false) => {
     const fd = new FormData();
     fd.append("file", file);

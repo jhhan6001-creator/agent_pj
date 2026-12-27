@@ -44,6 +44,7 @@ function Sheet({ side, meta, src, changes, picked, onPick, view, size, onSize }:
   view: { x: number; y: number; z: number }; size: Size; onSize: (n: Size) => void;
 }) {
   const name = decodeURIComponent(src.split("/").pop() ?? "");
+  const [bad, setBad] = useState(""); // 도면 파일을 못 읽으면 표시도 함께 뺀다: 빈 종이 위의 번호는 뜻이 없다
   const marks = changes.flatMap((c) => { const p = side === "before" ? c.before_pos : c.after_pos; return p && p.image === name ? [{ c, p }] : []; });
   const style = { "--ratio": size.w / size.h, "--z": view.z, "--tx": `${(0.5 - view.x * view.z) * 100}%`, "--ty": `${(0.5 - view.y * view.z) * 100}%` } as CSSProperties;
   return (
@@ -51,15 +52,15 @@ function Sheet({ side, meta, src, changes, picked, onPick, view, size, onSize }:
       <figcaption className="rev-cap"><b>{SIDE[side]}</b><span className="num">v{meta.version}</span></figcaption>
       {/* design-lint-disable-next-line L01: 산출물 종이 */}
       <div className="rev-frame relative h-[28dvh] min-h-[11rem] overflow-hidden rounded-lg border border-line bg-white md:h-[44dvh]">
-        {src ? (
+        {src && bad !== src ? (
           <div className="rev-sheet" style={style}>
             <div className="rev-plane relative h-full w-full">
               <img src={src} alt={`${SIDE[side]} 도면 ${name}`} className="h-full w-full" draggable={false}
-                onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth) onSize({ w: i.naturalWidth, h: i.naturalHeight }); }} />
+                onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth) onSize({ w: i.naturalWidth, h: i.naturalHeight }); }} onError={() => setBad(src)} />
               {marks.map(({ c, p }) => <Mark key={c.key} c={c} p={p} on={c.key === picked} onPick={onPick} />)}
             </div>
           </div>
-        ) : <p className="flex h-full items-center justify-center p-4 text-center text-sm text-fg-muted">이 판본에는 도면이 없습니다</p>}
+        ) : <p className="flex h-full items-center justify-center p-4 text-center text-sm text-fg-muted">{src ? <Word tone="warn" shape="warn">도면을 불러오지 못했습니다</Word> : "이 판본에는 도면이 없습니다"}</p>}
       </div>
     </figure>
   );

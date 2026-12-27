@@ -4,15 +4,14 @@
 //   create_partial_share 권한이면 「골라서 공유」로 최대 5건을 골라 팀 밖으로 보낼 읽기 전용 링크를 만든다
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { api, fmtDay, fmtTime, type LibraryItem, type Project, type ShareRow } from "../api/client";
 import ActionButton from "../components/ActionButton";
 import { useArmed } from "../hooks/useArmed";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { KindMark } from "../components/AgentMark";
 import { IconCopy, IconFiles, IconLock, IconOpen, IconShare } from "../components/icons/AxIcons";
-import LoadState, { NotFresh } from "../components/LoadState";
+import LoadState, { LoadFail, NotFresh, STALE } from "../components/LoadState";
+import Markdown from "../components/Markdown";
 import { SkeletonRows } from "../components/motion";
 import { SegTabs } from "../components/SegTabs";
 import { Empty, Word } from "../components/ui";
@@ -53,12 +52,10 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
   const [picked, setPicked] = useState<string[]>([]);
   const [openId, setOpenId] = useState("");
   const [doc, setDoc] = useState<Doc | null>(null);
-  const [shares, setShares] = useState<ShareRow[]>([]);
   const [fresh, setFresh] = useState("");
   const flip = useFlip<HTMLDivElement>();
 
-  const loadShares = () => { if (can("create_partial_share")) api.shares().then(setShares).catch(() => undefined); };
-  useEffect(() => { loadShares(); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: shares, lost: sharesLost, load: loadShares } = useLoad<ShareRow[]>(() => (can("create_partial_share") ? api.shares() : Promise.resolve([])), [], tick);
 
   const rows = useMemo(() => shelves(lib?.items ?? []), [lib]);
   const groups = useMemo(() => groupCounts(rows), [rows]);
@@ -94,7 +91,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
   if (lib && rows.length === 0) {
     return (
       <section className="card">
-        <Empty art="artifacts" title="아직 산출물이 없습니다" action={lockProject && <button className="btn-ghost" onClick={() => requestProjectTab(lockProject, "brief")}>AX에게 맡길 작업 보기</button>}>
+        <Empty art="artifacts" title="아직 산출물이 없습니다" action={lockProject && !mobile && can("run_commands") && <button className="btn-ghost" onClick={() => requestProjectTab(lockProject, "brief")}>AX에게 맡길 작업 보기</button>}>
           조사 · 설계 · 검토 결과가 나오면 여기에 모입니다. 계측 CSV로 만든 시험 리포트도 자동으로 등록됩니다.
         </Empty>
       </section>
@@ -162,7 +159,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
           {text}
         </AdaptiveInspector>
       )}
-      {shares.length > 0 && <Shares rows={shares} fresh={fresh} toast={toast} reload={loadShares} mobile={mobile} />}
+      {(!!shares?.length || sharesLost) && <Shares rows={shares ?? []} lost={sharesLost} fresh={fresh} toast={toast} reload={loadShares} mobile={mobile} />}
     </div>
   );
 }
@@ -231,10 +228,10 @@ function Reader({ item, doc, retry }: { item: LibraryItem; doc: Doc | null; retr
         <Empty art="artifacts" compact>본문 미리보기가 없는 파일입니다.{item.file_url ? " 아래 「파일 열기」로 확인해 주세요." : ""}</Empty>
       ) : (
         <div className="markdown reader-text text-sm">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}
+          <Markdown
             urlTransform={(u) => (item.file_url && !/^(https?:|data:|\/)/.test(u) ? item.file_url.replace(/[^/]+$/, encodeURIComponent(u)) : u)}>
             {bodyWithoutTitle(doc.text, item.title)}
-          </ReactMarkdown>
+          </Markdown>
         </div>
       )}
     </>
@@ -300,7 +297,7 @@ function ShareBar({ open, picked, stop, toast, onMade }: {
   );
 }
 
-function Shares({ rows, fresh, toast, reload, mobile }: { rows: ShareRow[]; fresh: string; toast: Toast; reload: () => void; mobile: boolean }) {
+function Shares({ rows, lost, fresh, toast, reload, mobile }: { rows: ShareRow[]; lost: string; fresh: string; toast: Toast; reload: () => unknown; mobile: boolean }) {
   const { armed, twice } = useArmed<string>();
   const over = (s: ShareRow) => s.revoked || s.expired;
   const live = rows.filter((s) => !over(s));
@@ -315,6 +312,7 @@ function Shares({ rows, fresh, toast, reload, mobile }: { rows: ShareRow[]; fres
   return (
     <section className="card" aria-label="공유 링크">
       <div className="sec-h"><h2>공유 링크</h2>{live.length > 0 && <span className="sec-n">{live.length}건 사용 중</span>}</div>
+      {lost && <LoadFail word={rows.length ? STALE : undefined} retry={reload}>{rows.length ? lost : `${lost} 이미 보낸 링크는 그대로 열립니다.`}</LoadFail>}
       <ul className="max-h-96 divide-y divide-line overflow-y-auto">
         {[...live, ...rows.filter(over)].map((s) => (
           <li key={s.token} className={`drow !flex-nowrap ${s.token === fresh ? "is-changed" : ""}`}>

@@ -35,6 +35,7 @@ export default function RunHealthPanel({ projectId, health, canRun, onOpenFiles,
           <div className="halt-source"><p>{SOURCE[request.source] ?? SOURCE[""]}</p>{request.text && <blockquote>{request.text}</blockquote>}</div>
         </Disclosure>
       )}
+      {!canRun && (health.can_preview || health.can_retry) && <p>AI 작업을 맡길 수 있는 팀원이 다시 실행하면 이어집니다.</p>}
       {canRun && health.can_preview && <button type="button" className="btn-primary" onClick={() => setPreview(true)}>새 계획 미리보기</button>}
       {preview && <PlanPreviewDialog projectId={projectId} health={health} sourceNote={SOURCE[request?.source ?? ""]}
         onClose={() => setPreview(false)} onStarted={onStarted} toast={toast} />}

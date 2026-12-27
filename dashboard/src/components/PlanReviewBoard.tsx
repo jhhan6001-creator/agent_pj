@@ -17,6 +17,7 @@ import {
 import { ask } from "../lib/ask";
 import { useHighlighted } from "../lib/copilotBus";
 import { useFlip } from "../lib/flip";
+import { tie } from "../lib/text";
 import { dateText } from "../lib/when";
 import { Card, Empty, Word } from "./ui";
 import { Disclosure, Fold, SkeletonRows } from "./motion";
@@ -125,7 +126,7 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, about, my
             {isNew && <Word tone="accent" shape="ok">새 의견</Word>}
             <span>{fmtAgo(c.created_at)}</span>
           </p>
-          <p className="talk-body">{c.body}</p>
+          <p className="talk-body">{tie(c.body)}</p>
           <div className="talk-acts">
             {REACT.map(([em, label, Icon]) => {
               const list = c.reactions?.[em] || [];

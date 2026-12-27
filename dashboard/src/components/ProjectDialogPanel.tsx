@@ -21,6 +21,7 @@ import { resultText, stepText } from "../lib/aiActivity";
 import type { StageTab } from "../lib/course";
 import { splitBriefAnswer, turnsOf } from "../lib/dialogText";
 import { gateAct, gateTab, gateWord } from "../lib/gate";
+import { tie } from "../lib/text";
 
 type Mode = "brief" | "command" | "answer";
 
@@ -146,7 +147,8 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
         {!data && !running && <LoadState what="과제 대화를" lost={lost} retry={load} rows={2} cols={[2, 16]} />}
         {data && items.length === 0 && !running && (
-          <Empty compact title="고칠 점이나 맡길 일을 적어 보내세요">AI가 바로 시작합니다. 답과 결과, 되묻는 말이 여기에 차례로 남습니다.</Empty>
+          canCommand ? <Empty compact title="고칠 점이나 맡길 일을 적어 보내세요">AI가 바로 시작합니다. 답과 결과, 되묻는 말이 여기에 차례로 남습니다.</Empty>
+            : <Empty compact title="아직 나눈 대화가 없습니다">과제에 맡긴 일과 AX의 답, 바뀐 개요서 항목이 여기에 차례로 남습니다.</Empty>
         )}
         {turns.map((t, i) => (
           <div key={t[0].msg_id} className="dlg-turn">
@@ -218,9 +220,9 @@ function Said({ m, now, open, onToggle, onAnswer, onRetry, onOpenTab }: {
   const mine = useAccount()?.email;
   const user = m.role === "user";
   const name = m.author_name || m.author_email.split("@")[0] || "나";
-  const text = user ? m.text : resultText(m.text);
+  const text = user ? tie(m.text) : resultText(m.text);
   const long = text.length > 520;
-  const brief = m.kind === "brief" && !user ? splitBriefAnswer(m.text, m.meta.changes) : null;
+  const brief = m.kind === "brief" && !user ? splitBriefAnswer(tie(m.text), m.meta.changes) : null;
   const files = m.meta.files ?? [];
   const waits = now && ["question", "gate", "error"].includes(m.kind);
   const go = (tab: StageTab, label: string) => <button type="button" className="btn-quiet" onClick={() => onOpenTab(tab)}>{label}<IconNext className="h-4 w-4" /></button>;

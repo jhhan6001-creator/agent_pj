@@ -7,6 +7,7 @@ import { figures } from "../../lib/library";
 import { issueName, laneTime, modelName, runRows, stepState, type Lane, type RunRow, type RunStep } from "../../lib/runView";
 import { spanText, tookText } from "../../lib/dates";
 import { Ledger } from "../Gauges";
+import { Disclosure } from "../motion";
 import { ProviderMark } from "../ProviderMark";
 import { Word } from "../ui";
 import { laneSay } from "./RunLanes";
@@ -37,6 +38,7 @@ export default function StepDetail({ p, steps, step, lane, latest, onPick }: {
   return (
     <div className="flow-detail">
       {!step.done && step.note && step.kind === "agent" && step.state.tone !== "run" && <p className="flow-why" data-tone={step.state.tone}>{step.note}</p>}
+      {step.raw && <Disclosure lazy className="flow-raw" summary="오류 원문"><p className="raw">{step.raw}</p></Disclosure>}
       {step.instruction && <Part title="지시"><p>{step.instruction}</p></Part>}
       {step.kind === "router" && (
         <Part title="나눈 작업">

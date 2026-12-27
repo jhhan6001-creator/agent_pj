@@ -62,24 +62,24 @@
      "damaged": true,
      "can_retry": false,
      "can_preview": true,
-     "retry_blocked": "저장된 계획의 한글이 깨져 이어서 실행할 수 없습니다. 새 계획을 미리 보고 다시 실행해 주세요.",
+     "retry_blocked": "계획의 한글이 손상되어 이전 지시로 재시도할 수 없습니다.",
      "failed": [
       {
        "task_id": "t1",
        "agent_id": "hw_eng",
-       "label": "회로",
+       "label": "HW Eng",
        "kind": "garbled",
-       "reason": "받은 답의 한글이 깨져 저장하지 않았습니다."
+       "reason": "AI 답변 한글 깨짐"
       }
      ],
      "preserved": [
       {
        "task_id": "t2",
-       "label": "기구",
+       "label": "ME Eng",
        "artifact_id": "art_syn_me",
        "title": "방열 구조 검토",
        "status": "verified",
-       "needs_check": false
+       "needs_check": true
       }
      ],
      "request": {
@@ -184,7 +184,7 @@
        "label": "HW Eng",
        "kind": "agent",
        "status": "failed",
-       "message": "받은 답의 한글이 깨져 저장하지 않았습니다.",
+       "message": "AI 답변의 한글이 깨져 저장하지 않았습니다. 트레이의 RD-AX Connect를 최신으로 업데이트한 뒤 다시 실행하세요.",
        "event": {
         "type": "execution",
         "id": 1010,
@@ -198,7 +198,7 @@
         "input_tokens": 0,
         "output_tokens": 0,
         "cost_usd": 0.0,
-        "message": "받은 답의 한글이 깨져 저장하지 않았습니다.",
+        "message": "AI 답변의 한글이 깨져 저장하지 않았습니다. 트레이의 RD-AX Connect를 최신으로 업데이트한 뒤 다시 실행하세요.",
         "data": {},
         "created_at": "2026-12-20T23:24:01+00:00"
        },
@@ -559,7 +559,7 @@
       "input_tokens": 0,
       "output_tokens": 0,
       "cost_usd": 0.0,
-      "message": "받은 답의 한글이 깨져 저장하지 않았습니다.",
+      "message": "AI 답변의 한글이 깨져 저장하지 않았습니다. 트레이의 RD-AX Connect를 최신으로 업데이트한 뒤 다시 실행하세요.",
       "data": {},
       "created_at": "2026-12-20T23:24:01+00:00"
      }
@@ -617,24 +617,24 @@
      "damaged": true,
      "can_retry": false,
      "can_preview": true,
-     "retry_blocked": "저장된 계획의 한글이 깨져 이어서 실행할 수 없습니다. 새 계획을 미리 보고 다시 실행해 주세요.",
+     "retry_blocked": "계획의 한글이 손상되어 이전 지시로 재시도할 수 없습니다.",
      "failed": [
       {
        "task_id": "t1",
        "agent_id": "hw_eng",
-       "label": "회로",
+       "label": "HW Eng",
        "kind": "garbled",
-       "reason": "받은 답의 한글이 깨져 저장하지 않았습니다."
+       "reason": "AI 답변 한글 깨짐"
       }
      ],
      "preserved": [
       {
        "task_id": "t2",
-       "label": "기구",
+       "label": "ME Eng",
        "artifact_id": "art_syn_me",
        "title": "방열 구조 검토",
        "status": "verified",
-       "needs_check": false
+       "needs_check": true
       }
      ],
      "request": {

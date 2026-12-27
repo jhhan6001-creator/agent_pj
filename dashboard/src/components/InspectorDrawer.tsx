@@ -15,11 +15,12 @@ import {
 import BottleneckModal from "./BottleneckModal";
 import { useAccount } from "../hooks/useAccount";
 import { useAuth } from "../context/AuthContext";
+import { useProjects } from "../context/ProjectsContext";
 import { agentLabel, stepText } from "../lib/aiActivity";
 import { ask, askStop } from "../lib/ask";
 import { gateText, gateWhat } from "../lib/gate";
 import { requestProjectTab } from "../lib/copilotBus";
-import { pendingTab, pendingWhy } from "../lib/homeSignals";
+import { pendingTab, pendingWhy, type HomeLost, type HomePart } from "../lib/homeSignals";
 import { elapsed } from "./AgentTelemetryPanel";
 import LoadState, { LoadFail, STALE } from "./LoadState";
 import MiniBars from "./MiniBars";
@@ -123,13 +124,14 @@ function MemberView({ m }: { m: MemberDetail }) {
 }
 
 export default function InspectorDrawer({ inspect, onClose, projects, segments, pending, telemetry, progress, onOpen,
-  onPromote, toast, reload, bottlenecks }: {
+  onPromote, toast, reload, bottlenecks, lost }: {
   inspect: InspectKey | null; onClose: () => void; projects: Project[]; segments: ProjectSegments[]; bottlenecks?: BnList | null;
   pending: PendingAction[]; telemetry: AgentTelemetry | null; progress: BusEvent[];
   onOpen: (projectId: string) => void; onPromote: (projectId: string) => void;
-  toast: (t: string, tone?: "info" | "ok" | "err") => void; reload: () => void;
+  toast: (t: string, tone?: "info" | "ok" | "err") => void; reload: () => unknown; /** 첫 화면이 받지 못한 자료 */ lost: HomeLost;
 }) {
   const { can } = useAuth();
+  const list = useProjects();
   const mine = useAccount()?.email;
   const mobile = useIsMobile();
   const [now, setNow] = useState(Date.now());
@@ -151,7 +153,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     try { await fn(); toast(ok, "ok"); reload(); } catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
   const approve = async (a: PendingAction) => {
-    if (await ask({ title: "이 결과를 승인할까요?", facts: [["과제", a.project_name], ["승인할 내용", gateWhat(a.gate_kind)]], body: `${gateText(a.gate_kind)}.`, ok: "승인" }))
+    if (await ask({ title: "이 결과를 승인할까요?", facts: [["과제", a.project_name], ["승인할 내용", gateWhat(a.gate_kind)]], body: gateText(a.gate_kind), ok: "승인" }))
       await act(a.project_id, () => api.approve(a.project_id), "승인했습니다. 다음 단계를 이어서 실행합니다.");
   };
   const stop = async (pid: string, name: string) => {
@@ -160,6 +162,9 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
   const runs = telemetry?.running ?? [];
+  /** 아직 못 받은 자료는 「0건」 · 「없습니다」라고 적지 않는다. 받았으면 아무것도 돌려주지 않는다 */
+  const unread = (got: boolean, what: string, why?: string) => (got ? null : <LoadState what={what} lost={why} retry={reload} rows={4} cols={[2.7, 16, 5]} />);
+  const part = (p: HomePart, what: string) => unread(lost[p] === "", what, lost[p]);
 
   let name = "";
   let count = "";
@@ -167,22 +172,25 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
   let body: ReactNode = null;
   let footer: ReactNode;
   if (inspect === "active_projects") {
-    name = "정식 과제"; count = `${active.length}개`;
-    body = active.length === 0 ? <Empty compact art="track">아직 정식 과제가 없습니다.</Empty>
-      : <div className="m-rows">{active.map((p) => <ProjectRow key={p.project_id} p={p} size={40} seg={segments.find((s) => s.project_id === p.project_id)} onOpen={() => onOpen(p.project_id)} />)}</div>;
+    const wait = unread(list.ready, "과제 목록을", list.lost);
+    name = "정식 과제"; count = wait ? "" : `${active.length}개`;
+    body = wait ?? (active.length === 0 ? <Empty compact art="track">아직 정식 과제가 없습니다.</Empty>
+      : <div className="m-rows">{active.map((p) => <ProjectRow key={p.project_id} p={p} size={40} seg={segments.find((s) => s.project_id === p.project_id)} onOpen={() => onOpen(p.project_id)} />)}</div>);
   } else if (inspect === "idea_rooms") {
-    name = "아이디어방"; count = `${ideas.length}개`;
-    body = ideas.length === 0 ? <Empty compact art="track">아직 아이디어방이 없습니다.</Empty> : (
+    const wait = unread(list.ready, "과제 목록을", list.lost);
+    name = "아이디어방"; count = wait ? "" : `${ideas.length}개`;
+    body = wait ?? (ideas.length === 0 ? <Empty compact art="track">아직 아이디어방이 없습니다.</Empty> : (
       <div className="m-rows">
         {ideas.map((p) => (
           <IdeaRow key={p.project_id} p={p} size={40} onOpen={() => onOpen(p.project_id)}
             action={can("approve_gates") && <button type="button" className="btn-ghost" aria-label={`${p.project_name} 정식 프로젝트 등록`} title="정식 프로젝트 등록" onClick={() => onPromote(p.project_id)}>정식 등록</button>} />
         ))}
       </div>
-    );
+    ));
   } else if (inspect === "pending_actions") {
-    name = "승인 · 보완"; count = `${pending.length}건`;
-    body = pending.length === 0 ? <Empty compact art="done" title="기다리는 항목이 없습니다">단계 결과가 준비되면 여기에서 확인하고 승인합니다.</Empty> : (
+    const wait = part("pending", "승인 · 보완 목록을");
+    name = "승인 · 보완"; count = wait ? "" : `${pending.length}건`;
+    body = wait ?? (pending.length === 0 ? <Empty compact art="done" title="기다리는 항목이 없습니다">단계 결과가 준비되면 여기에서 확인하고 승인합니다.</Empty> : (
       <div className="m-rows">
         {pending.map((a) => (
           <MobileTactileCard key={a.project_id} title={a.project_name} media={<ProjectThumb id={a.project_id} size={40} />}
@@ -192,12 +200,12 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
             onPress={() => { requestProjectTab(a.project_id, pendingTab(a)); onOpen(a.project_id); }} />
         ))}
       </div>
-    );
+    ));
   } else if (inspect === "bottlenecks") {
-    const items = bottlenecks?.items ?? [];
-    name = "병목 · 지연"; count = `${items.length}건`;
+    const items = bottlenecks?.items ?? [], wait = part("bn", "병목 목록을");
+    name = "병목 · 지연"; count = wait ? "" : `${items.length}건`;
     kicker = items.length > 1 ? "오래 걸린 순서입니다" : undefined;
-    body = (
+    body = wait ?? (
       <>
         {items.length === 0 ? <Empty compact art="done" title="걸려 있는 병목이 없습니다">일이 막히면 병목을 보고하거나 Slack 과제 채널에 「@봇 병목 보고: …」로 남겨 주세요.</Empty> : (
           <div className="m-rows">
@@ -216,10 +224,11 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
   } else if (inspect === "agent_runs") {
     const pids = new Set(runs.map((r) => r.project_id));
     const log = progress.filter((e) => e.message && (pids.size === 0 || pids.has(e.project_id ?? ""))).slice(-30).reverse();
-    name = "진행 중인 AI 작업"; count = `${runs.length}건`;
+    const wait = part("runs", "AI 작업 현황을");
+    name = "진행 중인 AI 작업"; count = wait ? "" : `${runs.length}건`;
     body = (
       <>
-        {runs.length === 0 ? <Empty compact art="flow">지금 실행 중인 AI 작업이 없습니다.</Empty> : (
+        {wait ?? (runs.length === 0 ? <Empty compact art="flow">지금 실행 중인 AI 작업이 없습니다.</Empty> : (
           <div className="m-rows">
             {runs.map((r) => {
               const from = r.started_at || projects.find((x) => x.project_id === r.project_id)?.latest_run_updated_at || "";
@@ -233,7 +242,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
               );
             })}
           </div>
-        )}
+        ))}
         <section className="part border-t border-line">
           <h4 className="part-h">진행 기록</h4>
           {log.length === 0 ? <p className="part-note">아직 들어온 기록이 없습니다. 내 PC에서 실행한 작업의 진행도 여기에 쌓입니다.</p> : (
@@ -253,7 +262,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
   }
   const title = memberKey && member
     ? <span className="inline-flex items-center gap-2.5"><PersonAvatar name={name} size={32} me={!!member?.email && member.email === mine} />{name}</span>
-    : <>{name}<span className="sec-n num ml-2">{count}</span></>;
+    : <>{name}{count && <span className="sec-n num ml-2">{count}</span>}</>;
 
   return (
     <>

@@ -183,7 +183,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
     got.forEach((r, i) => {
       const part = asks[i][0];
       if (r.status === "fulfilled") had.current.add(part);
-      else if (!had.current.has(part)) why[part] = r.reason?.message || "서버가 답하지 않습니다.";
+      why[part] = r.status === "fulfilled" || had.current.has(part) ? "" : r.reason?.message || "서버가 답하지 않습니다.";
     });
     setLost(why);
     if (got.some((r) => r.status === "fulfilled")) setUpdatedAt(new Date());
@@ -227,8 +227,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const modals = (
     <>
       <InspectorDrawer inspect={inspect} onClose={() => setInspect(null)} projects={projects} segments={segments}
-        pending={pending} telemetry={telemetry} progress={progress} toast={toast} bottlenecks={bn}
-        reload={() => { reload(); load(); }}
+        pending={pending} telemetry={telemetry} progress={progress} toast={toast} bottlenecks={bn} lost={lost}
+        reload={() => Promise.all([reload(), load()])}
         onOpen={(id) => { setInspect(null); onOpen(id); }} onPromote={(id) => setPromoteId(id)} />
       {promoteId && <PromoteModal projectId={promoteId} onClose={() => setPromoteId("")} toast={toast}
         onDone={() => { reload(); load(); setInspect(null); }} />}

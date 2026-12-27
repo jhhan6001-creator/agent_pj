@@ -12,8 +12,7 @@
 //  누르면 읽던 글은 그대로 두고 오른쪽 의견만 그 자리로 간다. 넓은 화면의 의견 칸은 글을 읽는 동안 옆에 머문다.
 //  다녀간 뒤 올라온 의견은 「새 의견」으로 보인다(마지막으로 본 번호만 이 브라우저에 남긴다).
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
+import type { Components } from "react-markdown";
 import { ArrowDown, ChevronDown, Paperclip, Send, Trash2, X } from "lucide-react";
 import { IconImage, IconRefresh, IconReport, IconStage } from "./icons/AxIcons";
 import { OpticalPrism } from "./fx";
@@ -24,10 +23,13 @@ import { citeName, citedIds, doneDrafts, ideaPath, noteAuthor, noteLead, noteLin
 import { sentence } from "../lib/dialogText";
 import { buildIdeaTimeline, lineDiff, type TimelineEntry } from "../lib/ideaTimeline";
 import { ask } from "../lib/ask";
+import { tie } from "../lib/text";
 import { sizeText } from "../lib/library";
 import type { IdeaData } from "../hooks/useIdeaRoom";
 import CourseView, { Fact, type CourseNext } from "./CourseView";
+import FileImage from "./FileImage";
 import LoadState, { LoadFail, STALE } from "./LoadState";
+import Markdown from "./Markdown";
 import { Disclosure, Fold } from "./motion";
 import { PersonAvatar, PersonTag } from "./People";
 import { Empty, Word } from "./ui";
@@ -241,7 +243,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, flash, f
           <b>{who}</b><span className="num">#{n.id}</span><time className="num" dateTime={n.created_at}>{fmtNear(n.created_at)}</time>{fresh && <Word tone="accent" shape="ok">새 의견</Word>}
           <ChevronDown className="roster-turn h-4 w-4" aria-hidden />
         </button>
-        <p className="opinion-text" data-none={!text || undefined}>{open ? text || "글 없이 자료만 올렸습니다." : noteLead(n)}</p>
+        <p className="opinion-text" data-none={!text || undefined}>{tie(open ? text || "글 없이 자료만 올렸습니다." : noteLead(n))}</p>
         {!open && (
           <span className="shelf-meta">
             {images.length > 0 && <span className="num">사진 {images.length}장</span>}{docs.length > 0 && <span className="num">파일 {docs.length}개</span>}
@@ -255,13 +257,13 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, flash, f
             {images.length > 0 && (
               <div className="opinion-photos">
                 {images.map((f, i) => ( // 1.23.0: 누르면 같은 화면에서 크게 본다. Ctrl·가운데 버튼은 기존처럼 새 탭
-                  <a key={f.stored} href={f.url} target="_blank" rel="noreferrer" title={`${f.name} 크게 보기`} onClick={(e) => { if (canceled(e)) return; e.preventDefault(); setShot(i); }}><img src={f.url} alt={f.name} loading="lazy" /></a>
+                  <a key={f.stored} href={f.url} target="_blank" rel="noreferrer" title={`${f.name} 크게 보기`} onClick={(e) => { if (canceled(e)) return; e.preventDefault(); setShot(i); }}><FileImage src={f.url} alt={f.name} loading="lazy" lost={<span className="opinion-lost">{f.name}</span>} /></a>
                 ))}
               </div>
             )}
             {docs.length > 0 && <ul className="opinion-files">{docs.map((f) => <li key={f.stored}><IconReport className="h-4 w-4" /><a href={f.url}>{f.name}</a><span className="num">{sizeText(f.bytes)}</span></li>)}</ul>}
             {n.status === "done" && n.digest && (
-              <div className="opinion-digest"><p><PersonalGlyph size={14} state="done" title="개인 AI가 정리" />{aiName(n.provider)} 정리</p><div className="markdown text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{n.digest}</ReactMarkdown></div></div>
+              <div className="opinion-digest"><p><PersonalGlyph size={14} state="done" title="개인 AI가 정리" />{aiName(n.provider)} 정리</p><div className="markdown text-sm"><Markdown>{n.digest}</Markdown></div></div>
             )}
             {running && !n.mine && <p className="opinion-say"><Word tone="run" shape="run">정리 중</Word><span>{who}님의 개인 AI가 읽고 있습니다.</span></p>}
             {n.status === "error" && <p className="opinion-say"><Word tone="warn" shape="warn">정리 멈춤</Word><span>{sentence(n.error) || "이유를 받지 못했습니다."}{!n.mine && " 다시 정리는 올린 분만 할 수 있습니다."}</span></p>}
@@ -277,7 +279,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, flash, f
         </Fold>
         {shot >= 0 && <PhotoLightbox images={images.map((f) => ({ url: f.url, name: f.name }))} index={shot} onIndex={setShot} onClose={() => setShot(-1)} />}
       </div>
-      {!open && images[0] && <img className="opinion-thumb" src={images[0].url} alt="" loading="lazy" />}
+      {!open && images[0] && <FileImage className="opinion-thumb" src={images[0].url} alt="" loading="lazy" lost={null} />}
     </li>
   );
 }
@@ -413,7 +415,7 @@ function DraftPane({ projectId, room, path, shown, cited, onPick, primary, progr
             <Relations room={room} shown={shown} cited={cited} onJump={onJump} />
             {(!!shown.excluded_files?.length || !!shown.analyzed_after) && <p className="text-fg-muted">{!!shown.excluded_files?.length && <span className="num">그때 읽지 못해 뺀 자료 {shown.excluded_files.length}건</span>}{!!shown.analyzed_after && <Word tone="warn" shape="warn">그 뒤에 읽은 자료 {shown.analyzed_after}건</Word>}</p>}
           </div>
-          <article className="markdown reader-text idea-doc" aria-label={`제안서 v${shown.version}`}><ReactMarkdown remarkPlugins={[remarkGfm]} components={marks}>{body}</ReactMarkdown></article>
+          <article className="markdown reader-text idea-doc" aria-label={`제안서 v${shown.version}`}><Markdown components={marks}>{body}</Markdown></article>
         </>
       ) : running ? <div className="dlg-ask">{working}</div> : (
         <>
@@ -435,7 +437,7 @@ function DraftPane({ projectId, room, path, shown, cited, onPick, primary, progr
                 <li key={d.id} className="talk-item" aria-current={cur ? "true" : undefined}>
                   <PersonAvatar name={noteAuthor(d)} size={24} me={d.author_email === room.me} />
                   <div className="min-w-0"><p className="talk-by"><b>{noteAuthor(d)}</b><time className="num" dateTime={d.created_at}>{fmtNear(d.created_at)}</time></p>
-                    <p className="talk-body" data-plain={!d.feedback || undefined}>{d.feedback || `팀 의견 ${d.note_ids.length || d.note_count}개를 모아 썼습니다.`}</p>
+                    <p className="talk-body" data-plain={!d.feedback || undefined}>{tie(d.feedback) || `팀 의견 ${d.note_ids.length || d.note_count}개를 모아 썼습니다.`}</p>
                     <div className="talk-acts">{cur ? <span className="num">v{d.version} 보는 중</span> : <button type="button" className="num" onClick={() => { onPick(d.id); revealElement(head.current, "start"); }}>v{d.version} 보기</button>}</div></div>
                 </li>
               );

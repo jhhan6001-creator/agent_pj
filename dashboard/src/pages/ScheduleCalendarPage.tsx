@@ -36,6 +36,7 @@ import { dateText, dayOf, whenText } from "../lib/when";
 import { ProjectThumb } from "../components/ProjectThumb";
 import NewItemModal from "../components/NewItemModal";
 import { ask } from "../lib/ask";
+import { tie } from "../lib/text";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type Layer = CalEvent["extendedProps"]["kind"];
@@ -376,7 +377,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           {sp.kind !== "bottleneck" && !isUrgent(sel) && <section aria-label="메모">
             <header><h3>메모</h3>{canEdit && memo === null && <button type="button" className="btn-quiet" onClick={() => setMemo(sp.notes || "")}>{sp.notes ? "고치기" : "메모 쓰기"}</button>}</header>
             {memo === null ? <>
-              <p className="cal-memo" data-none={!sp.notes || undefined}>{sp.notes || "아직 메모가 없습니다."}</p>
+              <p className="cal-memo" data-none={!sp.notes || undefined}>{sp.notes ? tie(sp.notes) : "아직 메모가 없습니다."}</p>
               {sp.notes && sp.notes_by && <p className="cal-by"><PersonTag email={sp.notes_by} name={personName(people, sp.notes_by)} /> <span className="num">{whenText(sp.notes_at)}</span></p>}
             </> : <>
               <textarea autoFocus className="input min-h-[6rem]" value={memo} maxLength={4000} onChange={(e) => setMemo(e.target.value)} aria-label="메모 내용" />

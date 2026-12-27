@@ -16,7 +16,8 @@ import { ArrowDown, Check, PanelRightClose, PanelRightOpen, Send, Square, Trash2
 import { IconAgent, IconCompare, IconCopy, IconNext, IconOpen, IconUpload } from "./icons/AxIcons";
 import ActionButton from "./ActionButton";
 import { EngineGlyph } from "./AiSignals";
-import { Fold } from "./motion";
+import { LoadFail, STALE } from "./LoadState";
+import { Fold, SkeletonRows } from "./motion";
 import { CloseButton, Word } from "./ui";
 import { copyText } from "../lib/clipboard";
 import { OpticalAperture } from "./fx";
@@ -44,6 +45,7 @@ import { ask, askEither, askValue } from "../lib/ask";
 import { useArmed } from "../hooks/useArmed";
 import { useBgJobs } from "../lib/bgJobs";
 import { offerText, offerWord } from "../lib/deskKinds";
+import { tie } from "../lib/text";
 
 type Tone = "info" | "ok" | "err";
 interface Msg {
@@ -144,11 +146,13 @@ export default function GlobalCopilot({
   const [dirOpen, setDirOpen] = useState(false);
   const [dirCount, setDirCount] = useState(0);
   const [dirs, setDirs] = useState<CopilotDirective[]>([]);
+  const [dirLost, setDirLost] = useState("");
   const [dirText, setDirText] = useState("");
   const [dirBusy, setDirBusy] = useState(false);
   const [teaserOn, setTeaserOn] = useState(teaserAllowed);
   const [greeting, setGreeting] = useState("");
   const [items, setItems] = useState<NextActionItem[]>([]);
+  /** 제안을 못 읽은 이유. null = 아직 읽는 중, "" = 읽었다 */ const [offerLost, setOfferLost] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState("");
   // 4.19.0: 대화 · 초안 · 이력은 과제마다 따로. keep 은 화면을 옮긴 뒤에도 앞 대화를 이어 볼 때의 대상이다
   const [keep, setKeep] = useState<string | null>(null);
@@ -342,15 +346,24 @@ export default function GlobalCopilot({
   }, [runTeaser]);
 
   // 선제 제안: 결정론 목록 즉시 표시. 구버전 서버면 종전 next-actions
-  const load = useCallback(() => {
-    api.copilotProactive(routeName, projectId, viewTab)
-      .catch(() => api.nextActions(projectId, 3, routeName))
-      .then(apply)
-      .catch(() => undefined);
+  const offerSeq = useRef(0), offerAt = useRef("");
+  const load = useCallback(async () => {
+    const mine = ++offerSeq.current, at = [routeName, projectId, viewTab].join("\n");
+    try {
+      const r = await api.copilotProactive(routeName, projectId, viewTab).catch(() => api.nextActions(projectId, 3, routeName));
+      if (mine !== offerSeq.current) return;
+      offerAt.current = at;
+      apply(r);
+      setOfferLost("");
+    } catch (e: any) {
+      if (mine !== offerSeq.current) return;
+      if (offerAt.current !== at) setItems([]); // 다른 화면에서 고른 제안을 이 화면의 것처럼 두지 않는다
+      setOfferLost(e.message || "서버가 답하지 않습니다.");
+    }
   }, [apply, projectId, routeName, viewTab]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load, tick]);
   useEffect(() => () => { window.clearTimeout(teaserTimer.current); window.clearTimeout(fadeTimer.current); }, []);
 
@@ -364,12 +377,10 @@ export default function GlobalCopilot({
   }), [apply, projectId, routeName, viewTab]);
 
   // ------------------------------------------------------------ 상시 관심 지시 (📌)
-  const loadDirectives = useCallback(() => {
-    api.listCopilotDirectives(true)
-      .then((r) => { setDirs(r.items || []); setDirCount(r.active_count ?? (r.items || []).filter((d) => d.active).length); })
-      .catch(() => undefined);
-  }, []);
-  useEffect(() => { if (open && dirOpen) loadDirectives(); }, [open, dirOpen, loadDirectives]);
+  const loadDirectives = useCallback(() => api.listCopilotDirectives(true)
+    .then((r) => { setDirs(r.items || []); setDirCount(r.active_count ?? (r.items || []).filter((d) => d.active).length); setDirLost(""); })
+    .catch((e) => setDirLost(e.message || "서버가 답하지 않습니다.")), []);
+  useEffect(() => { if (open && dirOpen) void loadDirectives(); }, [open, dirOpen, loadDirectives]);
   const addDirective = async () => {
     const t = dirText.trim();
     if (!t || dirBusy) return;
@@ -784,6 +795,7 @@ export default function GlobalCopilot({
             <input className="input" value={dirText} maxLength={200} onChange={(e) => setDirText(e.target.value)} placeholder="늘 먼저 알고 싶은 일" aria-label="상시 관심 지시 추가" />
             <button className="btn-ghost" disabled={dirBusy || !dirText.trim()}>추가</button>
           </form>
+          {dirLost && <LoadFail flush word={dirs.length ? STALE : "적어 둔 지시를 불러오지 못했습니다"} retry={loadDirectives}>{dirLost}</LoadFail>}
           {dirs.length > 0 && (
             <ul>
               {dirs.map((d) => (
@@ -823,7 +835,9 @@ export default function GlobalCopilot({
           <>
             {greeting && items.length > 0 && <h3 className="part-h">{greeting}</h3>}
             {items.length === 0 ? (
-              <p className="cop-none">지금 화면에서 급하게 처리할 제안은 없습니다.</p>
+              offerLost ? <LoadFail flush word="제안을 불러오지 못했습니다" retry={load}>{offerLost}</LoadFail>
+                : offerLost === null ? <SkeletonRows rows={2} cols={[4, 14]} />
+                : <p className="cop-none">지금 화면에서 급하게 처리할 제안은 없습니다.</p>
             ) : (
               <ul className="cop-offers">
                 {items.map((item) => {
@@ -875,14 +889,14 @@ export default function GlobalCopilot({
         )}
 
         {msgs.map((m) => m.role === "user" ? (
-          <p key={m.id} className="cop-mine rounded-xl rounded-br-sm bg-surface-sunken">{m.text}</p>
+          <p key={m.id} className="cop-mine rounded-xl rounded-br-sm bg-surface-sunken">{tie(m.text)}</p>
         ) : (
           <div key={m.id} className="cop-said">
             {/* 움직이는 신호는 여기 하나: 보내면 조리개가 한 번 열리고, 다 받으면 한 번 닫힌다. 첫 글자가 오면 멈춘다 */}
             <OpticalAperture size={18} state={m.streaming ? "focus" : m.end === "done" ? "done" : "idle"} className="copilot-sign text-accent-icon" />
             <div>
               {m.streaming && !m.text && <Waiting status={m.status} since={m.since ?? 0} />}
-              {m.text && <div className="cop-text">{m.text.trim().split(/\n{2,}/).map((t, i, all) => <p key={i} className={m.streaming && i === all.length - 1 ? "copilot-caret" : undefined}>{t}</p>)}</div>}
+              {m.text && <div className="cop-text">{tie(m.text.trim()).split(/\n{2,}/).map((t, i, all) => <p key={i} className={m.streaming && i === all.length - 1 ? "copilot-caret" : undefined}>{t}</p>)}</div>}
               {m.streaming && m.text && m.status && <p className="cop-note">{m.status}</p>}
               {m.end === "failed" && (
                 <div data-copilot-incomplete>

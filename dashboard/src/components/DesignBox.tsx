@@ -14,6 +14,7 @@ import { fitState, fitSummary, isCheck, mmText, place, pointName, signed, spotKe
 import { copyText } from "../lib/clipboard";
 import { sizeText } from "../lib/library";
 import { prefersReducedMotion } from "../lib/motion";
+import { tie } from "../lib/text";
 import ActionButton from "./ActionButton";
 import { StageAsk, TurnAsk, UnitsAsk } from "./design/DesignAsk";
 import DesignUpload from "./design/DesignUpload";
@@ -272,7 +273,7 @@ function Talk({ ref, detail, ready, picked, pin, onUnpin, onSend, onOpen, open, 
         <li key={c.id} className="talk-item" data-on={c.id === open || undefined}>
           <PersonAvatar name={c.author_name} size={24} />
           <div><p className="talk-by"><b>{c.author_name}</b><span className="num">{fmtNear(c.created_at)}</span>{c.x !== null && <button type="button" className="link" onClick={() => onOpen(c.id)}>{where(c)} 보기</button>}</p>
-            <p className="talk-body">{c.body}</p></div>
+            <p className="talk-body">{tie(c.body)}</p></div>
         </li>
       ))}</ul>
       <form className="design-say" onSubmit={send}>

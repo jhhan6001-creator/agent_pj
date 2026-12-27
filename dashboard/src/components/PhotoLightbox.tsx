@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import FileImage from "./FileImage";
 import { IconOpen } from "./icons/AxIcons";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { useModalPresence } from "../lib/motion";
@@ -53,7 +54,7 @@ export default function PhotoLightbox({ images, index, onIndex, onClose: closeNo
           <a href={cur.url} target="_blank" rel="noreferrer" className="btn-quiet is-icon touch-icon" aria-label="원본 새 탭에서 열기" title="원본 열기"><IconOpen className="h-4 w-4" aria-hidden /></a>
           <CloseButton focus className="" onClick={onClose} />
         </header>
-        <div className="photo-stage"><img src={cur.url} alt={cur.name} /></div>
+        <div className="photo-stage"><FileImage src={cur.url} alt={cur.name} lost="사진을 불러오지 못했습니다" /></div>
       </div>
     </div>,
     document.body,

@@ -71,7 +71,7 @@ export function attentionItems(pending: PendingAction[], bottlenecks: Bottleneck
   const gates: AttentionItem[] = pending.filter((a) => a.kind === "gate").map((a) => ({
     key: `gate:${a.project_id}`, severity: "danger", kind: pendingState(a).label, shape: "stop", act: a.can_approve ? gateAct(a.gate_kind, true) : "과제 열기", tab: pendingTab(a),
     project_id: a.project_id, project_name: a.project_name,
-    reason: `${pendingWhy(a)}${a.can_approve ? "" : " · 승인 권한이 있는 팀장이 처리합니다"}`, at: a.updated_at, target: "project",
+    reason: `${pendingWhy(a)}${a.can_approve ? "" : " 승인 권한이 있는 팀장이 처리합니다."}`, at: a.updated_at, target: "project",
   }));
   const reviews: AttentionItem[] = pending.filter((a) => a.kind !== "gate").map((a) => ({
     key: `review:${a.project_id}`, severity: "warn", kind: "보완 필요", shape: "warn", act: "과제 열기", tab: pendingTab(a), project_id: a.project_id, project_name: a.project_name,
@@ -102,7 +102,8 @@ export function attentionItems(pending: PendingAction[], bottlenecks: Bottleneck
   ];
 }
 
-/** 4.30.0 첫 화면이 따로 받는 자료. 못 받은 것을 「0건」 · 「없습니다」로 보이지 않게 이름과 이유를 들고 있는다 */
+/** 4.30.0 첫 화면이 따로 받는 자료. 못 받은 것을 「0건」 · 「없습니다」로 보이지 않게 이름과 이유를 들고 있는다.
+ *  값이 없으면 아직 읽는 중, 빈 글이면 받았음, 글이 있으면 못 받은 이유다 */
 export type HomePart = "segments" | "runs" | "pending" | "pulse" | "bn" | "brief" | "ms";
 export type HomeLost = Partial<Record<HomePart, string>>;
 const PART: Record<HomePart, string> = { segments: "진행 단계", runs: "AI 작업", pending: "승인 대기", pulse: "팀원 활동", bn: "병목", brief: "오늘 할 일", ms: "마일스톤" };

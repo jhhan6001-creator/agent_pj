@@ -4,6 +4,7 @@
 import { lazy, Suspense } from "react";
 import type { FileInfo } from "../api/client";
 import { PART_NAME, type PartKind } from "../lib/studio";
+import FileImage from "./FileImage";
 import { SkeletonRows } from "./motion";
 import SheetStage, { STAGE_NOTE } from "./SheetStage";
 import { Step, Steps } from "./Steps";
@@ -15,9 +16,9 @@ function SchematicViewer({ f }: { f: FileInfo }) {
     <>
       <SheetStage key={f.url} label={PART_NAME.schematic}>
         {/* design-lint-disable-next-line L01: 산출물 종이 */}
-        <img src={f.url} alt={`${PART_NAME.schematic} ${f.name}`} className="max-h-full max-w-full rounded-md bg-white p-2" draggable={false} />
+        <FileImage src={f.url} alt={`${PART_NAME.schematic} ${f.name}`} lost="도면을 불러오지 못했습니다" className="max-h-full max-w-full rounded-md bg-white p-2" draggable={false} />
       </SheetStage>
-      <p className="view-note">{STAGE_NOTE}</p>
+      <p className="view-note" data-how>{STAGE_NOTE}</p>
     </>
   );
 }

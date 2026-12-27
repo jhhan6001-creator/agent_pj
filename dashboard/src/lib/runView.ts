@@ -4,7 +4,7 @@
 //    끝난 단계와 차례를 기다리는 단계에는 표시가 없다
 //  · 빛길(RunStage)은 앞뒤를, 시간 줄(RunLanes)은 걸린 시간을 그린다. 전체 작업량을 모르므로 몇 % 라는 수는 만들지 않는다
 import type { ExecEvent, Pipeline, RunInfo } from "../api/client";
-import { agentLabel, agentWords, cleanStep, stepText } from "./aiActivity";
+import { agentLabel, agentWords, cleanStep, failText, stepText } from "./aiActivity";
 import { say, type State } from "./bench";
 import { tookText } from "./dates";
 
@@ -64,7 +64,7 @@ export interface RunStep {
   /** 놓일 자리: 왼쪽에서 몇 번째 칸 · 위에서 몇 번째 줄(반 줄도 있다) */ col: number; row: number;
   /** 빛이 닿았다(시작) · 지나갔다(통과) */ begun: boolean; done: boolean;
   /** 이번 실행에서 다시 하지 않고 지난 결과를 쓴 단계 */ reused: boolean;
-  /** 지금 알아야 할 한 줄: 결과의 첫 문장이나 멈춘 까닭 */ note: string; instruction: string;
+  /** 지금 알아야 할 한 줄: 결과의 첫 문장이나 멈춘 까닭 */ note: string; /** 프로그램이 남긴 오류 원문(있을 때만) */ raw: string; instruction: string;
   /** 계획에 적힌 앞 단계 · 다음 단계 */ before: string[]; after: string[];
 }
 const REUSED = "이전 단계에서 완료";
@@ -93,13 +93,16 @@ export function runSteps(p: Pipeline, latest: boolean): RunStep[] {
     const reused = d.kind === "agent" && d.status === "passed" && d.message === REUSED;
     const review = d.kind === "reviewer";
     const checking = active && tasks.some((t) => t.data.status === "reviewing");
+    const [told, raw] = d.status === "failed" ? failText(d.message) : [stepText(d.message), ""];
+    const why = raw && (p.health?.failed.find((f) => f.task_id === n.id)?.reason || told || "AI가 이 단계를 끝내지 못했습니다");
     return {
       id: n.id, kind: d.kind, agent: d.kind === "agent" ? agent : n.id, name, status: d.status,
       state: review ? { ...(checking ? say.live("") : quiet("")), text: passed === tasks.length ? "모두 통과" : `${passed} / ${tasks.length} 통과` }
         : reused ? quiet("지난 결과 사용") : d.kind === "router" && d.status === "passed" ? quiet(`${tasks.length}단계로 나눔`) : stepState(d.status, { active, retry: retried(d.message) }),
       col: cols.indexOf(n.position.x), row: n.position.y / 120,
       begun: review ? passed === tasks.length : !["idle", "queued"].includes(d.status), done: review ? passed === tasks.length : d.status === "passed", reused,
-      note: d.kind === "router" ? routeNote(d.message) : ["running", "queued", "idle"].includes(d.status) || reused ? "" : stepText(d.message),
+      note: d.kind === "router" ? routeNote(d.message) : ["running", "queued", "idle"].includes(d.status) || reused ? "" : why || told,
+      raw,
       instruction: d.instruction ?? "",
       before: p.edges.filter((e) => e.target === n.id && shown.has(e.source)).map((e) => e.source), after: p.edges.filter((e) => e.source === n.id && shown.has(e.target)).map((e) => e.target),
     };
@@ -215,7 +218,7 @@ export function linkPath(a: Pick<RunStep, "col" | "row">, b: Pick<RunStep, "col"
  *  active = 그 실행이 아직 살아 있다, split = 일을 단계로 나눈 실행이다 */
 export function eventWords(e: Pick<ExecEvent, "agent_id" | "status" | "message"> & { data?: ExecEvent["data"] },
   { active = true, split = /^tier\d/.test(cleanStep(e.message)) }: { active?: boolean; split?: boolean } = {}): { state: State; more: string } {
-  const text = stepText(e.message);
+  const text = e.status === "failed" ? failText(e.message)[0] : stepText(e.message);
   if (e.agent_id === "router") return e.status === "failed" ? { state: say.stop("실패"), more: text } : { state: quiet(split ? "작업을 나눔" : "처리"), more: routeNote(e.message) };
   if (e.agent_id === "human_gate") return e.status === "waiting" ? { state: active ? say.stop("승인 요청") : quiet("승인 요청"), more: stepText(e.message.split("\n")[0]) } : { state: quiet("실행 완료"), more: "" };
   if (e.agent_id === "reviewer") {

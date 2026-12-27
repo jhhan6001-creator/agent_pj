@@ -73,8 +73,8 @@ function BriefPart({ title, note, changed = false, wide = false, children }: { t
 }
 
 /** 이름과 값. 값이 없으면 줄을 만들지 않는다 */
-const Row = ({ name, children }: { name: string; children: ReactNode }) => (children ? <div><dt>{name}</dt><dd>{children}</dd></div> : null);
-const listed = (items?: string[]) => (items?.length ? <Dots items={items} /> : null);
+const Row = ({ name, children }: { name: string; children: ReactNode }) => (children ? <div><dt>{name}</dt><dd>{typeof children === "string" ? tie(children) : children}</dd></div> : null);
+const listed = (items?: string[]) => (items?.length ? <Dots items={items.map(tie)} /> : null);
 
 /** 프로젝트 개요서: 목적과 최종 산출물 → 팀이 더 정할 것 → 근거 · 필요한 것 · 일정 · 트랙
  *  3.5.0: changed = 방금 AI가 고친 항목 key → 해당 구역에 「방금 바뀜」 표시. 목적 · 최종 산출물도 보여 준다.
@@ -88,7 +88,7 @@ export function BriefView({ brief, tracks, changed = [], onAnswer }: { brief: Br
     <div className="brief"><div>
       {(brief.purpose || brief.final_deliverable) && (
         <section className={`part brief-lead ${hit("purpose", "final_deliverable", "title") ? "brief-changed" : ""}`} aria-label="목적과 최종 산출물">
-          {brief.purpose && <p>{brief.purpose}</p>}
+          {brief.purpose && <p>{tie(brief.purpose)}</p>}
           <dl className="facts"><Row name="최종 산출물">{brief.final_deliverable}</Row></dl>
           {hit("purpose", "final_deliverable", "title") && <Word tone="accent" shape="ok">방금 바뀜</Word>}
         </section>
@@ -96,7 +96,7 @@ export function BriefView({ brief, tracks, changed = [], onAnswer }: { brief: Br
       {asks.length > 0 && (
         <BriefPart title="팀이 더 정할 것" note={`${asks.length}가지`} changed={hit("open_questions")}>
           <ul className="brief-asks">
-            {asks.map((q, i) => <li key={i}>{onAnswer ? <button type="button" title="이 질문에 의견으로 답하기" onClick={() => onAnswer(q)}><span>{q}</span><b>의견 적기</b></button> : <p>{q}</p>}</li>)}
+            {asks.map((q, i) => <li key={i}>{onAnswer ? <button type="button" title="이 질문에 의견으로 답하기" onClick={() => onAnswer(q)}><span>{tie(q)}</span><b>의견 적기</b></button> : <p>{tie(q)}</p>}</li>)}
           </ul>
         </BriefPart>
       )}
@@ -107,7 +107,7 @@ export function BriefView({ brief, tracks, changed = [], onAnswer }: { brief: Br
       )}
       {sources.length > 0 && (
         <BriefPart title="문헌 근거" note={`${sources.length}건`} changed={hit("evidence")}>
-          <ul className="brief-sources">{sources.map((e, i) => <li key={i}><p>{e.point}</p>{e.source && <small>{e.source}</small>}</li>)}</ul>
+          <ul className="brief-sources">{sources.map((e, i) => <li key={i}><p>{tie(e.point)}</p>{e.source && <small>{e.source}</small>}</li>)}</ul>
         </BriefPart>
       )}
       {!!(brief.core_technologies?.length || brief.materials_parts?.length || brief.equipment?.length) && (
@@ -120,7 +120,7 @@ export function BriefView({ brief, tracks, changed = [], onAnswer }: { brief: Br
       )}
       <BriefPart wide title="추천 트랙" changed={hit("recommended_track", "track_reason", "skippable")}>
         <p className="brief-track"><TrackLabel type={brief.recommended_track} name={rec?.name ?? brief.recommended_track} /></p>
-        {brief.track_reason && <p className="part-note">{brief.track_reason}</p>}
+        {brief.track_reason && <p className="part-note">{tie(brief.track_reason)}</p>}
         <dl className="facts"><Row name="단계">{listed(rec?.stages.map((s) => s.label))}</Row><Row name="건너뛸 수 있는 것">{listed(brief.skippable)}</Row></dl>
       </BriefPart>
     </div></div>
@@ -186,7 +186,7 @@ export function EvidenceTable({ items, showProject = false, onOpenProject, onDec
   const [limit, setLimit] = useState(STEP);
   const { live, old } = evidenceOrder(items);
   const upto = Math.max(limit, live.findIndex((e) => e.id === reveal) + 1); // 눈금에서 고른 줄은 늘 그려져 있다
-  if (!items.length) return <Empty art="search" title="모은 근거가 없습니다">정식 과제로 등록한 뒤 심층리서치가 끝나면 채워집니다.</Empty>;
+  if (!items.length) return <Empty art="search" title="모은 근거가 없습니다">심층리서치가 끝나면 주장과 측정값이 등급과 함께 여기에 쌓입니다.</Empty>;
   const row = (e: Evidence) => {
     const value = e.quantitative_data?.trim();
     return (

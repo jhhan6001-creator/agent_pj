@@ -27,11 +27,11 @@ export default function LoadState({ what, lost, retry, rows = 3, cols = [8, 18, 
   return whole ? <section className="card" role={lost ? "alert" : undefined}>{body}</section> : body;
 }
 
-export function LoadFail({ word = "불러오지 못했습니다", children, retry, className = "" }: {
-  word?: string; children?: ReactNode; retry?: () => unknown; className?: string;
+export function LoadFail({ word = "불러오지 못했습니다", children, retry, flush = false, className = "" }: {
+  word?: string; children?: ReactNode; retry?: () => unknown; /** 이미 안쪽 여백이 있는 상자 안 */ flush?: boolean; className?: string;
 }) {
   return (
-    <div role="alert" className={`dlg-wait ${className}`}>
+    <div role="alert" className={`dlg-wait ${className}`} data-flush={flush || undefined}>
       <Word tone="warn" shape="warn">{word}</Word>
       <span>{children}</span>
       {retry && <Retry go={retry} />}

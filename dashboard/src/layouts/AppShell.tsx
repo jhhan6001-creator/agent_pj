@@ -51,12 +51,12 @@ export function useFontSize(): [string, (v: string) => void] {
 /** 내 AI 연결 상태. 왼쪽 메뉴의 「내 AI 연결」 줄과 휴대폰 더보기가 같은 판정을 쓴다 */
 function useMyAi(enabled = true) {
   const [w, setW] = useState<MyWorker | null>(null);
-  const [pc, setPc] = useState<ConnectStatus | null>(null);
+  const [pc, setPc] = useState<ConnectStatus | null>(); // undefined = 아직 모름, null = 이 계정은 Connect 를 쓰지 않음
   useEffect(() => {
     if (!enabled) return;
-    const load = () => {
-      api.myWorker().then(setW).catch(() => setW(null));
-      api.connectStatus().then(setPc).catch(() => setPc(null));
+    const load = () => { // 한 번 못 읽었다고 보던 상태를 지우지 않는다. 20초 뒤 다시 읽는다
+      api.myWorker().then(setW).catch(() => undefined);
+      api.connectStatus().then(setPc).catch((e) => { if (e?.status === 403) setPc(null); });
     };
     load();
     const t = window.setInterval(load, 20000);
@@ -68,6 +68,7 @@ function useMyAi(enabled = true) {
   const pcOn = !!selected?.online;
   const hostedLabel = w.hosted?.active_label;
   const expired = (w.hosted?.expired ?? []).length > 0;
+  if (pc === undefined && !hostedLabel && !w.online && !expired) return null; // 내 PC 상태를 모르면서 「연결 전」이라고 적지 않는다
   const [tone, word, text]: [WordTone, string, string] = pcOn ? ["accent", "연결됨", "내 AI 연결됨 (내 PC)"]
     : selected ? ["warn", "PC 꺼짐", "내 PC 꺼짐 · Connect 확인"]
     : hostedLabel ? ["accent", "연결됨", `내 AI 연결됨 (${hostedLabel} 구독)`]

@@ -1,6 +1,7 @@
 // 시뮬레이션 결과. 4.30.0 (ADR 050): 항목마다 계산한 값과 기준을 나란히 놓고, 넘긴 값에만 색을 쓴다
 import { checkState, simName } from "../../lib/bench";
 import { metricText } from "../../lib/library";
+import FileImage from "../FileImage";
 import { IconDownload } from "../icons/AxIcons";
 import { Word } from "../ui";
 
@@ -40,7 +41,7 @@ export function SimResultPanel({ cases, url }: { cases: Simulation[]; url: (name
             </div>
             {c.image && (
               <figure>
-                <img loading="lazy" alt={`${simName(c.id)} 시뮬레이션 파형`} src={url(c.image)} />
+                <FileImage loading="lazy" alt={`${simName(c.id)} 시뮬레이션 파형`} src={url(c.image)} lost="파형 그림을 불러오지 못했습니다" />
                 <figcaption><a className="btn-quiet" href={url(`sim_${c.id}.csv`)}><IconDownload className="h-4 w-4" />파형 CSV 받기</a></figcaption>
               </figure>
             )}

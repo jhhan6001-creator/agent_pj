@@ -1,14 +1,17 @@
 // Platform 1.24.0 모바일 「최근 AI 결과」
 //  - 화면이 꺼져 있던 동안 끝난 결과도 다시 볼 수 있게 서버 보관 목록(/api/me/recent-results)과 실시간 결과 이벤트를 합친다
 //  - 카드: 과제명 · 상태(완료 · 확인 필요 · 실패) · 첫 줄 요약 · 경과 시간. 누르면 전문을 바텀 시트로 본다
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { api, fmtAgo, type BusEvent, type Project, type RecentResult } from "../api/client";
+import useLoad from "../hooks/useLoad";
 import { resultLine, resultText } from "../lib/aiActivity";
 import { mergeResults, resultTone, RECENT_RESULTS_MAX } from "../lib/mobileToday";
 import type { MarkShape } from "./Glyphs";
 import { IconFiles } from "./icons/AxIcons";
+import { LoadFail } from "./LoadState";
 import MobileBottomSheet from "./MobileBottomSheet";
+import { SkeletonRows } from "./motion";
 import { ProjectTag } from "./ProjectThumb";
 import { Dots, Word, type WordTone } from "./ui";
 
@@ -26,15 +29,12 @@ export function eventToResult(e: BusEvent): RecentResult {
 export default function RecentAiResults({ projects, progress, onOpen, limit = 5 }: {
   projects: Project[]; progress: BusEvent[]; onOpen: (id: string) => void; limit?: number;
 }) {
-  const [stored, setStored] = useState<RecentResult[]>([]);
+  const { data: stored, lost, load } = useLoad(() => api.recentResults(RECENT_RESULTS_MAX).then((r) => r.items));
   const [all, setAll] = useState(false);
   const [sel, setSel] = useState<RecentResult | null>(null);
 
-  const load = useCallback(() => { api.recentResults(RECENT_RESULTS_MAX).then((r) => setStored(r.items ?? [])).catch(() => undefined); }, []);
-  useEffect(() => { load(); }, [load]);
-
   const live = useMemo(() => progress.filter((e) => e.type === "result").map(eventToResult), [progress]);
-  const items = useMemo(() => mergeResults(stored, live), [stored, live]);
+  const items = useMemo(() => mergeResults(stored ?? [], live), [stored, live]);
   const shown = all ? items : items.slice(0, limit);
   const nameOf = (pid: string) => projects.find((p) => p.project_id === pid)?.project_name || (pid ? "과제" : "공통");
 
@@ -42,7 +42,8 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
     <section data-flip="sec:results" aria-labelledby="mh-results">
       <div className="m-head"><h2 id="mh-results">최근 AI 결과</h2>{items.length > 0 && <span className="sec-n num">{items.length}건</span>}</div>
       <div className="m-list">
-        {items.length === 0 && <p className="m-empty">아직 끝난 AI 작업이 없습니다. 지시를 보내면 결과가 여기에 모입니다.</p>}
+        {lost && <LoadFail word="지난 결과를 불러오지 못했습니다" retry={load}>{lost}</LoadFail>}
+        {items.length === 0 && !lost && (stored ? <p className="m-empty">아직 끝난 AI 작업이 없습니다. 지시를 보내면 결과가 여기에 모입니다.</p> : <SkeletonRows rows={2} cols={[14, 4]} />)}
         {shown.map((r, i) => {
           const t = resultTone(r.kind);
           const [tone, shape] = WORD[t.tone];

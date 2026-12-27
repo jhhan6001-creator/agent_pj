@@ -189,10 +189,20 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     io.observe(el);
     return () => { io.disconnect(); delete root.dataset.titleSeen; };
   }, [mobile, editName === null, !flow && !!lost.flow]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (lost.flow && !flow) return <LoadState whole what="과제를" lost={lost.flow} retry={load} />;
+  const name = info?.project_name || project?.project_name || "과제";
+  const back = (
+    <button type="button" onClick={backToHome} className="inline-flex min-h-[2.4rem] items-center gap-1 rounded-md pr-2 text-sm text-fg-muted hover:text-fg">
+      <ArrowLeft className="h-4 w-4" aria-hidden />오늘 할 일
+    </button>
+  );
+  if (lost.flow && !flow) return ( // 과제를 못 읽어도 어느 과제인지와 돌아갈 길은 남긴다. 휴대폰은 위 줄에 둘 다 있다
+    <div className="space-y-5">
+      {!mobile && <header className="space-y-3">{back}<h1 className="page-t">{name}</h1></header>}
+      <LoadState whole what="과제를" lost={lost.flow} retry={load} />
+    </div>
+  );
   /** 보이는 값은 있는데 새로 읽지 못한 까닭 */
   const behind = (flow && lost.flow) || (info && lost.brief) || (planRes && lost.plan) || "";
-  const name = info?.project_name || project?.project_name || "과제";
   // 4.30.0: 실행 알림은 시킨 일을 제목으로 쓴다. PC 에서는 이 알림이 「최근 AI 작업」 줄의 자리를 대신해 같은 일을 두 번 적지 않는다
   const doing = flow?.last_run_status === "running" ? flow.last_intent : "";
   const working = busy ? { title: job?.title || doing || "AI가 이 과제를 처리하는 중", since: Date.parse(flow?.running_since || "") || job?.since || observed || Date.now() } : job;
@@ -241,7 +251,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const track = tracks.find((t) => t.track_type === info?.brief?.recommended_track)?.name;
   const goIdea = (at: IdeaSpot, say?: string) => { setSub("brief"); setIdeaGo({ at, say }); };
   const gpsBar = incubating ? <IdeaCourse data={idea} mobile={mobile} busy={busy} track={track} onGo={goIdea} onPromote={can("approve_gates") ? () => setPromoting(true) : undefined} />
-    : <ProjectGpsBanner flow={flow} data={planRes} project={project} pmName={pm?.pm_name} busy={busy} mobile={mobile} converting={converting}
+    : curSub === "plan" && !planRes && lost.plan ? null // 계획 탭의 판이 같은 까닭과 다시 부르는 단추를 보여 준다: 머리에서 한 번 더 말하지 않는다
+    : <ProjectGpsBanner flow={flow} data={planRes} lost={lost.plan} retry={load} project={project} pmName={pm?.pm_name} busy={busy} mobile={mobile} converting={converting}
     canApprove={can("approve_gates")} canAnswer={can("run_commands")} canArtifacts={can("view_artifacts")} onOpenPlan={() => setSub("plan")} onConvert={convertPlan} onOpen={(t) => (t === "brief" ? answerNow() : openTab(t))} quiet={thumbBar || curSub === "spec"}
     onStation={(key, kind) => { if (kind !== "plan") return chooseStage(key); setSub("plan"); flashHighlight(`plan-stage-${key}`); }} />;
   const writeBrief = () => {
@@ -266,11 +277,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const slackUrl = project?.main_channel_id && project.thread_ts && `https://app.slack.com/archives/${encodeURIComponent(project.main_channel_id)}/p${project.thread_ts.replace(".", "")}`;
   const canvasUrl = info?.canvas_url || project?.canvas_url;
 
-  const back = (
-    <button type="button" onClick={backToHome} className="inline-flex min-h-[2.4rem] items-center gap-1 rounded-md pr-2 text-sm text-fg-muted hover:text-fg">
-      <ArrowLeft className="h-4 w-4" aria-hidden />오늘 할 일
-    </button>
-  );
   const pct = flow?.stages.length ? Math.round((flow.stages.filter((s) => s.status === "done").length / flow.stages.length) * 100) : 0;
 
   return (
@@ -300,7 +306,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             {nextMs && <p className="ws-note"><span>다음 일정</span><b>{nextMs.title}</b><DueWord due={nextMs.due_date} /></p>}
             {project?.bottleneck_tag && <p className="ws-note"><Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} className="!whitespace-normal">{dayWord(project.bottleneck_tag, true)}</Word></p>}
             {behind && <p className="ws-note"><NotFresh lost={behind} /></p>}
-            <div className="ws-course">{gpsBar}</div>
+            {gpsBar && <div className="ws-course">{gpsBar}</div>}
             {/* 1.24.0: 화면별 AI 버튼은 화면 오른쪽 아래 「AI 지시」 버튼 하나로 모았다 (이 과제가 대상으로 잡힌다) */}
           </div>
           {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} asker={project?.busy_by?.name} />}

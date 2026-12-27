@@ -13,6 +13,7 @@ import { PersonTag } from "./People";
 import { Disclosure } from "./motion";
 import { Word, type WordTone } from "./ui";
 import { ask } from "../lib/ask";
+import { tie } from "../lib/text";
 
 type Tone = "info" | "ok" | "err";
 
@@ -135,7 +136,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
         {waitingName && <b data-mine={myTurn || undefined}>
           {c.waiting_on && c.waiting_on.toLowerCase() === me.toLowerCase() ? "내가 답할 차례입니다" : `${c.turn_text}${myTurn ? " · 내가 대신 답할 수 있습니다" : ""}`}</b>}
       </div>
-      {c.description && <p className="collab-note">{c.description}</p>}
+      {c.description && <p className="collab-note">{tie(c.description)}</p>}
       {c.calendar_due && <p className="collab-note text-warn">달력에는 {fmtDay(c.calendar_due)}로 옮겨져 있습니다. 합의한 기한은 {confirmed ? fmtDay(confirmed) : "없음"} 그대로입니다.</p>}
       {unscheduled && <p className="collab-note"><Word tone="warn" shape="warn">일정 반영 대기</Word> 합의한 내용은 저장했고 일정에는 아직 올리지 못했습니다.</p>}
       {c.status === "done" && <p className="collab-note">맡은 일을 마쳤다는 표시입니다. 산출물 승인은 따로 진행합니다.</p>}

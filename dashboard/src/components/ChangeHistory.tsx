@@ -11,7 +11,8 @@ import { useRowScroll } from "../hooks/useRowScroll";
 import { whatText, whoText } from "../lib/changes";
 import { tie } from "../lib/text";
 import { clockOf, dateText, dayOf, dayText, whenText } from "../lib/when";
-import { IconHistory, IconNext } from "./icons/AxIcons";
+import FileImage from "./FileImage";
+import { IconHistory, IconImage, IconNext } from "./icons/AxIcons";
 import LoadState, { LoadFail, NotFresh } from "./LoadState";
 import { Disclosure } from "./motion";
 import { ActorAvatar, AiAvatar, PersonAvatar } from "./People";
@@ -75,7 +76,7 @@ function LongText({ c, full }: { c: FieldChange; full: boolean }) {
 }
 
 function Picture({ id, sha }: { id: string; sha: string }) {
-  return sha ? <img src={thumbUrl(id, sha, "s")} alt="" loading="lazy" className="h-14 w-14 rounded-lg border border-line object-cover" />
+  return sha ? <FileImage src={thumbUrl(id, sha, "s")} alt="" loading="lazy" className="h-14 w-14 rounded-lg border border-line object-cover" lost={<span className="grid h-14 w-14 place-items-center rounded-lg border border-line text-fg-subtle" title="그림을 불러오지 못했습니다"><IconImage className="h-5 w-5" aria-hidden /></span>} />
     : <span className="grid h-14 w-14 place-items-center rounded-lg border border-dashed border-line-control text-aux text-fg-muted">기본</span>;
 }
 

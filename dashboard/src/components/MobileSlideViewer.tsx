@@ -8,6 +8,7 @@ import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from 
 import { Maximize2, X } from "lucide-react";
 import { IconComment } from "./icons/AxIcons";
 import { api, type Slide } from "../api/client";
+import { tie } from "../lib/text";
 import { MemoSheet } from "./MobileBottomSheet";
 
 /** 스크롤 위치 → 현재 슬라이드 번호(0부터) — 순수 함수 */
@@ -16,20 +17,21 @@ export const slideIndexAt = (scrollLeft: number, width: number, count: number) =
 
 function SlidePane({ s, onZoom, full }: { s: Slide; onZoom: (zoomed: boolean) => void; full: boolean }) {
   const [scale, setScale] = useState(1);
+  const [bad, setBad] = useState(false); // 그림 파일을 못 읽었다: 확대할 것이 없으므로 글로 보여 준다
   const ref = useRef<ReactZoomPanPinchRef>(null);
   useEffect(() => { onZoom(scale > 1.02); }, [scale, onZoom]);
   return (
     <div className={`flex w-full shrink-0 snap-center snap-always items-center justify-center ${full ? "h-full" : "aspect-video"} bg-canvas`}>
-      {s.image_url ? (
+      {s.image_url && !bad ? (
         <TransformWrapper ref={ref} minScale={1} maxScale={5} initialScale={1} centerOnInit
           doubleClick={{ mode: "toggle", step: 0.7 }} panning={{ disabled: scale <= 1.02, velocityDisabled: true }}
           onTransform={(_, st) => setScale(st.scale)} wheel={{ disabled: true }}>
           <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }} contentStyle={{ width: "100%", height: "100%" }}>
-            <img src={s.image_url} alt={`슬라이드 ${s.slide_no}`} draggable={false} className="h-full w-full select-none object-contain" />
+            <img src={s.image_url} alt={`슬라이드 ${s.slide_no}`} draggable={false} className="h-full w-full select-none object-contain" onError={() => setBad(true)} />
           </TransformComponent>
         </TransformWrapper>
       ) : (
-        <div className="slides-text"><b>{s.title}</b><ul>{(s.bullets ?? []).map((b, i) => <li key={i}>{b}</li>)}</ul></div>
+        <div className="slides-text"><b>{s.title}</b><ul>{(s.bullets ?? []).map((b, i) => <li key={i}>{b}</li>)}</ul>{bad && <small>그림을 불러오지 못해 글로 보여 줍니다.</small>}</div>
       )}
     </div>
   );
@@ -97,7 +99,7 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
           })}
         </div>
       )}
-      {!full && cur.notes && <div className="slides-notes"><h4>발표 노트 · 예상 질문</h4><p>{cur.notes}</p></div>}
+      {!full && cur.notes && <div className="slides-notes"><h4>발표 노트 · 예상 질문</h4><p>{tie(cur.notes)}</p></div>}
       {canMemo && (
         <div className={full ? "pb-safe px-3 pt-2" : "mt-3"}>
           <button className="btn-ghost w-full justify-center" onClick={() => setMemo(true)}>
