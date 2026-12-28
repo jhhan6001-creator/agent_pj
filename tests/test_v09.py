@@ -24,6 +24,8 @@ from worker.folder_bridge import DROP, IDEAS, MIRROR, PRIVATE, FolderBridge
 
 from .conftest import make_engine
 
+from core.bottlenecks import _today as _seoul_today  # 서버가 쓰는 오늘(서울)과 같은 날로 계산한다
+
 CHANNEL = "C0EASYTEM09"
 TEAM = "T0EASYTEM09"
 ALICE = "U0ALICE09"
@@ -292,7 +294,7 @@ async def test_reaction_rules_calendar_canvas_and_private_share(settings):
     transport = httpx.ASGITransport(app=create_app(engine, adapter))
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as api:
         result = await api.get("/api/calendar/events", params={
-            "start": date.today().replace(day=1).isoformat(), "end": date.today().isoformat(), "layers": "bottleneck",
+            "start": _seoul_today().replace(day=1).isoformat(), "end": _seoul_today().isoformat(), "layers": "bottleneck",
         })
         assert result.status_code == 200
         assert any(item["extendedProps"]["ref_id"] == rows[0]["id"] for item in result.json()["events"])
