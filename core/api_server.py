@@ -2339,7 +2339,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/api/admin/weekly/status", dependencies=[Depends(need("manage_users_permissions"))])
     async def weekly_status(week: str = "") -> dict[str, Any]:
-        """제출 현황과 들어온 값 (4.43 보고서 취합의 입력)."""
+        """제출 현황과 들어온 값 (4.44.0 보고서 초안의 입력)."""
         wk = _report_week(week)
         return {**engine.weekly.status(wk), "due": engine.weekly_flow.deadline_text(wk),
                 "items": engine.weekly.items(), "entries": engine.weekly.entries(wk)}
@@ -2356,6 +2356,59 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         after = engine.weekly.is_locked(wk)
         team_change("weekly_lock", "주간보고 확정", wk.isoformat(), change_log.switched("확정", before, after, ("열림", "확정")))
         return engine.weekly.status(wk)
+
+    # ---------------------------------------------------------------- 4.44.0 주간보고 양식 · 초안 (ADR 055)
+    def _template_public(tpl: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+        if tpl is None:
+            return None
+        return {k: tpl[k] for k in ("id", "filename", "sha256", "uploaded_by", "uploaded_at", "analysis")}
+
+    @app.get("/api/admin/weekly/template", dependencies=[Depends(need("manage_users_permissions"))])
+    async def weekly_template() -> dict[str, Any]:
+        return {"template": _template_public(engine.weekly.template()),
+                "headings": engine.weekly_flow.template_headings()}
+
+    @app.post("/api/admin/weekly/template", dependencies=[Depends(need("manage_users_permissions"))])
+    async def upload_weekly_template(request: Request, file: UploadFile = File(...)) -> dict[str, Any]:
+        """쓰던 주간보고 .pptx 를 양식으로 둔다 (서버 data 폴더에만 저장)."""
+        from .weekly_flow import MAX_TEMPLATE_BYTES
+
+        data = await file.read(MAX_TEMPLATE_BYTES + 1)
+        try:
+            tpl = engine.weekly_flow.register_template(data, file.filename or "", identity(need("manage_users_permissions")(request)))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"template": _template_public(tpl), "headings": engine.weekly_flow.template_headings()}
+
+    @app.post("/api/admin/weekly/items/from-template", dependencies=[Depends(need("manage_users_permissions"))])
+    async def import_weekly_items(request: Request) -> dict[str, Any]:
+        """양식의 과제 머리 줄(「기타」 제외)을 보고 과제로 넣는다. 이미 있는 이름은 건너뛴다."""
+        try:
+            added = engine.weekly_flow.import_template_items(identity(need("manage_users_permissions")(request)))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"added": added, "items": engine.weekly.items(include_inactive=True)}
+
+    @app.post("/api/admin/weekly/draft", dependencies=[Depends(need("manage_users_permissions"))])
+    async def make_weekly_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """지금까지 들어온 입력으로 초안을 새 판으로 만든다 (받는 것은 GET)."""
+        wk = _report_week(str(body.get("week") or ""))
+        try:
+            draft = engine.weekly_flow.make_draft(wk, by=identity(need("manage_users_permissions")(request)))
+        except LookupError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {k: draft[k] for k in ("week", "version", "filename", "created_at", "result")}
+
+    @app.get("/api/admin/weekly/draft", dependencies=[Depends(need("manage_users_permissions"))])
+    async def weekly_draft_file(week: str = "") -> FileResponse:
+        wk = _report_week(week)
+        draft = engine.weekly.draft(wk)
+        if draft is None or not Path(draft["stored_path"]).exists():
+            raise HTTPException(404, "이 주의 초안이 없습니다.")
+        return FileResponse(draft["stored_path"], filename=draft["filename"],
+                            media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation")
 
     @app.get("/api/admin/users", dependencies=[Depends(need("manage_users_permissions"))])
     async def list_users() -> dict[str, Any]:

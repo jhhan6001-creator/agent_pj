@@ -3,7 +3,7 @@
 선행연구팀 주간업무보고는 사람별이 아니라 과제별(계획 / 실적 2단)이다. 팀장이 「보고 과제」와 담당자를 정해 두면,
 목요일 15:00 에 담당자마다 Slack DM 으로 맡은 과제의 지난주 계획을 보여 주고 실적과 다음 주 계획을 받는다.
 금요일 09:00 에 아직 내지 않은 사람에게 한 번 다시 알리고, 10:00 에 팀장에게 제출 현황을 보낸다.
-과제별 PPT 초안과 확정(4.43)은 이 입력을 그대로 쓴다.
+과제별 PPT 초안(4.44.0, core/weekly_deck.py)은 이 입력을 그대로 쓴다.
 
   report_items    보고 과제: 이름 · 순서 · 담당자(이메일 목록) · 연결 AX 과제(선택) · 고객 꼬리표 · 사용 여부
   weekly_entries  (보고 주차 = 그 주 금요일, 과제, 작성자) 하나에 실적 · 다음 주 계획 한 벌. 고쳐 쓰면 덮어쓴다.
@@ -87,6 +87,26 @@ class WeeklyReports:
                     week       TEXT PRIMARY KEY,
                     locked_by  TEXT NOT NULL DEFAULT '',
                     locked_at  TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS weekly_templates (
+                    id            TEXT PRIMARY KEY,
+                    filename      TEXT NOT NULL,
+                    stored_path   TEXT NOT NULL,
+                    sha256        TEXT NOT NULL,
+                    analysis_json TEXT NOT NULL DEFAULT '{}',
+                    uploaded_by   TEXT NOT NULL DEFAULT '',
+                    uploaded_at   TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS weekly_drafts (
+                    week          TEXT NOT NULL,
+                    version       INTEGER NOT NULL,
+                    stored_path   TEXT NOT NULL,
+                    filename      TEXT NOT NULL,
+                    template_id   TEXT NOT NULL DEFAULT '',
+                    result_json   TEXT NOT NULL DEFAULT '{}',
+                    created_by    TEXT NOT NULL DEFAULT '',
+                    created_at    TEXT NOT NULL,
+                    PRIMARY KEY (week, version)
                 );
                 CREATE TABLE IF NOT EXISTS weekly_asks (
                     week          TEXT NOT NULL,
@@ -221,6 +241,42 @@ class WeeklyReports:
                        "result=excluded.result, plan=excluded.plan, submitted_at=excluded.submitted_at, via=excluded.via",
                        (week.isoformat(), item_id, em, result, plan, now, via[:20]))
         return self.entries(week, email=em)
+
+    # ------------------------------------------------------------------ 4.44.0 양식 · 초안 (계획안 4.43 단계)
+    def add_template(self, *, filename: str, stored_path: str, sha256: str, analysis: dict[str, Any],
+                     by: str = "") -> dict[str, Any]:
+        tid = f"wt_{uuid.uuid4().hex[:10]}"
+        self._exec("INSERT INTO weekly_templates(id, filename, stored_path, sha256, analysis_json, uploaded_by, uploaded_at) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?)", (tid, filename[:200], stored_path, sha256,
+                                                    json.dumps(analysis, ensure_ascii=False), by[:120], _now()))
+        return self.template()  # type: ignore[return-value]
+
+    def template(self) -> Optional[dict[str, Any]]:
+        """지금 쓰는 양식 = 마지막으로 올린 것."""
+        rows = self._rows("SELECT * FROM weekly_templates ORDER BY uploaded_at DESC, rowid DESC LIMIT 1")
+        if not rows:
+            return None
+        row = rows[0]
+        row["analysis"] = json.loads(row.pop("analysis_json") or "{}")
+        return row
+
+    def add_draft(self, week: date, *, stored_path: str, filename: str, template_id: str, result: dict[str, Any],
+                  by: str = "") -> dict[str, Any]:
+        rows = self._rows("SELECT COALESCE(MAX(version), 0) AS v FROM weekly_drafts WHERE week=?", (week.isoformat(),))
+        version = int(rows[0]["v"]) + 1
+        self._exec("INSERT INTO weekly_drafts(week, version, stored_path, filename, template_id, result_json, created_by, "
+                   "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   (week.isoformat(), version, stored_path, filename, template_id,
+                    json.dumps(result, ensure_ascii=False), by[:120], _now()))
+        return self.draft(week)  # type: ignore[return-value]
+
+    def draft(self, week: date) -> Optional[dict[str, Any]]:
+        rows = self._rows("SELECT * FROM weekly_drafts WHERE week=? ORDER BY version DESC LIMIT 1", (week.isoformat(),))
+        if not rows:
+            return None
+        row = rows[0]
+        row["result"] = json.loads(row.pop("result_json") or "{}")
+        return row
 
     # ------------------------------------------------------------------ 요청 기록 · 현황
     def record_ask(self, week: date, email: str, channel: str = "", ts: str = "") -> None:

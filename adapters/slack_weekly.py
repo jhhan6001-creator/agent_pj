@@ -14,7 +14,8 @@ from typing import Any, Optional
 
 from core.change_log import acting
 from core.scheduler import now_kst
-from core.weekly_flow import ADD, ADD_VIEW, ITEM_MENU, OPEN, OWNERS, RENAME_VIEW, SUBMIT_VIEW
+from core.weekly_flow import (ADD, ADD_VIEW, DRAFT, IMPORT, ITEM_MENU, MAX_TEMPLATE_BYTES, OPEN, OWNERS, RENAME_VIEW,
+                              SUBMIT_VIEW, TEMPLATE, TEMPLATE_VIEW)
 from core.weekly_report import report_week
 
 LOG = logging.getLogger("rdax.slack.weekly")
@@ -190,6 +191,71 @@ class SlackWeekly:
                 await ack(response_action="errors", errors={"title": str(exc) or "저장하지 못했습니다."})
                 return
             await ack()
+            await self._home(client, user)
+
+        # ---------------------------------------------------------------- 4.44.0 양식 · 초안 (계획안 4.43 단계)
+        @app.action(TEMPLATE)
+        async def open_template(ack: Any, body: dict, client: Any) -> None:
+            await ack()
+            if self._lead(body["user"]["id"]):
+                await client.views_open(trigger_id=body["trigger_id"], view=self.flow.template_modal())
+
+        @app.view(TEMPLATE_VIEW)
+        async def template(ack: Any, body: dict, client: Any) -> None:
+            user = body["user"]["id"]
+            row = self._lead(user)
+            files = ((body["view"]["state"]["values"].get("file") or {}).get("v") or {}).get("files") or []
+            if row is None or not files:
+                await ack(response_action="errors", errors={"file": "팀장만 .pptx 양식을 올릴 수 있습니다."})
+                return
+            await ack()  # 내려받기 · 분석은 3초를 넘을 수 있어 창을 먼저 닫고 결과는 DM 으로 알린다
+            try:
+                name, data = await self.adapter.fetch_file(files[0], MAX_TEMPLATE_BYTES)
+                with acting(row["email"], via="slack", slack_user_id=user):
+                    tpl = self.flow.register_template(data, name, row["email"])
+            except Exception as exc:  # noqa: BLE001
+                LOG.warning("양식 등록 실패", exc_info=True)
+                await self._dm(user, f"주간보고 양식을 등록하지 못했습니다: {exc}")
+                return
+            a = tpl["analysis"]
+            heads = self.flow.template_headings()
+            msg = f"주간보고 양식을 등록했습니다: {tpl['filename']}"
+            if a.get("mode") == "textbox":
+                msg += "\n「실 적」 · 「계 획」 글상자를 찾았습니다."
+            if heads:
+                msg += f"\n양식에 있는 과제 {len(heads)}개(기타 제외)를 App Home 의 [양식의 과제 가져오기]로 보고 과제에 넣을 수 있습니다."
+            if a.get("warnings"):
+                msg += "\n" + "\n".join(a["warnings"])
+            await self._dm(user, msg)
+            await self._home(client, user)
+
+        @app.action(IMPORT)
+        async def import_items(ack: Any, body: dict, client: Any) -> None:
+            await ack()
+            user = body["user"]["id"]
+            row = self._lead(user)
+            if row is None:
+                return
+            try:
+                with acting(row["email"], via="slack", slack_user_id=user):
+                    self.flow.import_template_items(row["email"])
+            except ValueError as exc:
+                await self._dm(user, str(exc))
+            await self._home(client, user)
+
+        @app.action(DRAFT)
+        async def draft(ack: Any, body: dict, client: Any) -> None:
+            await ack()
+            user = body["user"]["id"]
+            row = self._lead(user)
+            if row is None:
+                return
+            week = _week((body["actions"][0] or {}).get("value", ""))
+            with acting(row["email"], via="slack", slack_user_id=user):
+                out = await self.flow.send_draft(week, [row], by=row["email"])
+            if not out or out.startswith("초안 실패"):
+                await self._dm(user, out.replace("초안 실패 ", "초안을 만들지 못했습니다: ") if out else
+                               "양식과 보고 과제가 있어야 초안을 만들 수 있습니다.")
             await self._home(client, user)
 
     async def _notice(self, client: Any, user: str, channel: str, text: str) -> None:
