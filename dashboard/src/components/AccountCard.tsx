@@ -130,7 +130,7 @@ export function AccountCard({ go, connected }: { go: Go; connected: boolean }) {
   const jump: Go = (r) => { close(); go(r); };
   const online = people.filter((p) => p.online);
   return (
-    <section aria-label="내 계정과 접속 중인 사람" className="mx-3 mb-3 rounded-xl border border-line bg-surface">
+    <section aria-label="내 계정과 접속 중인 사람" className="side-account mx-3 mb-3 rounded-xl border border-line bg-surface">
       <button ref={mine} type="button" className="flex w-full items-center gap-2.5 rounded-t-xl py-1.5 pl-2.5 pr-2 text-left hover:bg-surface-hover"
         {...(account ? { "aria-haspopup": "dialog", "aria-expanded": open === "account", onClick: () => setOpen(open === "account" ? "" : "account") } : { onClick: relogin })}>
         <Identity size={38} end={<ChevronsUpDown className="ml-auto h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />} />

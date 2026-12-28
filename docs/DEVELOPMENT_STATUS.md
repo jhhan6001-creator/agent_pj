@@ -1,5 +1,12 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.53.0 · 레이아웃 2단계 · Claude Code · 4198c98(#130) 위 · claude/platform-4520-layout-stage2
+
+근거: 「RD-AX 레이아웃·가독성·디테일 검토」 2단계. 작업실 탭 주 5 + 도구 4, 분할 창 아이콘 사이드바, 사이드바 하단 한 줄, 빈 개요서 한 줄, 휴대폰 병목 배지, 데스크 오른쪽 열 따라오기. 서버 · DB 변경 없음.
+
+자동: `tests/test_platform_4520_layout_stage2.py` 4건, 전체 pytest 통과, 디자인 검사 통과, 조작 검사 실패 5건(main 과 같은 5건). 실제 Chromium 960 · 1440px 에서 아이콘 사이드바 · 이름표 · 도구 묶음 · 오른쪽 열 따라오기를 확인했다.
+
+미검증: 실제 Windows 분할 창, 화면 낭독기에서 아이콘 사이드바 이름 읽기, 팀원 사용감. 다음 행동: 배포 뒤 960px 창에서 사이드바 아이콘에 마우스를 올려 이름표를 보고, 과제 하나에서 「도구」 묶음 탭을 눌러 본다.
 ## Platform 4.52.0 · Slack 알림 링크를 과제 · 항목 단위로 · Claude Code · 5094917(#133) 위 · claude/platform-4470-slack-deeplinks
 
 모바일 UI/UX 검토 1단계 3번. 새 모듈 `core/deep_links.py`, 화면은 `layouts/AppShell.tsx`(주소 뒤 값 허용) · `pages/ScheduleCalendarPage.tsx`(`?item=&date=`) · `components/UrgentTaskPanel.tsx`(`?task=`)만 고쳤다. 모바일 검토의 나머지 1단계(햅틱 · 스와이프 등)는 다른 작업에서 같은 화면 파일을 고칠 수 있으니 병합 순서를 맞춘다.
