@@ -539,6 +539,7 @@ plan_stage_progress set_project_pm_api revise_ppt_endpoint promote retry_run rer
 delete_rule edit_rule approve_rule reject_rule create_urgent_task_api delete_urgent_task_api update_urgent_task_api
 add_urgent_item_api delete_urgent_item_api toggle_urgent_item_api synthesize_urgent_task_api revision upload_dropzone upload_thumb use_thumb
 set_scheduler_job add_weekly_items update_weekly_item lock_weekly upload_weekly_template import_weekly_items
+add_procedures update_procedure put_procedure_body
 """.split()
 NOT_RECORDED = {
     "내 계정만의 설정 · 메일 · 연결 (남에게 보이지 않는 값)": """
@@ -563,6 +564,8 @@ NOT_RECORDED = {
     "따로 있는 감사 기록 · 원장에 남음": "vault_upload vault_revoke vault_visibility answer_commitment_action check_commitment_action "
                                   "add_project_commitment_event",
     "AI 가 다시 계산하는 업무 성향": "admin_refresh_work_profiles",
+    "절차 질문 · 답변 평가 · 검토 닫기 (질문 기록 표에 질문자 · 시각 · 평가자 · 처리자를 함께 남김)":
+        "ask_procedure rate_procedure_answer close_procedure_review",
 }
 
 

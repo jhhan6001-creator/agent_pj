@@ -22,6 +22,7 @@ PROMPTS = [
     {"title": "내 PC 자료 비교", "message": "01_개인작업의 어떤 파일을 지정하면 될지 알려줘"},
     {"title": "문헌·특허 조사", "message": "이 주제 관련 학술 문헌·특허 근거 찾아줘"},
     {"title": "팀 발화 준비", "message": "#Easytem_AX에 공유할 발화 카드를 준비해줘"},
+    {"title": "회사 절차 묻기", "message": "절차: 등록된 절차 목록 알려줘"},  # 4.46.0
 ]
 REACTIONS = {"bulb", "pushpin", "rotating_light", "memo"}
 NOTIFY_PREFS = "ax_notify_prefs"        # 4.40.0 App Home 알림 수신 설정
@@ -97,6 +98,10 @@ class SlackAssistant:
                 row = await self.adapter.get_thread_message(client, self.bridge.channel, original) if original else None
                 if row:
                     project_id = f"{self.bridge.channel}:{row['thread_ts']}"
+            procedures = getattr(self.adapter, "procedures", None)
+            if procedures is not None and not link and procedures.wants(text):
+                await procedures.handle(client, channel, thread_ts, user, text, place="dm")  # 4.46.0 절차 질문
+                return
             private_ref = LOCAL_REF.fullmatch(text)
             if not private_ref and ("01_개인작업" in text or text.startswith("내자료참고")):
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
@@ -330,6 +335,12 @@ class SlackAssistant:
                 blocks.extend(weekly.home_section(row, today.date()))
             except Exception:  # noqa: BLE001
                 LOG.warning("주간보고 App Home 구성 실패", exc_info=True)
+        helper = getattr(self.engine, "procedure_helper", None)
+        if helper is not None:  # 4.46.0: 내가 맡은 절차 문서 · (팀장) 절차와 작성 담당, 등록 요청 · 검토
+            try:
+                blocks.extend(helper.home_section(row))
+            except Exception:  # noqa: BLE001
+                LOG.warning("절차 문서 App Home 구성 실패", exc_info=True)
         blocks.extend(self.notify_section(email))
         if row.get("role") == "lead":
             blocks.extend(await self.mapping_section())

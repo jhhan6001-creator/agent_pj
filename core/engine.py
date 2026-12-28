@@ -692,6 +692,12 @@ class Engine:
         self.weekly_flow = WeeklyFlow(self)
         self.file_sender: Any = None  # 4.44.0: Slack 어댑터가 채운다 (slack_user_id, path, filename, note) → {"ok"}
         self.message_updater: Any = None  # 4.45.0: Slack 어댑터가 채운다 (channel, ts, text, blocks) → bool
+        # Platform 4.46.0 (ADR 057): @AX 프로세스 도우미 · 회사 절차 문서
+        from .procedure_helper import ProcedureHelper
+        from .procedures import Procedures
+
+        self.procedures = Procedures(settings.db_path)
+        self.procedure_helper = ProcedureHelper(self)
         self.scheduler.register(Job("weekly_ask", "주간보고 입력 요청 (목)", self.weekly_flow.run_ask,
                                     at=parse_hhmm(settings.weekly_ask_time, "15:00"), days=(3,), catch_up_minutes=180))
         self.scheduler.register(Job("weekly_remind", "주간보고 미제출 재알림 (금)", self.weekly_flow.run_remind,
@@ -709,6 +715,11 @@ class Engine:
         if getattr(self, "weekly", None) is not None:
             try:
                 self.weekly.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if getattr(self, "procedures", None) is not None:
+            try:
+                self.procedures.close()
             except Exception:  # noqa: BLE001
                 pass
         if getattr(self, "dialog", None) is not None:

@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.46.0 · @AX 프로세스 도우미와 회사 절차 문서 · Claude Code · 7802e09(#126) 위 · claude/platform-4460-process-helper
+
+[ADR 057](adr/057-process-helper-procedures.md). 4.4 계획안의 「4.45 프로세스 도우미」 단계. 새 모듈 `core/procedures.py` · `core/procedure_helper.py` · `adapters/slack_procedures.py`, 새 표 `procedures` · `procedure_asks`. 멘션(`adapters/slack_app.py`)과 Assistant DM(`adapters/slack_assistant.py`) 앞단에서 절차 질문만 가로챈다.
+
+자동: `tests/test_platform_4460_process_helper.py` 11건(합성 절차 · 가짜 Slack). 전체 pytest는 PR 본문과 CI를 따른다.
+
+미검증: 실제 Slack 에서 멘션 · DM 판정, 평가 창, 작성 담당 DM, 3,000자 근처 본문 등록. 다음 행동: 배포 뒤 팀장이 App Home [절차 추가]에 우선 10건을 붙여 넣고 작성 담당을 고른다. 본문이 올라온 절차부터 DM 으로 물어 보고, 「등록된 절차 없음」 질문이 팀장 목록에 쌓이는지 확인한다.
+
 ## Platform 4.45.0 · AX 알림 · 승인을 Slack DM 에서 처리 · Claude Code · f2c4beb(#125) 위 · claude/platform-4450-slack-actions
 
 [ADR 056](adr/056-slack-dm-actions.md). 4.4 계획안의 「4.44 알림 · 승인 이관」 단계. 새 모듈 `core/slack_actions.py` · `adapters/slack_actions.py`. 표 변경 없음. 게이트 열림(`engine._set_gate`) · 결정(`engine.resume`)에 Slack 훅을, `notify_person` 에 블록 · ref 를 더했다.

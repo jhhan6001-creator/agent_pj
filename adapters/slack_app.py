@@ -338,6 +338,9 @@ class SlackAdapter:
         from .slack_actions import SlackActions
         self.actions = SlackActions(self)  # 4.45.0: 승인 · 협조 요청 · 병목 DM 처리 버튼
         self.actions.register()
+        from .slack_procedures import SlackProcedures
+        self.procedures = SlackProcedures(self)  # 4.46.0: @AX 프로세스 도우미 (절차 질의 · 절차 문서 관리)
+        self.procedures.register()
 
     def _progress(self, client: Any, channel: str, thread_ts: str) -> "_Progress":
         return _Progress(client, channel, thread_ts, self._progress_msgs)
@@ -995,6 +998,10 @@ class SlackAdapter:
                 if CURRENT.build:
                     info += f" · Build {CURRENT.build[:8]}"
                 await client.chat_postEphemeral(channel=channel, user=user, thread_ts=thread_ts, text=info)
+                return
+            # 4.46.0 (ADR 057): 절차 질문은 등록된 절차 문서로만 답한다. 과제 스레드를 만들지 않고, 과제 자료를 인용하지 않는다
+            if not event.get("files") and not message.startswith("내자료참고") and self.procedures.wants(message):
+                await self.procedures.handle(client, channel, thread_ts, user, message, place="channel")
                 return
             main = channel == self.bridge.channel
             title = "개인 자료 비교" if message.startswith("내자료참고") else message

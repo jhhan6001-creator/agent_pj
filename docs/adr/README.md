@@ -56,3 +56,4 @@
 | [054 주간업무보고 과제 · 담당 지정과 Slack 입력 요청](054-weekly-report-items-slack-input.md) | 시험 적용 |
 | [055 주간업무보고 양식 등록과 PPT 초안](055-weekly-report-ppt-draft.md) | 시험 적용 |
 | [056 AX 알림 · 승인을 Slack DM 에서 처리](056-slack-dm-actions.md) | 시험 적용 |
+| [057 @AX 프로세스 도우미와 회사 절차 문서](057-process-helper-procedures.md) | 시험 적용 |

@@ -2306,6 +2306,121 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, str(exc)) from exc
         return {"week": wk.isoformat(), "entries": entries}
 
+    # ---------------------------------------------------------------- 4.46.0 (ADR 057) @AX 프로세스 도우미 · 절차 문서
+    def _proc_user(request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        row = ops.get_user(email)
+        if row is None or not row.get("is_active"):
+            if email in settings.lead_emails:
+                return {"email": email, "role": "lead", "is_active": True, "display_name": email.split("@")[0]}
+            raise HTTPException(403, "AX 에 등록된 팀원만 쓸 수 있습니다.")
+        return row
+
+    def _proc_out(p: dict[str, Any], *, full: bool = False) -> dict[str, Any]:
+        keep = ("id", "title", "aliases", "owner_email", "version", "ready", "active", "updated_at")
+        out = {k: p[k] for k in keep}
+        if full:
+            out.update(parsed=p["parsed"], body=p["body"])
+        return out
+
+    @app.get("/api/procedures")
+    async def list_procedures(request: Request) -> dict[str, Any]:
+        _proc_user(request)
+        return {"procedures": [_proc_out(p) for p in engine.procedures.list()],
+                "enabled": engine.procedure_helper.enabled}
+
+    @app.get("/api/procedures/{procedure_id}")
+    async def get_procedure(procedure_id: str, request: Request) -> dict[str, Any]:
+        user = _proc_user(request)
+        p = engine.procedures.get(procedure_id)
+        if p is None or (not p["active"] and user.get("role") != "lead"):
+            raise HTTPException(404, "없는 절차입니다.")
+        return {"procedure": _proc_out(p, full=True), "template": engine.procedure_helper.template_for(p),
+                "can_write": bool(engine.procedure_helper.can_write(user, p))}
+
+    @app.post("/api/procedures/ask")
+    async def ask_procedure(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """웹에서 묻기. Slack 과 같은 판정 · 기록(질문 기록, 미등록이면 팀장 등록 요청)을 지난다."""
+        user = _proc_user(request)
+        q = str(body.get("question") or "").strip()
+        if not q:
+            raise HTTPException(400, "질문이 없습니다.")
+        if not engine.procedure_helper.enabled:
+            raise HTTPException(409, "절차 도우미가 꺼져 있습니다.")
+        out = await engine.procedure_helper.answer(q, user, place="web")
+        ask = out.get("ask") or {}
+        proc = engine.procedures.get(ask.get("procedure_id", "")) if ask.get("outcome") == "answered" else None
+        return {"text": out["text"], "ask": ask or None, "procedure": _proc_out(proc, full=True) if proc else None}
+
+    @app.post("/api/procedures/asks/{ask_id}/rate")
+    async def rate_procedure_answer(ask_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        user = _proc_user(request)
+        try:
+            ask = engine.procedure_helper.rate(ask_id, str(body.get("rating") or ""), user, str(body.get("note") or ""))
+        except KeyError as exc:
+            raise HTTPException(404, "없는 질문입니다.") from exc
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ask": ask}
+
+    @app.put("/api/procedures/{procedure_id}/body")
+    async def put_procedure_body(procedure_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """팀장 또는 작성 담당. 양식에 맞지 않으면 422 와 고칠 점."""
+        user = _proc_user(request)
+        try:
+            p, errors = engine.procedure_helper.set_body(procedure_id, str(body.get("body") or ""), user)
+        except KeyError as exc:
+            raise HTTPException(404, "없는 절차입니다.") from exc
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        if errors:
+            raise HTTPException(422, {"errors": errors})
+        return {"procedure": _proc_out(p, full=True)}
+
+    @app.get("/api/admin/procedures", dependencies=[Depends(need("manage_users_permissions"))])
+    async def admin_procedures() -> dict[str, Any]:
+        return {"procedures": [_proc_out(p) for p in engine.procedures.list(include_inactive=True)],
+                "stats": engine.procedures.stats(), "reviews": engine.procedures.open_reviews()}
+
+    @app.post("/api/admin/procedures", dependencies=[Depends(need("manage_users_permissions"))])
+    async def add_procedures(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """절차 이름을 한 줄에 하나씩 (번호 · 글머리표는 뺌, 있는 이름은 건너뜀)."""
+        text = str(body.get("text") or "")
+        if not text.strip():
+            raise HTTPException(400, "절차 이름이 없습니다.")
+        try:
+            added = engine.procedure_helper.add_titles(text, identity(need("manage_users_permissions")(request)))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"added": [_proc_out(p) for p in added]}
+
+    @app.put("/api/admin/procedures/{procedure_id}", dependencies=[Depends(need("manage_users_permissions"))])
+    async def update_procedure(procedure_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        aliases = body.get("aliases")
+        if aliases is not None and not isinstance(aliases, list):
+            raise HTTPException(400, "aliases 는 문자열 목록입니다.")
+        try:
+            p = engine.procedure_helper.edit(
+                procedure_id, by=identity(need("manage_users_permissions")(request)), title=body.get("title"),
+                aliases=[str(a) for a in aliases] if aliases is not None else None,
+                owner=str(body["owner_email"]) if body.get("owner_email") is not None else None,
+                active=bool(body["active"]) if "active" in body else None)
+        except KeyError as exc:
+            raise HTTPException(404, "없는 절차입니다.") from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"procedure": _proc_out(p)}
+
+    @app.post("/api/admin/procedures/reviews/{ask_id}/close", dependencies=[Depends(need("manage_users_permissions"))])
+    async def close_procedure_review(ask_id: str, request: Request) -> dict[str, Any]:
+        try:
+            ask = engine.procedure_helper.close_review(ask_id, identity(need("manage_users_permissions")(request)))
+        except KeyError as exc:
+            raise HTTPException(404, "없는 질문입니다.") from exc
+        return {"ask": ask}
+
     @app.get("/api/admin/weekly/items", dependencies=[Depends(need("manage_users_permissions"))])
     async def weekly_items() -> dict[str, Any]:
         return {"items": engine.weekly.items(include_inactive=True)}
