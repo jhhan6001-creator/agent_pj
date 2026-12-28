@@ -46,6 +46,8 @@ KINDS: dict[str, Kind] = {k.kind: k for k in (
     Kind("mention", "멘션"),
     Kind("revise", "수정 요청"),
     Kind("plan_ai", "AI 작업 결과"),
+    Kind("procedure", "절차 등록 요청 · 답변 검토(팀장)"),
+    Kind("procedure_owner", "절차 문서 작성 담당"),
 )}
 OTHER = Kind("other", "기타 알림")
 
