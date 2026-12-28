@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.30.1 · 승인 대기 화면에서도 다른 계정으로 로그인 · Claude Code · 1c46b03(#116) 위 · claude/gate-account-switch
+
+4.30.0 운영 확인 중 팀장이 다른 메일로 들어와 「관리자 승인을 기다리고 있습니다」에서 멈췄고, 이 화면에는 계정 칸이 없어 로그아웃할 길이 없었다. `AccountGate` 아래 줄에 「다른 계정으로 로그인」을 두고, 로그아웃 주소와 조건(`cf_access_required && !local`)을 `lib/accessLogout.ts`로 모아 `AccountCard` · `useAccount`와 함께 쓴다. 서버 변경 없음.
+
+자동: 아래 PR의 CI 결과를 따른다(전체 pytest, `npm run build`, 디자인 검사 2종). 미검증: 실제 Cloudflare Access 로그아웃 뒤 다른 계정으로 다시 들어오기, 휴대폰 폭에서의 줄바꿈. 다음 행동: 배포 뒤 다른 메일로 들어가 승인 대기 화면에서 「다른 계정으로 로그인」을 눌러 팀장 계정으로 돌아오는지 확인한다.
+
 ## Platform 4.30.0 · 광점 하나: 디자인 스킬 5종을 화면 전체에 반영 · Claude Code · cd94d8a(#114) 위 · claude/project-thread-s13gvx
 
 팀장이 첨부한 스킬 5종(웹아티팩트 · 로고 · 낫띵 · 모션 · 디자인 최적화)을 우리 기준에 맞춰 화면 전체에 반영했다. [ADR 050](adr/050-one-light-point.md) · [디자인 기준서](../dashboard/DESIGN.md) · [움직임 기준](UI_MOTION.md). 대시보드가 대부분이고, 서버는 문구 · 상태 이름 · 응답에 더한 칸만 바꿨다(새 모듈 `core/gates.py`). DB · 주소 · 권한 · 승인 절차 변경 없음. Engine 4.10.2 · Connect 0.13.0 유지. #114를 포함하므로 #114 다음에 병합한다.

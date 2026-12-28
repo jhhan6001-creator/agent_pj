@@ -3,6 +3,7 @@
 //  · 여기 보이는 이름이 변경 이력에 남는 이름이다. 팀원 목록에 없는 계정으로 들어왔으면 바로 알린다
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, ChevronsUpDown, Eye, LogOut } from "lucide-react";
+import { ACCESS_LOGOUT } from "../lib/accessLogout";
 import type { TeamNowPerson } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useAccount, type Account } from "../hooks/useAccount";
@@ -19,7 +20,7 @@ import { AvatarStack, PersonAvatar, RoleBadge } from "./People";
 import { CloseButton, Soft } from "./ui";
 
 type Go = (r: Route) => void;
-const LOGOUT = "/cdn-cgi/access/logout"; // Cloudflare Access: 이 대시보드의 로그인만 끝내고 로그인 화면으로 보낸다
+const LOGOUT = ACCESS_LOGOUT; // Cloudflare Access: 이 대시보드의 로그인만 끝내고 로그인 화면으로 보낸다
 const relogin = () => window.location.reload(); // 로그인이 끊겼으면 새로 고칠 때 로그인 화면으로 간다
 
 /** 내 역할. 팀원 목록에 없는 계정이면 역할 대신 그 사실을 알린다 */

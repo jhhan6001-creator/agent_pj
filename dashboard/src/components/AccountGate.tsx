@@ -2,8 +2,10 @@
 //  - 가입은 「로그인 → 가입 요청 → 관리자 승인」 세 걸음이다. 지금 어느 걸음인지와 누를 단추 하나만 보인다(연결 안내와 같은 Steps)
 //  - 거절 · 정지는 사람이 풀어야 하는 멈춤이라 붉은 ■ 로 알린다. 승인을 기다리는 것은 본인이 할 일이 없으므로 색을 쓰지 않는다
 //  - 승인 여부는 10초마다 저절로 다시 묻는다(AuthContext). 「지금 확인」은 그사이에 바로 볼 때 누른다
+//  - 4.30.1: 다른 메일로 들어와 멈춘 사람이 원래 계정으로 돌아갈 길. 모든 상태에서 「다른 계정으로 로그인」을 둔다
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type AuthMe } from "../api/client";
+import { ACCESS_LOGOUT, canSwitchAccount } from "../lib/accessLogout";
 import { AUTH_ARTWORK_URL } from "../lib/tactileAssets";
 import ActionButton from "./ActionButton";
 import { AxMark } from "./fx/AxMark";
@@ -87,6 +89,7 @@ export default function AccountGate({ me, reload }: { me: AuthMe; /** 다시 묻
         <div className="gate-foot">
           <ActionButton className="btn-quiet" icon={<IconRefresh className="h-4 w-4" />} done="확인됨" onAction={check}>지금 확인</ActionButton>
           <span>10초마다 저절로 확인합니다</span>
+          {canSwitchAccount(me) && <a className="btn-ghost gate-switch" href={ACCESS_LOGOUT}>다른 계정으로 로그인</a>}
         </div>
       </section>
     </Frame>

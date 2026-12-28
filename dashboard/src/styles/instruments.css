@@ -2797,6 +2797,7 @@ html[data-title-seen="1"] .topbar-title { visibility: hidden; opacity: 0; transi
 .gate-fail { margin-top: 1.1rem; font-size: 0.9333rem; line-height: 1.65; color: rgb(var(--c-fg)); }
 .gate-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; margin-top: 1.35rem; padding-top: 0.75rem; border-top: 1px solid rgb(var(--c-line)); font-size: 0.8667rem; line-height: 1.6; color: rgb(var(--c-fg-muted)); }
 .gate-foot > .btn-quiet { margin-left: -0.65rem; }
+.gate-foot > .gate-switch { margin-left: auto; }
 .gate-wait { display: flex; align-items: center; gap: 0.7rem; font-size: 1rem; color: rgb(var(--c-fg-muted)); animation: fade-in var(--dur-panel-in) ease var(--dur-toast-in) both; }
 .auth-art img { -webkit-mask-image: var(--fade-from-left); mask-image: var(--fade-from-left); }
 
