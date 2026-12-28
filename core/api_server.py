@@ -5116,7 +5116,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         from .deep_links import project as project_url
 
         collab_id = str(((payload or {}).get("collab") or {}).get("id") or "") if kind == "collab" else ""
-        link = project_url(settings, project_id, collab=collab_id)  # 4.47.0: 과제 · 협조 요청 단위 링크
+        link = project_url(settings, project_id, collab=collab_id)  # 4.48.0: 과제 · 협조 요청 단위 링크
         engine.notices.submit(em, kind, text, slack_user_id=(user or {}).get("slack_user_id") or "",
                               project_id=project_id, link=link, blocks=blocks, ref=ref)
         spawn(flush_notices())

@@ -270,7 +270,7 @@ def urgent_task_blocks(task: dict[str, Any], public_url: str = "") -> list[dict[
         ctrl_elements.append({
             "type": "button",
             "action_id": "urgent_open_dashboard",
-            "url": urgent(public_url, str(task.get("id") or "")),  # 4.47.0: 첫 화면이 아니라 이 일의 취합함으로
+            "url": urgent(public_url, str(task.get("id") or "")),  # 4.48.0: 첫 화면이 아니라 이 일의 취합함으로
             "text": {"type": "plain_text", "text": "🖥️ 대시보드 취합함 열기", "emoji": True},
         })
     if ctrl_elements:

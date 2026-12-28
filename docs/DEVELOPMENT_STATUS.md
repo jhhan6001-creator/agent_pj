@@ -4,7 +4,7 @@
 
 모바일 UI/UX 검토 1단계 3번. 새 모듈 `core/deep_links.py`, 화면은 `layouts/AppShell.tsx`(주소 뒤 값 허용) · `pages/ScheduleCalendarPage.tsx`(`?item=&date=`) · `components/UrgentTaskPanel.tsx`(`?task=`)만 고쳤다. 모바일 검토의 나머지 1단계(햅틱 · 스와이프 등)는 다른 작업에서 같은 화면 파일을 고칠 수 있으니 병합 순서를 맞춘다.
 
-자동: `tests/test_platform_4470_slack_deeplinks.py` 4건, `tests/test_v0621.py` 링크 기대값 갱신. 대시보드 빌드 · 디자인 검사 통과.
+자동: `tests/test_platform_4480_slack_deeplinks.py` 4건, `tests/test_v0621.py` 링크 기대값 갱신. 대시보드 빌드 · 디자인 검사 통과.
 
 미검증: Slack 앱 안 브라우저에서 링크를 열 때 Cloudflare Access 로그인 뒤 주소 뒤 값이 유지되는지, 휴대폰에서 달력 시트가 바로 열리는지. 다음 행동: 배포 뒤 병목 하나를 등록해 [달력에서 보기]를 휴대폰 Slack에서 눌러 본다.
 

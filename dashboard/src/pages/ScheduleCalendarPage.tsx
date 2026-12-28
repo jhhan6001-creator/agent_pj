@@ -111,7 +111,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const sel = events.find((e) => e.id === selId) ?? null;
   const [memo, setMemo] = useState<string | null>(null);
   const openEvent = (e: CalEvent) => { setMemo(null); setSelId(e.id); };
-  // 4.47.0: Slack 알림의 항목 링크(#calendar?item=<id>&date=YYYY-MM-DD) → 그 날로 옮기고 일정 시트를 연다
+  // 4.48.0: Slack 알림의 항목 링크(#calendar?item=<id>&date=YYYY-MM-DD) → 그 날로 옮기고 일정 시트를 연다
   const [wantItem, setWantItem] = useState("");
   useEffect(() => {
     const read = () => {
