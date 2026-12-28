@@ -1,5 +1,10 @@
 # RD-AX Platform 변경 이력
 
+## 4.43.0 · 개인 Gemini로 과제 대표 이미지 생성
+
+- 과제 썸네일 창에서 「내 Gemini로 대표 이미지 만들기」를 선택하면 본인 PC의 RD-AX Connect가 공식 Antigravity에 한 장을 요청한다. 팀 Gemini API는 별도 버튼에서만 실행한다.
+- 내 PC에서 생성한 미리보기를 확인하고 기존 썸네일 저장 버튼으로 적용한다. Connect 0.14.0과 개인 Gemini 로그인이 필요하다.
+
 ## 4.42.0 · Claude Code · 주간업무보고 과제 · 담당 지정과 Slack 입력 요청
 
 Engine 4.11.0, Connect 0.13.0 유지. [ADR 054](adr/054-weekly-report-items-slack-input.md). 4.41.0 위에 올린다. 표 4개를 더하고 기존 표는 바꾸지 않았다.

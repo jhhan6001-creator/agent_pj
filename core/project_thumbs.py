@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import io
 import json
@@ -21,14 +22,14 @@ from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import Depends, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from . import change_log
 from .blackboard import safe_name
 from .change_log import Entity, Field, tracking
 from .db_utils import connect as db_connect, retry_locked
-from .llm_clients import is_quota_or_auth_error
+from .llm_clients import LLMError, is_quota_or_auth_error
 from .project_dialog import brief_text
 
 log = logging.getLogger(__name__)
@@ -196,7 +197,46 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable, project_or_404: 
                 past.append({"sha": sha, "by": r["actor"]["name"], "at": r["at"]})
             seen.add(sha)
         return {"thumb": shown(row) if row else None, "past": past[:12], "can_edit": can_edit(ctx, project_id),
-                "can_generate": can_edit(ctx, project_id) and image_available()}
+                "can_generate": can_edit(ctx, project_id) and image_available(),
+                "can_generate_personal": can_edit(ctx, project_id) and getattr(engine, "connect_thumbnail_available", lambda _: False)(identity(ctx))}
+
+    @app.post("/api/projects/{project_id}/thumb/generate-personal", dependencies=[Depends(rate_limited)])
+    async def generate_personal_thumb(project_id: str, body: GenerateBody, request: Request) -> Response:
+        email = editor(request, project_id)
+        if body.preset not in PRESETS:
+            raise HTTPException(400, "지원하는 스튜디오 예시를 선택하세요.")
+        if not getattr(engine, "connect_thumbnail_available", lambda _: False)(email):
+            raise HTTPException(409, "온라인 상태인 본인 PC의 최신 Connect와 Gemini 로그인을 확인하세요.")
+        project = project_or_404(project_id)
+        brief = engine.ax.project_meta(project_id).get("brief") or {}
+        prompt = image_prompt(project, brief)
+        reference = (PRESET_DIR / f"{body.preset}.webp").read_bytes()
+
+        def event(name: str, data: dict) -> str:
+            return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+        async def stream():
+            job = asyncio.create_task(engine.connect_thumbnail_run(email, project_id, prompt, reference))
+            try:
+                while not job.done():
+                    yield ": waiting\n\n"
+                    await asyncio.wait({job}, timeout=10)
+                raw = job.result()
+                editor(request, project_id)
+                image, _ = await asyncio.to_thread(render, raw)
+                yield event("image", {"base64": base64.b64encode(image).decode("ascii")})
+            except LLMError as exc:
+                yield event("error", {"message": str(exc)})
+            except HTTPException as exc:
+                yield event("error", {"message": exc.detail})
+            except (ThumbError, ValueError):
+                yield event("error", {"message": "개인 PC에서 받은 이미지 파일을 읽을 수 없습니다."})
+            finally:
+                if not job.done():
+                    job.cancel()
+
+        return StreamingResponse(stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "private, no-store", "X-Accel-Buffering": "no"})
 
     @app.post("/api/projects/{project_id}/thumb/generate", dependencies=[Depends(rate_limited)])
     async def generate_thumb(project_id: str, body: GenerateBody, request: Request) -> Response:
