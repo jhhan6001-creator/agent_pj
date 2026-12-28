@@ -176,7 +176,7 @@ def test_mobile_tabs_and_routes():
     assert "showAiFab" not in shell and "mobile-ai-fab fixed" not in shell  # 별도 AI 지시 버튼 없음 (비서 하나)
     assert "useMobileAiTrigger(" in shell and "<MobileAiCommandSheet" in shell  # 지시 시트는 유지
     assert "if (openPid && isNew)" in shell  # 기존 과제 지시는 화면을 옮기지 않는다
-    assert 'v === "projects"' in read("layouts/AppShell.tsx")
+    assert 'page === "projects"' in read("layouts/AppShell.tsx")  # 4.52.0: 주소 뒤 ?값 을 떼고 화면을 고른다
     more = read("pages/MorePage.tsx")
     assert 'go({ page: "research" })' in more and 'go({ page: "urgent" })' in more
     css = read("index.css")

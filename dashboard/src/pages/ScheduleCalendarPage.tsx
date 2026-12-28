@@ -111,6 +111,30 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const sel = events.find((e) => e.id === selId) ?? null;
   const [memo, setMemo] = useState<string | null>(null);
   const openEvent = (e: CalEvent) => { setMemo(null); setSelId(e.id); };
+  // 4.52.0: Slack 알림의 항목 링크(#calendar?item=<id>&date=YYYY-MM-DD) → 그 날로 옮기고 일정 시트를 연다
+  const [wantItem, setWantItem] = useState("");
+  useEffect(() => {
+    const read = () => {
+      const [page, qs] = location.hash.replace(/^#/, "").split("?");
+      if (page !== "calendar" || !qs) return;
+      const q = new URLSearchParams(qs);
+      const item = q.get("item") || "", date = q.get("date") || "";
+      if (!/^[a-zA-Z0-9_-]+$/.test(item)) return;
+      if (view === "annual") setStored("");
+      if (isDay(date)) setDay(date);
+      setWantItem(item);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // 옮긴 기간의 일정이 도착할 때까지 기다린다. 끝내 없으면(이미 지운 항목 등) 조용히 그만둔다
+    if (!wantItem) return;
+    const hit = ready ? events.find((e) => e.extendedProps.ref_id === wantItem) : undefined;
+    if (hit) { openEvent(hit); setWantItem(""); return; }
+    const t = window.setTimeout(() => setWantItem(""), 8000);
+    return () => window.clearTimeout(t);
+  }, [wantItem, ready, events]); // eslint-disable-line react-hooks/exhaustive-deps
   const [newDate, setNewDate] = useState("");
   const [bnModal, setBnModal] = useState<(Partial<Bottleneck> & { mode?: "create" | "resolve" }) | null>(null);
   const dayPick = mobile && view === "month";
