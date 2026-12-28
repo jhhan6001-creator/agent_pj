@@ -28,7 +28,7 @@ import { ProjectThumb } from "../components/ProjectThumb";
 import { useAccount } from "../hooks/useAccount";
 import { ask } from "../lib/ask";
 
-type Section = "quality" | "monitor" | "providers" | "rag" | "cost" | "access" | "vault" | "toolchain";
+type Section = "inbox" | "quality" | "monitor" | "providers" | "rag" | "cost" | "access" | "vault" | "toolchain";
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 /** 코파일럿 제안 종류: core/proactive_engine.py · core/next_actions.py 가 붙이는 type 그대로 */
 const SUGGESTION_LABEL: Record<string, string> = {
@@ -42,11 +42,14 @@ const RHYTHM_LABEL: Record<string, string> = { proactive: "마감 전에 먼저 
 /** 「desk_…」 는 첫 화면 할 일에서 나온 반응이다 */
 const suggestionName = (k: string) => SUGGESTION_LABEL[k] ?? (k.startsWith("desk_") ? `첫 화면 ${DESK_KIND[k.slice(5)]?.label ?? "할 일"}` : k);
 
-export default function AdminConsole({ tick, projects, toast, reloadProjects, openInbox }: {
-  tick: number; projects: Project[]; toast: Toast; reloadProjects: () => void; /** 저활용 진단에서 개선 대기함으로 건너간다 */ openInbox: () => void;
+export default function AdminConsole({ tick, projects, toast, reloadProjects, inbox }: {
+  tick: number; projects: Project[]; toast: Toast; reloadProjects: () => void;
+  /** 4.53.0: 「AI 품질 개선 대기함」을 같은 왼쪽 목록의 첫 구역으로 둔다(지식·기준 관리의 탐색을 한 겹으로) */
+  inbox?: { count: number; view: ReactNode };
 }) {
   const { can, me } = useAuth();
-  const sections: { id: Section; label: string; show: boolean; locked?: boolean }[] = [
+  const sections: { id: Section; label: string; show: boolean; locked?: boolean; count?: number }[] = [
+    { id: "inbox", label: "AI 품질 개선 대기함", show: !!inbox, count: inbox?.count },
     // 1.16.0 Engine 2.6 통합 관제 (계정 · 접속 / 공용 API 비용 / 로컬 DB · 자산 / 저활용 진단)
     { id: "monitor", label: "시스템 관제", show: can("manage_users_permissions") },
     { id: "quality", label: "코파일럿 품질", show: can("manage_users_permissions") },
@@ -74,12 +77,13 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects, op
   );
 
   return (
-    // 4.15.0 10.10: 세 겹 분할 선택 대신 장소(PageTabs) · 장소(SubNav) · 보기(SegTabs)
+    // 4.53.0: 지식·기준 관리는 왼쪽 목록(SubNav) 한 겹이 장소, 그 안의 분할 선택(SegTabs)은 보기
     <div className="with-subnav">
-      <SubNav label="관리자 콘솔 구역" value={cur} onChange={setSec}
-        items={visible.map((s) => ({ id: s.id, label: s.label, locked: s.locked }))} />
-      <div className="min-w-0 flex-1">
-        {cur === "monitor" && <AdminMonitor projects={projects} toast={toast} go={(j) => (j === "inbox" ? openInbox() : setSec(j))} />}
+      <SubNav label="지식·기준 관리 구역" value={cur} onChange={setSec}
+        items={visible.map((s) => ({ id: s.id, label: s.label, locked: s.locked, count: s.count || undefined }))} />
+      <div className="min-w-0 flex-1 space-y-5">
+        {cur === "inbox" && inbox?.view}
+        {cur === "monitor" && <AdminMonitor projects={projects} toast={toast} go={(j) => setSec(j === "inbox" && !inbox ? "monitor" : j)} />}
         {cur === "quality" && <CopilotQuality />}
         {cur === "rag" && <RagCategoryMap key={String(withTest)} tick={tick} projects={projects} toast={toast} extra={testToggle} />}
         {cur === "cost" && <CostPanel tick={tick} projects={projects} />}

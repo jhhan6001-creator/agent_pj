@@ -220,7 +220,7 @@ function Earlier({ projectId }: { projectId: string }) {
   if (!rows.length) return null;
   return (
     <Disclosure className="mt-2 border-t border-line pt-3 text-t4 text-fg-secondary" summary={`이전 활동 기록 ${rows.length}건`}>
-      <p className="py-1 text-aux text-fg-muted">변경 이력을 남기기 전의 활동 요약입니다. 바뀐 값은 남아 있지 않습니다.</p>
+      <p className="py-1 text-t4-sub text-fg-muted">변경 이력을 남기기 전의 활동 요약입니다. 바뀐 값은 남아 있지 않습니다.</p>
       <ul className="divide-y divide-line">
         {rows.map((r) => (
           <li key={r.id} className="flex items-baseline gap-3 py-1.5">

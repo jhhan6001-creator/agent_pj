@@ -2929,3 +2929,10 @@ label.duty-row:active { background-color: rgb(var(--c-surface-press)); }
 
 /* 4.52.0: 데스크 오른쪽 열(참여 과제 GPS · AI 작업함)이 화면보다 짧으면 위에 붙어 따라온다(components/DeskNow.tsx) */
 @media (min-width: 768px) { .desk-side[data-stick] { position: sticky; top: 1.5rem; align-self: start; } }
+
+/* 4.53.0: 상태 표시 안내(components/StatusLegend.tsx). 모양 · 이름 · 뜻이 한 줄 */
+.status-legend { display: grid; gap: 0.5rem; }
+.status-legend li { display: grid; grid-template-columns: 0.75rem 4.5rem 1fr; align-items: baseline; gap: 0.5rem; font-size: 0.9333rem; line-height: 1.5; }
+.status-legend li > svg { align-self: start; margin-top: 0.5rem; }
+.status-legend b { font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.status-legend span { color: rgb(var(--c-fg-muted)); word-break: keep-all; }

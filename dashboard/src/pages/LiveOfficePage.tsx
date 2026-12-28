@@ -44,7 +44,7 @@ export default function LiveOfficePage({ execs, projects, tick, onOpen, toast }:
                 <EngineGlyph size={26} agentColor={e.color} />
                 <div className="min-w-0 flex-1">
                   <p className="break-keep text-t4 font-semibold text-fg-strong">{e.name || nameOf(e.project_id)}</p>
-                  <p className="line-clamp-2 break-keep text-t5 text-fg-muted">{knit(["AX 코어 엔진", e.agent && `${e.agent} 담당`, e.message].filter(Boolean).join(" · "))}</p>
+                  <p className="line-clamp-2 break-keep text-t4-sub text-fg-muted">{knit(["AX 코어 엔진", e.agent && `${e.agent} 담당`, e.message].filter(Boolean).join(" · "))}</p>
                 </div>
                 <button type="button" className="btn-quiet shrink-0" onClick={() => openFlow(e.project_id)}><IconFlow className="h-4 w-4" aria-hidden />흐름도 보기</button>
               </li>

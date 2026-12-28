@@ -3,12 +3,13 @@
 //  색만으로 구분하지 않는다: 모양(■ 정지 · ▲ 주의)과 종류 글자가 함께 간다.
 //  4.30.0 (ADR 050): 한 상태에 표시는 하나만. 상태등 · 칩 바탕을 빼고 모양과 글자에만 색을 쓴다.
 import { useId, useState } from "react";
-import { IconInfo, IconNext } from "./icons/AxIcons";
+import { IconNext } from "./icons/AxIcons";
 import { fmtAgo } from "../api/client";
 import type { AttentionItem } from "../lib/homeSignals";
 import { StatusMark } from "./Glyphs";
 import LoadState, { LoadFail } from "./LoadState";
 import { ProjectThumb } from "./ProjectThumb";
+import { StatusLegend } from "./StatusLegend";
 import { Word } from "./ui";
 
 export default function AttentionList({ items, loaded, lost = "", retry, criteria, onOpen, onBottlenecks }: {
@@ -26,9 +27,11 @@ export default function AttentionList({ items, loaded, lost = "", retry, criteri
     <section className="light-studio attention overflow-hidden" aria-labelledby="attn-h">
       <div className="sec-h" data-tone={secTone}>
         <h2 id="attn-h" className="t-section">지금 확인할 항목</h2>
-        {loaded && items.length > 0 && <span className="sec-n num">{items.length}건{danger > 0 && <b>먼저 볼 것 {danger}</b>}</span>}
-        <span className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-fg-subtle hover:text-fg" title={criteria}
-          tabIndex={0} role="img" aria-label={criteria}><IconInfo className="h-4 w-4" aria-hidden /></span>
+        {loaded && items.length > 0 && <span className="sec-n num">{items.length}건</span>}
+        {/* 4.53.0: 「먼저 볼 것」 도 다른 상태와 같은 「모양 + 짧은 글자」 형식(■ 막힘) */}
+        {loaded && danger > 0 && <Word tone="danger" shape="stop" className="num">먼저 볼 것 {danger}</Word>}
+        {/* 4.53.0: 기준 설명과 표시 안내를 ⓘ 하나로 */}
+        <StatusLegend className="ml-auto" note={criteria} />
       </div>
       {lost && items.length > 0 && <LoadFail word="일부를 불러오지 못했습니다" retry={retry}>{lost}</LoadFail>}
       {items.length === 0 && (lost || !loaded) ? <LoadState what="확인할 항목을" lost={lost} retry={retry} rows={2} cols={[5, 20, 6]} />

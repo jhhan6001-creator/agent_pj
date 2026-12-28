@@ -253,7 +253,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
           ))}
         </div>
       </div>
-      <p className="text-t5 text-fg-muted">끌어서 위치를 맞추고 {mobile ? "두 손가락으로" : "휠로"} 크기를 바꿉니다.</p>
+      <p className="text-t4-sub text-fg-muted">끌어서 위치를 맞추고 {mobile ? "두 손가락으로" : "휠로"} 크기를 바꿉니다.</p>
     </>
   ) : (
     <>
@@ -279,14 +279,14 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
             {info?.can_generate && <button type="button" className="btn-ghost" disabled={busy || generating}
               onClick={() => void generate(false)}>팀 Gemini API로 만들기</button>}
           </div>
-          {generating && <p role="status" className="text-t5 text-fg-secondary">대표 이미지를 준비합니다. 내 PC에 승인 창이 뜨면 확인하세요.</p>}
-          <p className="text-t5 text-fg-muted">
+          {generating && <p role="status" className="text-t4-sub text-fg-secondary">대표 이미지를 준비합니다. 내 PC에 승인 창이 뜨면 확인하세요.</p>}
+          <p className="text-t4-sub text-fg-muted">
             {info?.can_generate_personal ? `「${preset.title}」 구도를 참고합니다. 과제 제목·개요와 예시를 내 PC의 Gemini로 보내며 개인 구독 사용량이 적용됩니다.`
               : "내 PC의 최신 Connect와 Gemini 로그인을 확인하세요. 기존 파일이나 아래 예시도 선택할 수 있습니다."}
           </p>
         </div>
       )}
-      {canEdit && !mobile && <p className="text-t5 text-fg-muted">끌어 놓거나 Ctrl+V로 붙여 넣어도 됩니다.</p>}
+      {canEdit && !mobile && <p className="text-t4-sub text-fg-muted">끌어 놓거나 Ctrl+V로 붙여 넣어도 됩니다.</p>}
       {canEdit && (
         <div className="w-full">
           <span className="label">선행연구 기기 스튜디오 그림</span>

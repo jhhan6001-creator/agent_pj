@@ -19,6 +19,7 @@ import { ProjectFace } from "../components/ProjectThumb";
 import MobileAppShell from "./MobileAppShell";
 import { BottleneckMark } from "../components/Glyphs";
 import { AiDock } from "../components/AiSignals";
+import { StatusLegend } from "../components/StatusLegend";
 import { NavGroup, linkTo } from "../components/NavGroup";
 
 // 1.24.0: projects = 모바일 「과제」 탭 (데스크톱에서는 현황 홈으로 넘긴다)
@@ -116,6 +117,7 @@ function GroupLabel({ children, count, first = false }: { children: ReactNode; c
     <div className={`flex items-center gap-1.5 px-2.5 pb-1.5 text-t5 ${first ? "pt-0.5" : "mt-2.5 border-t border-line pt-3"}`}>
       <span className="nav-label font-semibold text-fg-muted">{children}</span>
       <span className="nav-label num text-fg-muted">{count || (ready ? "없음" : "")}</span>
+      {first && <span className="nav-label ml-auto -my-1"><StatusLegend /></span>}
     </div>
   );
 }

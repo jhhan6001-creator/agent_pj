@@ -10,10 +10,8 @@ import { useAuth } from "../context/AuthContext";
 import AdminConsole from "./AdminConsole";
 import { SegTabs } from "../components/SegTabs";
 import StatStrip, { type Stat } from "../components/StatStrip";
-import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
 import { ask } from "../lib/ask";
 
-type Sec = "inbox" | "ops";
 const BUCKETS: { id: string; label: string; hint: string }[] = [
   { id: "RETRIEVAL", label: "문헌 검색", hint: "필요한 문서가 나오지 않았거나 엉뚱한 자료가 나왔습니다. 승인하면 동의어 · 약어 사전에 넣습니다." },
   { id: "RESEARCH", label: "근거 빈약", hint: "C등급이 많거나 핵심 논문 · 데이터시트가 빠졌습니다. 승인하면 조사할 때 꼭 확인할 기준에 넣습니다." },
@@ -39,7 +37,6 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
   projects: Project[]; tick: number; toast: (t: string, tone?: "info" | "ok" | "err") => void; reloadProjects: () => void;
 }) {
   const { can } = useAuth();
-  const [sec, setSec] = useState<Sec>("inbox");
   const [bucket, setBucket] = useState("RETRIEVAL");
   const seen = can("manage_rules");
   const box = useLoad(() => (seen ? api.improvements("proposed", bucket) : Promise.resolve({ items: [], counts: {} })), [bucket, seen], tick);
@@ -63,23 +60,12 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
       void box.load(); void quality.load();
     } catch (e: any) { toast(e.message, "err"); }
   };
-  const secs: { id: Sec; label: string; show: boolean }[] = [
-    { id: "inbox", label: "AI 품질 개선 대기함", show: can("manage_rules") },
-    { id: "ops", label: "시스템 관제 · 자료 · 비용 · 권한", show: can("view_rag_map") || can("view_api_costs") || can("manage_users_permissions") },
-  ];
-  const cur = secs.find((s) => s.id === sec && s.show)?.id ?? secs.find((s) => s.show)?.id ?? "inbox";
   const ev = kpis?.evidence;
   const waiting = Object.values(counts).reduce((a, n) => a + n, 0);
 
-  return (
-    <div className="space-y-5">
-      <PageHeader title="지식·기준 관리" desc="되풀이된 보완 요청을 기준에 반영하고, 시스템 · 자료 · 비용 · 권한을 관리합니다." />
-      {/* 4.15.0 10.10: 페이지 구역은 PageTabs, KPI는 품질 지표라서 대기함 구역에서만 */}
-      <PageTabs label="지식·기준 관리 구역" idBase="kb" value={cur} onChange={setSec}
-        items={secs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label }))} />
-      <div {...pageTabPanelProps("kb", cur)} className="space-y-5 focus:outline-none">
-      {cur === "inbox" && !kpis && <Card title="지난 30일 품질"><LoadState what="품질 기록을" lost={quality.lost} retry={quality.load} rows={1} cols={[10, 10, 10]} /></Card>}
-      {cur === "inbox" && kpis && (
+  const inboxView = (<>
+      {!kpis && <Card title="지난 30일 품질"><LoadState what="품질 기록을" lost={quality.lost} retry={quality.load} rows={1} cols={[10, 10, 10]} /></Card>}
+      {kpis && (
         <Card title={`지난 ${kpis.days}일 품질`}>
           <StatStrip label={`지난 ${kpis.days}일 품질`} band items={[
             rate("first", "한 번에 통과한 기술 검토", kpis.first_pass_rate, `검토 ${kpis.reviewed_tasks}건 가운데`),
@@ -90,7 +76,7 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
         </Card>
       )}
 
-      {cur === "inbox" && (
+      {(
         <Card title={<>개선 대기함 {waiting > 0 && <span className="sec-n num">{waiting}</span>}</>}>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-5 pb-3 pt-3.5 max-md:px-4">
             <SegTabs label="개선안 분류" value={bucket} onChange={setBucket}
@@ -121,8 +107,12 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
         </Card>
       )}
 
-      {cur === "ops" && <AdminConsole tick={tick} projects={projects} toast={toast} reloadProjects={reloadProjects} openInbox={() => setSec("inbox")} />}
-      </div>
+    </>);
+  return (
+    <div className="space-y-5">
+      <PageHeader title="지식·기준 관리" desc="되풀이된 보완 요청을 기준에 반영하고, 시스템 · 자료 · 비용 · 권한을 관리합니다." />
+      {/* 4.53.0: 위쪽 탭과 왼쪽 목록의 두 겹 탐색을 왼쪽 목록 하나로. 대기함은 그 첫 구역이다 */}
+      <AdminConsole tick={tick} projects={projects} toast={toast} reloadProjects={reloadProjects} inbox={seen ? { count: waiting, view: inboxView } : undefined} />
     </div>
   );
 }
