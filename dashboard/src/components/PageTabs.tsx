@@ -25,8 +25,8 @@ export function PageTabs<T extends string>({ items, value, onChange, label, idBa
       m.dataset.slide = String(slide);
       m.style.opacity = to ? "1" : "0";
       if (!to) return;
-      m.style.width = `${to.offsetWidth}px`;
-      m.style.transform = `translateX(${to.offsetLeft}px)`;
+      // 4.50.0: 폭 대신 크기 비율로 늘린다(밑줄은 100px 막대). 배치를 다시 계산하지 않고 그리기 단계에서만 움직인다
+      m.style.transform = `translateX(${to.offsetLeft}px) scaleX(${to.offsetWidth / 100})`;
     };
     const ids = order.split("|");
     const was = prev.current;

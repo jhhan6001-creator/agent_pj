@@ -18,7 +18,7 @@ export function PcFiles({ pid, files }: { pid: string; files: FileInfo[] }) {
   return (
     <details className="card pc-files">
       <summary className="sec-h"><h2>내 PC에서 고치기</h2><span className="sec-n">파일 {available.length}개</span></summary>
-      <p className="px-5 pt-3 text-sm text-fg-muted max-md:px-4">연결한 PC의 프로그램으로 엽니다. 저장한 뒤 Connect에서 올리기를 승인하면 원본은 그대로 두고 수정본이 따로 쌓입니다.</p>
+      <p className="measure px-5 pt-3 text-sm text-fg-muted max-md:px-4">연결한 PC의 프로그램으로 엽니다. 저장한 뒤 Connect에서 올리기를 승인하면 원본은 그대로 두고 수정본이 따로 쌓입니다.</p>
       <ul className="mt-2 divide-y divide-line border-t border-line">
         {available.map((f) => (
           <li key={f.pc_file_id} className="drow !flex-nowrap">

@@ -46,13 +46,55 @@
    3. 단추의 답 (components/ActionButton.tsx)
    ════════════════════════════════════════════════════════════════════════════ */
 .ack { position: relative; display: inline-grid; align-items: center; }
-.ack-face { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; white-space: nowrap; opacity: 0; translate: 0 var(--move-menu);
-  transition: opacity var(--dur-press-in) var(--ease-exit), translate var(--dur-press-in) var(--ease-exit); }
-.ack-face[data-on="true"] { opacity: 1; translate: 0 0; transition: opacity var(--dur-ack) var(--ease-out) var(--delay-ack), translate var(--dur-ack) var(--ease-out) var(--delay-ack); }
+/* 4.50.0: 두 얼굴이 겹치는 순간을 2px 흐림으로 이어 붙인다(두 글자가 따로 보이지 않고 하나가 바뀌는 것처럼 보인다) */
+.ack-face { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; white-space: nowrap; opacity: 0; translate: 0 var(--move-menu); filter: blur(2px);
+  transition: opacity var(--dur-press-in) var(--ease-exit), translate var(--dur-press-in) var(--ease-exit), filter var(--dur-press-in) var(--ease-exit); }
+.ack-face[data-on="true"] { opacity: 1; translate: 0 0; filter: none; transition: opacity var(--dur-ack) var(--ease-out) var(--delay-ack), translate var(--dur-ack) var(--ease-out) var(--delay-ack), filter var(--dur-ack) var(--ease-out) var(--delay-ack); }
 /* 쉬는 얼굴은 위로 빠지고 아래에서 돌아온다 → 같은 방향으로 한 바퀴 */
 .ack-face[data-face="idle"]:not([data-on="true"]) { translate: 0 calc(-1 * var(--move-menu)); }
 .ack-check path { stroke-dasharray: 1; stroke-dashoffset: 1; }
 [data-on="true"] > .ack-check path { stroke-dashoffset: 0; transition: stroke-dashoffset var(--dur-ack) var(--ease-out) var(--delay-ack); }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   4. 드물게 보는 순간 (4.50.0): 바뀐 숫자 · 하루 첫 화면 · 할 일을 다 끝낸 순간 · 처음 보는 그래프(lib/reveal.ts)
+      되풀이하지 않고 한 번만 움직인다. 들어오는 모양은 @starting-style 로 주므로 도중에 다시 바뀌어도 지금 자리에서 이어 간다
+   ════════════════════════════════════════════════════════════════════════════ */
+/* 바뀐 숫자: 늘면 아래에서, 줄면 위에서 새 값이 들어온다(components/motion.tsx AnimatedNumber) */
+[data-roll] { display: inline-block; transition: translate var(--dur-ack) var(--ease-out), opacity var(--dur-ack) var(--ease-out), filter var(--dur-ack) var(--ease-out); }
+@starting-style {
+  [data-roll="up"] { translate: 0 0.45em; opacity: 0; filter: blur(2px); }
+  [data-roll="down"] { translate: 0 -0.45em; opacity: 0; filter: blur(2px); }
+}
+/* 하루 첫 화면: 지금 할 일의 줄이 40ms 간격으로 6번째까지 차례로 들어오고, 두 번째 묶음은 두 칸 늦게 시작한다(DeskNow) */
+@media (prefers-reduced-motion: no-preference) {
+  .trail[data-enter] li { transition: opacity var(--dur-panel-in) var(--ease-out), translate var(--dur-panel-in) var(--ease-out);
+    transition-delay: calc((var(--enter-g, 0) + var(--enter-i, 0)) * 40ms); }
+  .trail[data-enter] section + section { --enter-g: 2; }
+  .trail[data-enter] li:nth-child(2) { --enter-i: 1; }
+  .trail[data-enter] li:nth-child(3) { --enter-i: 2; }
+  .trail[data-enter] li:nth-child(4) { --enter-i: 3; }
+  .trail[data-enter] li:nth-child(5) { --enter-i: 4; }
+  .trail[data-enter] li:nth-child(n + 6) { --enter-i: 5; }
+  @starting-style { .trail[data-enter] li { opacity: 0; translate: 0 6px; } }
+}
+/* 할 일을 다 끝낸 순간: 고리가 그려지고 체크가 이어서 그려진다(DeskNow data-cleared) */
+.desk-cleared { display: block; width: 40px; height: 40px; margin-bottom: 0.5rem; fill: none; stroke: rgb(var(--c-accent)); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+  transition: scale var(--dur-modal-in) var(--ease-out), opacity var(--dur-modal-in) var(--ease-out); }
+.desk-cleared :is(circle, path) { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset var(--dur-rule-draw) var(--ease-out); }
+.desk-cleared path { transition-delay: var(--dur-modal-in); }
+@starting-style {
+  .desk-cleared { scale: 0.9; opacity: 0; }
+  .desk-cleared :is(circle, path) { stroke-dashoffset: 1; }
+}
+/* 처음 나타나는 작은 것: 스프링 곡선(--ease-spring)으로 살짝 넘쳤다가 앉는다. 말풍선은 코파일럿 단추 쪽(오른쪽)에서 커진다 */
+.corner-n { transition: scale var(--dur-spring) var(--ease-spring), opacity var(--dur-fast) var(--ease-out); }
+.cop-teaser.glass-thin { transform-origin: right center; transition: opacity var(--dur-sheet) ease, scale var(--dur-spring) var(--ease-spring); }
+@starting-style {
+  .corner-n { scale: 0.8; opacity: 0; }
+  .cop-teaser.glass-thin { scale: 0.96; opacity: 0; }
+}
+/* 코파일럿 조리개: 마우스 쪽으로 최대 3px(GlobalCopilot eyeFollow). 멈추면 제자리로 */
+.cop-eye { display: inline-flex; transition: transform var(--dur-popover-in) var(--ease-out); }
 
 /* ════════════════════════════════════════════════════════════════════════════
    움직임 줄이기 · 강제 색
@@ -61,5 +103,8 @@
   .axi-s, .axi-m, .ack-face { translate: none !important; }
   .axi-turn, .axi-turn-back { rotate: none !important; }
   .ack-check path { stroke-dashoffset: 0 !important; }
+  [data-roll], .cop-eye { translate: none !important; transform: none !important; }
+  .corner-n, .cop-teaser.glass-thin { scale: none !important; }
+  .desk-cleared, .desk-cleared :is(circle, path) { scale: none !important; stroke-dashoffset: 0 !important; }
 }
 @media (forced-colors: active) { .axi { --axi-lit: Highlight; } }

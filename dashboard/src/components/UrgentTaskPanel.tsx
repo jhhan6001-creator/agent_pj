@@ -80,7 +80,7 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
     setOpenId(id);
   };
   useHighlighted((id) => { if (split && tasks?.some((t) => t.id === id)) pick(id); });
-  // 4.48.0: Slack 알림의 항목 링크(#urgent?task=<id>)로 들어오면 그 일을 열고 강조한다
+  // 4.51.0: Slack 알림의 항목 링크(#urgent?task=<id>)로 들어오면 그 일을 열고 강조한다
   useEffect(() => {
     const read = () => {
       const [page, qs] = location.hash.replace(/^#/, "").split("?");

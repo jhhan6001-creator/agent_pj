@@ -2,6 +2,7 @@
 //  4.30.0 (ADR 050): 숫자 띠 → 같은 날짜 자를 쓰는 두 그림(비용 · 토큰) → 어디에 썼나 표 셋.
 //   표의 막대는 모두 「기간 합계에서 차지하는 몫」이라 표가 달라도 길이를 서로 견줄 수 있다
 import { useMemo, useState, type CSSProperties } from "react";
+import Reveal from "./Reveal";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, fmtDay, fmtUsd, type Project } from "../api/client";
 import useLoad from "../hooks/useLoad";
@@ -39,7 +40,7 @@ function DayBars({ rows, unit, axis }: { rows: Daily[]; unit: "usd" | "tokens"; 
   const shown = PROVIDERS.filter((p) => rows.some((d) => (d[`${p.key}_tokens`] ?? 0) > 0));
   const usd = unit === "usd";
   return (
-    <div className={axis ? "h-52" : "h-44"}>
+    <Reveal className={axis ? "h-52" : "h-44"}>
       <ResponsiveContainer>
         <BarChart data={rows} syncId="llm-cost" barCategoryGap="28%" margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
           <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
@@ -52,7 +53,7 @@ function DayBars({ rows, unit, axis }: { rows: Daily[]; unit: "usd" | "tokens"; 
           ))}
         </BarChart>
       </ResponsiveContainer>
-    </div>
+    </Reveal>
   );
 }
 
@@ -112,7 +113,7 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
           <SpendTable head="모델" total={total} rows={models.map((r) => ({ key: r.key, name: r.key, cost: r.cost_usd, calls: r.calls, input: r.input_tokens, output: r.output_tokens, tokens: r.input_tokens + r.output_tokens }))} />
           <SpendTable head="과제" total={total} rows={(costs.by_project ?? []).map((r) => ({ key: r.key, name: projName(r.key), cost: r.cost_usd, calls: r.calls, input: r.input_tokens, output: r.output_tokens, tokens: r.input_tokens + r.output_tokens }))} />
           <SpendTable head="비용을 낸 키" total={total} rows={payers.map((r) => ({ key: r.billed_to, name: r.billed_to === "team" ? "팀 공용 키" : `${payerName(r.billed_to)} 개인 키`, cost: r.cost_usd, calls: r.calls, tokens: r.tokens }))} />
-          <p className="border-t border-line px-5 py-3 text-xs leading-relaxed text-fg-muted max-md:px-4">
+          <p className="measure border-t border-line px-5 py-3 text-xs leading-relaxed text-fg-muted max-md:px-4">
             비용은 <code>core/telemetry.py</code> 의 모델별 단가로 계산한 추정치입니다. 모의(--mock) 실행은 0달러로 적고, PPT 화면 검수와 문서 읽기(MCP 서버 안의 호출)에 쓴 토큰은 들어 있지 않습니다.
           </p>
         </>

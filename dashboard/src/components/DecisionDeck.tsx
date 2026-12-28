@@ -9,7 +9,7 @@ import { api, dayWord, type BnList, type Bottleneck, type PendingAction } from "
 import { useAuth } from "../context/AuthContext";
 import { ReviseSheet } from "./GateSheets";
 import MobileBottomSheet from "./MobileBottomSheet";
-import { SWIPE_THRESHOLD, dampen, lockAxis, startsAtEdge, useUndo } from "./SwipeableRow";
+import { SWIPE_THRESHOLD, dampen, isFlick, lockAxis, startsAtEdge, useUndo } from "./SwipeableRow";
 import { motionToken } from "../lib/flip";
 import { prefersReducedMotion } from "../lib/motion";
 import { toMs } from "../lib/motionMath";
@@ -122,9 +122,11 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
   };
   const back = (v: number) => { const from = x; setX(0); settle(box.current, from, v, at); };
   const onEnd = (e: React.TouchEvent) => {
-    const go = axis.current === "x" && Math.abs(x) >= THROW;
+    const v = vel.current.at(e.timeStamp);
+    // 판단은 되돌릴 수 있어도 무게가 있다: 튕길 때도 문턱의 반은 밀어야 넘긴다
+    const go = axis.current === "x" && (Math.abs(x) >= THROW || (Math.abs(x) >= THROW / 2 && isFlick(x, v)));
     start.current = null; axis.current = null;
-    if (go && card) decide(card, x > 0 ? 1 : -1, x); else back(vel.current.at(e.timeStamp));
+    if (go && card) decide(card, x > 0 ? 1 : -1, x); else back(v);
   };
 
   const head = (c: DeckCard) => c.kind !== "bn" ? <PendingWord a={c.a} />

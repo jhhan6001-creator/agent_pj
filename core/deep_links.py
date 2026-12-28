@@ -1,4 +1,4 @@
-"""Platform 4.48.0 · Slack 알림의 AX 항목 링크 한 곳 (모바일 검토 1단계 3번).
+"""Platform 4.51.0 · Slack 알림의 AX 항목 링크 한 곳 (모바일 검토 1단계 3번).
 
 Slack 메시지의 [AX에서 보기]는 첫 화면이 아니라 그 과제 · 항목으로 바로 연다. 대시보드는 주소 뒤의 값을 읽어
 해당 화면 · 시트를 연다(layouts/AppShell.tsx, pages/ScheduleCalendarPage.tsx, components/UrgentTaskPanel.tsx).

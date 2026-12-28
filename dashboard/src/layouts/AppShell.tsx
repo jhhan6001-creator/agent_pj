@@ -34,7 +34,7 @@ export const hashToRoute = (h: string): Route => {
   if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2).split("?")[0]) };
   if (v.startsWith("research")) return { page: "research" };
   if (v.split("?")[0] === "history") return { page: "history", by: new URLSearchParams(v.split("?")[1]).get("by") || undefined };
-  const page = v.split("?")[0]; // 4.48.0: Slack 알림의 항목 링크는 뒤에 ?item= · ?task= 를 단다
+  const page = v.split("?")[0]; // 4.51.0: Slack 알림의 항목 링크는 뒤에 ?item= · ?task= 를 단다
   if (page === "projects" || page === "urgent" || page === "calendar" || page === "improve" || page === "models" || page === "more" || page === "office" || page === "settings") return { page };
   return { page: "home" };
 };
@@ -227,7 +227,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             Platform v{health.platform_version || health.version}{health.engine_version && ` · Engine v${health.engine_version}`}{health.mock && <span title="모의 LLM으로 실행 중"> · 모의</span>}</div>}
         </div>
       </aside>
-      <main className="min-w-0 flex-1 pb-24">{/* 아래 여백: 오른쪽 아래 AI 단추가 마지막 줄의 단추를 가리지 않게 */}
+      <main className="min-w-0 flex-1 pb-32">{/* 아래 여백: 오른쪽 아래 AI 단추(바닥에서 최대 40px + 높이 60px)가 마지막 줄의 단추를 가리지 않게 (4.49.0: 96 → 128px) */}
         <SessionExpiredBanner />
         <AccountNotice />
         {me?.preview && (

@@ -229,7 +229,7 @@ def notify_bottleneck(engine: Any, row: dict[str, Any], actor_email: str = "") -
     elements = [button("해소 처리", BOTTLENECK, action_value(id=row.get("id")), style="primary")]
     from .deep_links import calendar
 
-    link = calendar(engine.settings, str(row.get("id") or ""), str(row.get("reported_date") or ""))  # 4.48.0: 그 병목의 일정 시트
+    link = calendar(engine.settings, str(row.get("id") or ""), str(row.get("reported_date") or ""))  # 4.51.0: 그 병목의 일정 시트
     if link:
         elements.append(link_button(link))
     engine.notices.submit(owner, "bottleneck", text, slack_user_id=user["slack_user_id"],

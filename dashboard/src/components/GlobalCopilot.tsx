@@ -29,7 +29,7 @@ import {
 import type { Route } from "../layouts/AppShell";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
 import { useDialogFocus } from "../hooks/useDialogFocus";
-import { usePresence } from "../lib/motion";
+import { prefersReducedMotion, usePresence } from "../lib/motion";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useVisualViewport } from "../hooks/useVisualViewport";
 import { useDockFit } from "../hooks/useDockFit";
@@ -141,6 +141,24 @@ export default function GlobalCopilot({
   const [teaser, setTeaser] = useState(false);
   const [teaserFading, setTeaserFading] = useState(false);
   const [teaserLine, setTeaserLine] = useState("");
+  const eyeFollow = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const eye = e.currentTarget.querySelector<HTMLElement>(".cop-eye");
+    if (!eye || e.pointerType !== "mouse" || prefersReducedMotion()) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const k = (v: number, half: number) => Math.max(-3, Math.min(3, (v / half) * 3));
+    eye.style.transform = `translate(${k(e.clientX - (r.left + r.width / 2), r.width / 2).toFixed(2)}px, ${k(e.clientY - (r.top + r.height / 2), r.height / 2).toFixed(2)}px)`;
+  };
+  const eyeRest = (e: React.PointerEvent<HTMLButtonElement>) => { const eye = e.currentTarget.querySelector<HTMLElement>(".cop-eye"); if (eye) eye.style.transform = ""; };
+  // 4.49.0: 화면을 내려 읽는 동안에는 이름 글자를 접고 둥근 단추만 남긴다. 본문을 덮는 자리가 약 140px에서 60px로 준다
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    if (mobile) return;
+    let raf = 0;
+    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => setCompact(window.scrollY > 48)); };
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", on); };
+  }, [mobile]);
   const [nudge, setNudge] = useState<Nudge>("badge");
   const [viewTab, setViewTab] = useState(() => (projectId ? currentProjectView(projectId).tab : ""));
   // 4.2.0 상시 관심 지시
@@ -1067,11 +1085,12 @@ export default function GlobalCopilot({
                 <CloseButton onClick={hideTeaser} label="말풍선 닫기" className="" />
               </div>
             )}
-            <button type="button" data-copilot-open data-attention={needsAttention || undefined} onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) chatToFront(); else { chatToFront(); setOpen((v) => !v); } }}
+            <button type="button" data-copilot-open data-attention={needsAttention || undefined} data-compact={compact || undefined} onPointerMove={eyeFollow} onPointerLeave={eyeRest} onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) chatToFront(); else { chatToFront(); setOpen((v) => !v); } }}
               aria-label={named("AX 코파일럿 열기 (Ctrl/⌘+K)", badgeCount > 0 && `제안 ${badgeCount}건`, answers > 0 && `새 답변 ${answers}건`)} aria-expanded={open && !yielded}
               className="glass optical-orb copilot-launch press group relative flex items-center justify-center gap-2 rounded-full border border-line px-3 text-accent-strong xl:px-4">
-              <OpticalAperture size={27} state={open || anySending ? "focus" : "idle"} />
-              <span className="hidden text-t4 font-semibold xl:inline" aria-hidden="true">AX 코파일럿</span>
+              {/* 4.50.0: 마우스를 올리면 조리개가 손끝 쪽으로 최대 3px 다가간다(장식. 정밀 포인터에서만, 움직임 줄이기면 그대로) */}
+              <span className="cop-eye" aria-hidden><OpticalAperture size={27} state={open || anySending ? "focus" : "idle"} /></span>
+              <span className="cop-launch-name hidden text-t4 font-semibold xl:inline" aria-hidden="true">AX 코파일럿</span>
               {answers > 0 && <span className="led absolute bottom-0.5 right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
               {badgeCount > 0 && <span className="corner-n num" data-n={badgeCount} aria-hidden />}
             </button>

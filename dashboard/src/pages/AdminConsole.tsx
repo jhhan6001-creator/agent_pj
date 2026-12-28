@@ -214,7 +214,7 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
 
       {/* Engine 2.8: 팀장 PC 로컬 전용 개인별 업무 성향 메모리 */}
       <Card title="업무 성향 메모리" right={<ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={refreshProfiles}>모두 새로 정리</ActionButton>}>
-        <p className="px-5 pb-1 pt-3 text-sm text-fg-muted max-md:px-4">자주 쓰는 채널 · 잘하는 일 · 반복되는 병목처럼 일한 기록만 이 PC의 <code>{profiles?.profiles_dir ?? "workspace/_profiles"}</code> 에 모읍니다. 성격은 적지 않고 관리자만 볼 수 있습니다.</p>
+        <p className="measure px-5 pb-1 pt-3 text-sm text-fg-muted max-md:px-4">자주 쓰는 채널 · 잘하는 일 · 반복되는 병목처럼 일한 기록만 이 PC의 <code>{profiles?.profiles_dir ?? "workspace/_profiles"}</code> 에 모읍니다. 성격은 적지 않고 관리자만 볼 수 있습니다.</p>
         {!profiles ? <LoadState what="업무 성향 기록을" lost={lost} retry={load} rows={2} /> : profiles.items.length === 0 ? <Empty compact>아직 모은 기록이 없습니다. 「모두 새로 정리」를 누르면 지금까지의 활동으로 처음 정리합니다.</Empty>
           : <ul className="divide-y divide-line px-5 max-md:px-4">{profiles.items.map((p) => <ProfileRow key={p.email} p={p} onSave={(note) => saveLeadNote(p.email, note)} />)}</ul>}
       </Card>

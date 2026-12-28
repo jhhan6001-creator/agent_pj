@@ -1,12 +1,28 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.48.0 · Slack 알림 링크를 과제 · 항목 단위로 · Claude Code · 696be16(#129) 위 · claude/platform-4470-slack-deeplinks
+## Platform 4.51.0 · Slack 알림 링크를 과제 · 항목 단위로 · Claude Code · b7db936(#132) 위 · claude/platform-4470-slack-deeplinks
 
 모바일 UI/UX 검토 1단계 3번. 새 모듈 `core/deep_links.py`, 화면은 `layouts/AppShell.tsx`(주소 뒤 값 허용) · `pages/ScheduleCalendarPage.tsx`(`?item=&date=`) · `components/UrgentTaskPanel.tsx`(`?task=`)만 고쳤다. 모바일 검토의 나머지 1단계(햅틱 · 스와이프 등)는 다른 작업에서 같은 화면 파일을 고칠 수 있으니 병합 순서를 맞춘다.
 
-자동: `tests/test_platform_4480_slack_deeplinks.py` 4건, `tests/test_v0621.py` 링크 기대값 갱신. 대시보드 빌드 · 디자인 검사 통과.
+자동: `tests/test_platform_4510_slack_deeplinks.py` 4건, `tests/test_v0621.py` 링크 기대값 갱신. 대시보드 빌드 · 디자인 검사 통과.
 
 미검증: Slack 앱 안 브라우저에서 링크를 열 때 Cloudflare Access 로그인 뒤 주소 뒤 값이 유지되는지, 휴대폰에서 달력 시트가 바로 열리는지. 다음 행동: 배포 뒤 병목 하나를 등록해 [달력에서 보기]를 휴대폰 Slack에서 눌러 본다.
+
+## Platform 4.50.0 · 디자인 · 애니메이션 다듬기 · Claude Code · cb29cdb(#131) 위 · claude/platform-4500-motion-polish
+
+[ADR 058](adr/058-rare-moment-motion.md) · [Platform 이력](CHANGELOG_PLATFORM.md) 4.50.0. 대시보드만 바꿨다. 새 파일 `lib/reveal.ts` · `components/Reveal.tsx`, 움직임 규칙은 `motion-response.css` 4구역, 곡선은 `design-tokens.css` `--ease-spring`. 새 라이브러리 없음(사용자가 설치를 승인했으나 필요하지 않았다).
+
+자동: `tests/test_platform_4500_motion_polish.py` 5건, 전체 pytest 1,273건 통과 · 16건 건너뜀, `npm run build`, `design-lint --strict` 0건. 합성 자료와 Chromium 131로 캡처 157장 가로 넘침 0, 4.49.0 캡처와 픽셀 차이 0(배치 그대로), 조작 검사 실패 5건은 수정 전 main 과 같은 5건. 데스크 줄 지연(두 번째 묶음 120ms) · 0.9초 뒤 해제, 코파일럿 조리개 이동(최대 3px) · 복귀, 비용 그래프의 clip-path 해제를 브라우저에서 확인했다.
+
+미검증: 실제 휴대폰에서 튕기기 감도(650px/s), 실제 운영 자료에서 숫자가 바뀌는 빈도, Safari 의 `@starting-style`(17.5 이상) 표시, 할 일 완료 표시(합성 자료로 마지막 할 일을 끝내는 흐름은 돌리지 않음). 다음 행동: 배포 뒤 PC에서 데스크를 처음 열어 차례 등장을, 휴대폰에서 줄을 짧게 튕겨 처리를 확인한다.
+
+## Platform 4.49.0 · 레이아웃 · 가독성 1단계 · Claude Code · 696be16(#129) 위 · claude/platform-4490-layout-readability
+
+[Platform 이력](CHANGELOG_PLATFORM.md) 4.49.0. 대시보드만 바꿨다(코파일럿 단추 접기, `.measure` 설명 문단 폭, 손가락 화면 44px 규칙 `instruments.css` 32구역). 4.48.0 은 #130(Slack 알림 링크)이 쓰고 있어 4.49.0 으로 올렸다. 두 PR 은 대시보드 파일이 겹치지 않으며 버전 파일만 겹친다.
+
+자동: `tests/test_platform_4490_layout_readability.py` 3건, 전체 pytest 1,268건 통과 · 16건 건너뜀, `npm run build` 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 합성 자료와 Chromium 131로 캡처 157장 가로 넘침 0, 조작 검사 실패 5건은 수정 전 main(696be16)에서도 같은 5건이다. 내려 읽을 때 코파일럿 단추 폭 142 → 56px, 휴대폰 44px 미만 조작부 232 → 92개를 측정했다.
+
+미검증: 실제 휴대폰 · 태블릿(손가락 화면 판정과 버튼이 커진 줄의 배치), Windows 브라우저, 운영 배포. 다음 행동: 배포 뒤 PC에서 긴 화면을 내려 코파일럿 단추가 둥글게 접히는지, 휴대폰에서 과제 계획의 단계 버튼 · AI 칩을 눌러 본다.
 
 ## Platform 4.47.0 · 휴대폰 손맛 1단계 · Claude Code · 03e4cbd(#128) 위 · claude/mobile-stage1-haptics-swipe
 
