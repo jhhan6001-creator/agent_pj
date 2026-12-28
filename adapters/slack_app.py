@@ -322,6 +322,7 @@ class SlackAdapter:
         self.engine.dm_sender = self.dm_blocks   # 4.40.0: 개인 DM 정책 대기열이 이 함수로 보낸다
         self.engine.channel_poster = self.post_channel  # 4.41.0: 아침 브리핑 전용 채널 게시
         self.engine.file_sender = self.dm_file  # 4.44.0: 주간보고 초안 파일을 팀장 DM 에
+        self.engine.message_updater = self.update_message  # 4.45.0: 처리된 DM 을 결과로 고친다
         self.bridge = SlackBridge(self)
         self.spark = SlackSpark(self)
         self._register()
@@ -334,6 +335,9 @@ class SlackAdapter:
         from .slack_weekly import SlackWeekly
         self.weekly = SlackWeekly(self)  # 4.42.0: 주간업무보고 입력 · 과제 담당 지정
         self.weekly.register()
+        from .slack_actions import SlackActions
+        self.actions = SlackActions(self)  # 4.45.0: 승인 · 협조 요청 · 병목 DM 처리 버튼
+        self.actions.register()
 
     def _progress(self, client: Any, channel: str, thread_ts: str) -> "_Progress":
         return _Progress(client, channel, thread_ts, self._progress_msgs)

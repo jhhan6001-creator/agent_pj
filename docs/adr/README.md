@@ -55,3 +55,4 @@
 | [053 연구소 일정 시트 읽기 전용 동기화와 09:00 아침 브리핑](053-lab-sheet-sync-morning-briefing.md) | 시험 적용 |
 | [054 주간업무보고 과제 · 담당 지정과 Slack 입력 요청](054-weekly-report-items-slack-input.md) | 시험 적용 |
 | [055 주간업무보고 양식 등록과 PPT 초안](055-weekly-report-ppt-draft.md) | 시험 적용 |
+| [056 AX 알림 · 승인을 Slack DM 에서 처리](056-slack-dm-actions.md) | 시험 적용 |

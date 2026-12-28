@@ -691,6 +691,7 @@ class Engine:
         self.weekly = WeeklyReports(settings.db_path)
         self.weekly_flow = WeeklyFlow(self)
         self.file_sender: Any = None  # 4.44.0: Slack 어댑터가 채운다 (slack_user_id, path, filename, note) → {"ok"}
+        self.message_updater: Any = None  # 4.45.0: Slack 어댑터가 채운다 (channel, ts, text, blocks) → bool
         self.scheduler.register(Job("weekly_ask", "주간보고 입력 요청 (목)", self.weekly_flow.run_ask,
                                     at=parse_hhmm(settings.weekly_ask_time, "15:00"), days=(3,), catch_up_minutes=180))
         self.scheduler.register(Job("weekly_remind", "주간보고 미제출 재알림 (금)", self.weekly_flow.run_remind,
@@ -1739,6 +1740,7 @@ class Engine:
         self.changes.record(entity="gate", label=GATES.get(gate["kind"], {}).get("what", "승인 요청"), project_id=project_id,
                             entity_id=str(gate.get("run_id") or ""), title=plan.intent_summary, verb=verb,
                             summary=feedback or "")
+        self._slack_hook("gate_closed", project_id, gate, verb, self.changes.requester().name or "")
         # 게이트 해제
         project.pending_human_gate = None
         self.bb.save_project(project)
@@ -2119,6 +2121,18 @@ class Engine:
         project = self.bb.get_project(project_id)
         project.pending_human_gate = gate
         self.bb.save_project(project)
+        self._slack_hook("notify_gate", project_id, gate)
+
+    def _slack_hook(self, name: str, *args: Any, **kwargs: Any) -> None:
+        """Platform 4.45.0 (ADR 056): 승인 대기 DM 보내기 · 거두기. 실패해도 본 흐름은 막지 않는다."""
+        if getattr(self, "notices", None) is None:
+            return
+        try:
+            from . import slack_actions
+
+            getattr(slack_actions, name)(self, *args, **kwargs)
+        except Exception:  # noqa: BLE001
+            log.warning("Slack 처리 알림 실패: %s", name, exc_info=True)
 
     async def revise_ppt_slide(
         self, project_id: str, thread_id: str, feedback: str,

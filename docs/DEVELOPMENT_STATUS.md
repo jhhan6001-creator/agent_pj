@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.45.0 · AX 알림 · 승인을 Slack DM 에서 처리 · Claude Code · 793c410(#124) 위 · claude/platform-4450-slack-actions
+
+[ADR 056](adr/056-slack-dm-actions.md). 4.4 계획안의 「4.44 알림 · 승인 이관」 단계. 새 모듈 `core/slack_actions.py` · `adapters/slack_actions.py`. 표 변경 없음. 게이트 열림(`engine._set_gate`) · 결정(`engine.resume`)에 Slack 훅을, `notify_person` 에 블록 · ref 를 더했다.
+
+자동: `tests/test_platform_4450_slack_actions.py` 7건(가짜 Slack · 고정 시계 · 합성 과제). 전체 pytest는 PR 본문과 CI를 따른다.
+
+미검증: 실제 Slack에서 DM 버튼 · 기한 조율 창 · 승인 뒤 과제 스레드 결과 게시, 승인 권한자가 여럿일 때 동시 누름. 다음 행동: 배포 뒤 합성 과제로 승인 대기를 만들어 팀장 DM에서 [승인]을 눌러 보고, 협조 요청 하나를 Slack으로 수락해 본다.
+
 ## Platform 4.44.0 · 주간업무보고 양식 등록과 PPT 초안 · Claude Code · 449f559(#123) 위 · claude/platform-4430-weekly-deck
 
 [ADR 055](adr/055-weekly-report-ppt-draft.md). 새 모듈 `core/weekly_deck.py`, 새 표 `weekly_templates` · `weekly_drafts`. `weekly_status`(금 10:00)가 양식이 있으면 초안을 만들어 팀장 DM에 파일로 올린다.
