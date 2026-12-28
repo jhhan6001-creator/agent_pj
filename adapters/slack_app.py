@@ -321,7 +321,7 @@ class SlackAdapter:
         self.engine.alert_fn = self.alert_leads  # v0.61: 일일 비용 차단기 → 팀장 DM
         self.engine.dm_sender = self.dm_blocks   # 4.40.0: 개인 DM 정책 대기열이 이 함수로 보낸다
         self.engine.channel_poster = self.post_channel  # 4.41.0: 아침 브리핑 전용 채널 게시
-        self.engine.file_sender = self.dm_file  # 4.43.0: 주간보고 초안 파일을 팀장 DM 에
+        self.engine.file_sender = self.dm_file  # 4.44.0: 주간보고 초안 파일을 팀장 DM 에
         self.bridge = SlackBridge(self)
         self.spark = SlackSpark(self)
         self._register()
@@ -395,7 +395,7 @@ class SlackAdapter:
             return {"ok": False, "error": str(exc)[:300] or exc.__class__.__name__}
 
     async def dm_file(self, slack_user_id: str, path: Path, filename: str, note: str = "") -> dict[str, Any]:
-        """4.43.0: 개인 DM 에 파일 하나를 올린다 (files:write)."""
+        """4.44.0: 개인 DM 에 파일 하나를 올린다 (files:write)."""
         try:
             opened = await self.app.client.conversations_open(users=slack_user_id)
             channel = opened["channel"]["id"]
@@ -407,7 +407,7 @@ class SlackAdapter:
             return {"ok": False, "error": str(exc) or exc.__class__.__name__}
 
     async def fetch_file(self, file: dict[str, Any], max_bytes: int) -> tuple[str, bytes]:
-        """4.43.0: Slack 창(file_input)으로 받은 파일 한 개를 내려받는다 (files:read)."""
+        """4.44.0: Slack 창(file_input)으로 받은 파일 한 개를 내려받는다 (files:read)."""
         info = file
         if not (file.get("url_private_download") or file.get("url_private")):
             info = (await self.app.client.files_info(file=file["id"]))["file"]

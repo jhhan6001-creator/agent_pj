@@ -30,10 +30,10 @@ ITEM_MENU = "ax_weekly_item"       # 팀장 App Home: 이름 바꾸기 · 숨기
 ADD = "ax_weekly_add"              # 팀장 App Home: 과제 붙여 넣기 창 열기
 ADD_VIEW = "ax_weekly_add_view"
 RENAME_VIEW = "ax_weekly_rename_view"
-TEMPLATE = "ax_weekly_template"         # 4.43 팀장 App Home: 양식 올리기 창 열기
+TEMPLATE = "ax_weekly_template"         # 4.44 팀장 App Home: 양식 올리기 창 열기
 TEMPLATE_VIEW = "ax_weekly_template_view"
-IMPORT = "ax_weekly_import"             # 4.43 양식의 과제 머리 줄을 보고 과제로 가져오기
-DRAFT = "ax_weekly_draft"               # 4.43 지금 입력으로 초안 만들어 DM 으로 받기
+IMPORT = "ax_weekly_import"             # 4.44 양식의 과제 머리 줄을 보고 과제로 가져오기
+DRAFT = "ax_weekly_draft"               # 4.44 지금 입력으로 초안 만들어 DM 으로 받기
 MAX_TEMPLATE_BYTES = 30 * 1024 * 1024
 SKIP_HEADINGS = ("기타",)
 MAX_MODAL_ITEMS = 12
@@ -265,7 +265,7 @@ class WeeklyFlow:
         self._remember_dm(week, ref)
         return f"재알림 {sent}명" + (f" · 부재 {skipped}명 건너뜀" if skipped else "")
 
-    # ------------------------------------------------------------------ 4.43 양식 · 초안
+    # ------------------------------------------------------------------ 4.44.0 양식 · 초안 (계획안 4.43 단계)
     @property
     def weekly_dir(self) -> Path:
         return Path(self.engine.settings.data_dir) / "weekly"

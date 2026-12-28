@@ -193,7 +193,7 @@ class SlackWeekly:
             await ack()
             await self._home(client, user)
 
-        # ---------------------------------------------------------------- 4.43 양식 · 초안
+        # ---------------------------------------------------------------- 4.44.0 양식 · 초안 (계획안 4.43 단계)
         @app.action(TEMPLATE)
         async def open_template(ack: Any, body: dict, client: Any) -> None:
             await ack()

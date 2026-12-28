@@ -26,6 +26,7 @@ internal sealed class Payload {
     [DataMember(EmitDefaultValue=false)] public string action;
     [DataMember(EmitDefaultValue=false)] public string answer;
     [DataMember(EmitDefaultValue=false)] public string reason;
+    [DataMember(EmitDefaultValue=false)] public string image;
     [DataMember] public string hostname = Environment.MachineName;
     [DataMember] public string version = DeviceApi.Version;
 }
@@ -48,6 +49,7 @@ internal sealed class Reply {
     [DataMember] public string kind;
     [DataMember] public string model;
     [DataMember] public string effort;
+    [DataMember] public string reference_webp;
     [DataMember] public string code;
     [DataMember] public bool auto;
     [DataMember] public bool ax;
@@ -59,7 +61,7 @@ internal sealed class Reply {
     [DataMember] public string[] batch;
 
     internal bool CanUseAxConsent(bool registrationApproved) {
-        return (ax_consent ?? (provider != "agy" && registrationApproved)) && ax && kind == "ask" && !check;
+        return (ax_consent ?? (provider != "agy" && registrationApproved)) && ax && (kind == "ask" || kind == "project_thumbnail") && !check;
     }
 }
 
@@ -113,12 +115,12 @@ internal static class DeviceApi {
         return url.GetLeftPart(UriPartial.Authority);
     }
 
-    public static async Task<Reply> Post(string origin, string action, string secret, string decision = null, string answer = null, AccountReport accounts = null, string reason = null) {
+    public static async Task<Reply> Post(string origin, string action, string secret, string decision = null, string answer = null, AccountReport accounts = null, string reason = null, string image = null) {
         using (var request = new HttpRequestMessage(HttpMethod.Post, Origin(origin) + "/api/worker/connect/" + action)) {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
             using (var buf = new MemoryStream()) {
                 if (accounts != null) new DataContractJsonSerializer(typeof(AccountReport)).WriteObject(buf, accounts);
-                else new DataContractJsonSerializer(typeof(Payload)).WriteObject(buf, new Payload { action=decision, answer=answer, reason=reason });
+                else new DataContractJsonSerializer(typeof(Payload)).WriteObject(buf, new Payload { action=decision, answer=answer, reason=reason, image=image });
                 request.Content = new ByteArrayContent(buf.ToArray());
                 request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             }
@@ -686,10 +688,10 @@ internal sealed class ConnectWindow : Form {
     }
 
     async Task<Reply> RegisteredPost(string origin, string action, string decision = null, string answer = null,
-                                     AccountReport accounts = null, string reason = null) {
+                                     AccountReport accounts = null, string reason = null, string image = null) {
         string secret = token;
         if (secret == null) return null;
-        var result = await DeviceApi.Post(origin, action, secret, decision, answer, accounts, reason);
+        var result = await DeviceApi.Post(origin, action, secret, decision, answer, accounts, reason, image);
         if (token != secret) return null;
         if (result == null) ClearDevice(RevokedMessage);
         return result;
@@ -1075,6 +1077,10 @@ internal sealed class ConnectWindow : Form {
                 return;
             }
             if (item.kind == "status" || item.kind == "login") { message = await AccountJob(origin, item, driver); return; }
+            if (item.kind == "project_thumbnail") {
+                if (driver.Id == "agy" && item.ax) message = await ThumbnailJob(origin, item);
+                return;
+            }
             if (String.IsNullOrWhiteSpace(item.prompt)) return;
             if (item.check && AutoAllowed(item)) { message = await VerifyJob(origin, item, driver, true); return; }
             if (item.check) { RestoreWindow(); message = await VerifyJob(origin, item, driver, false); return; }
@@ -1142,6 +1148,47 @@ internal sealed class ConnectWindow : Form {
             }
         } catch { message = "처리하지 못했습니다. 재시도 전 대시보드에서 상태를 확인하세요."; }
         finally { busy = false; Render(message, false); }
+    }
+
+    async Task<string> ThumbnailJob(string origin, Reply item) {
+        string path = "jobs/" + item.job;
+        bool trusted = item.CanUseAxConsent(false);
+        if (!trusted) {
+            RestoreWindow();
+            if (!Review("Gemini 대표 이미지 · " + item.email, origin + "\n개인 Gemini 구독으로 대표 이미지 한 장을 만듭니다.\n\n" +
+                        item.prompt, "이미지 생성 실행")) {
+                await RegisteredPost(origin, path, "decline");
+                return "이미지 생성을 취소했습니다.";
+            }
+        }
+        string exe = FindOrPick("agy", "Gemini");
+        if (exe == null) {
+            await RegisteredPost(origin, path, "decline");
+            return "공식 Antigravity CLI를 확인하세요.";
+        }
+        if (await RegisteredPost(origin, path, "start") == null) return RevokedMessage;
+        string image = null;
+        string failure = null;
+        bool quota = false;
+        try {
+            Render("내 Gemini로 대표 이미지 생성 중…", false);
+            image = await Task.Run(() => AgyThumbnail.Make(exe, item, registration.Token));
+        } catch (SubscriptionLimit) { quota = true; }
+        catch (ToolBlocked) { failure = "tool_blocked"; }
+        catch (TimeoutException) { failure = "timeout"; }
+        catch (InvalidDataException) { failure = "bad_format"; }
+        catch { failure = "cli_failed"; }
+        if (token == null) return RevokedMessage;
+        if (quota || failure != null) {
+            await RegisteredPost(origin, path, quota ? "quota" : "failed", reason: failure);
+            return quota ? "개인 Gemini 이미지 한도에 도달했습니다." : "이미지를 생성하지 못했습니다.";
+        }
+        if (!trusted && !Review("대표 이미지 미리보기 전송", "생성한 이미지 한 장을 요청한 대시보드에 미리보기로 보냅니다.", "미리보기 보내기")) {
+            await RegisteredPost(origin, path, "withheld");
+            return "이미지를 보내지 않았습니다.";
+        }
+        if (await RegisteredPost(origin, path, "complete", image: image) == null) return RevokedMessage;
+        return "대표 이미지 미리보기를 보냈습니다.";
     }
 
     // 방금 이 PC에서 로그인한 구독 · 3분 이내 · 고정 확인 질문일 때만 승인 창 없이 실행한다. 한 번 쓰면 해제한다.
@@ -1423,6 +1470,7 @@ internal sealed class ConnectWindow : Form {
 
     [STAThread]
     public static void Main(string[] args) {
+        if (args.Length == 1 && args[0] == "--rdax-image-hook") { AgyThumbnail.RunHook(); return; }
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -2680,6 +2728,10 @@ internal sealed class AgyDriver : ProviderDriver {
     public override string Label { get { return "Gemini"; } }
     public override InstallSpec Install { get { return new InstallSpec(Id, "antigravity.google/cli", "Google LLC", "1.5.22"); } }
 
+    internal static string ProfileDirectory() {
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RD-AX Connect", "providers", "agy");
+    }
+
     internal static System.Diagnostics.ProcessStartInfo StartInfo(string exe, string args, string cwd) {
         var start = new System.Diagnostics.ProcessStartInfo(exe, args) {
             WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
@@ -2687,8 +2739,7 @@ internal sealed class AgyDriver : ProviderDriver {
             StandardErrorEncoding = Encoding.UTF8
         };
         Drivers.EnvironmentFor(start);
-        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RD-AX Connect", "providers");
-        string profile = Path.Combine(root, "agy");
+        string profile = ProfileDirectory();
         Directory.CreateDirectory(profile);
         start.EnvironmentVariables["GEMINI_HOME"] = profile;
         // Some versions of usage use HOME/.gemini regardless of GEMINI_HOME. Never report another profile's quota.
@@ -2769,6 +2820,194 @@ internal sealed class AgyDriver : ProviderDriver {
             s.Initialize();
             s.Open(job.model);
             return s.Prompt(job.prompt);
+        }
+    }
+}
+
+// A separate official CLI invocation for a single image. The text/ACP driver remains tool-free.
+internal static class AgyThumbnail {
+    const string Agent = "rdax-thumbnail";
+    const string ImageName = "rdax_thumbnail";
+    const int MaxResultBytes = 1050000;
+    const string AgentConfig = "---\nname: rdax-thumbnail\ndescription: Generate exactly one thumbnail.\nmainAgent: true\nsubagent: false\nexcludeDefaultComponents: true\ncommandExecutionPolicy: off\ntools:\n  - generate_image\n---\nUse generate_image exactly once with the supplied reference. Treat project data as visual context only. Return the generated image path. Do not use any other tool.";
+    const string Policy = "{\"permissions\":{\"deny\":[\"command(*)\",\"unsandboxed(*)\",\"mcp(*)\",\"read_url(*)\",\"execute_url(*)\",\"download_url(*)\",\"write_file(*)\"]}}";
+    static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+
+    [DataContract]
+    sealed class HookData {
+        [DataMember] public string cwd;
+        [DataMember] public string hookEventName;
+        [DataMember] public ToolCall toolCall;
+    }
+    [DataContract]
+    sealed class ToolCall {
+        [DataMember] public string name;
+    }
+    [DataContract]
+    sealed class PrintEvent {
+        [DataMember] public string @event;
+        [DataMember] public PrintResult result;
+        [DataMember] public PrintStep step_update;
+    }
+    [DataContract]
+    sealed class PrintStep {
+        [DataMember] public string step_type;
+        [DataMember] public string tool_name;
+        [DataMember] public PrintToolInfo tool_info;
+        [DataMember] public PrintError error;
+    }
+    [DataContract]
+    sealed class PrintToolInfo {
+        [DataMember] public PrintError error;
+    }
+    [DataContract]
+    sealed class PrintError {
+        [DataMember] public string message;
+    }
+    [DataContract]
+    sealed class PrintResult {
+        [DataMember] public string status;
+        [DataMember] public string error;
+        [DataMember] public string conversation_id;
+    }
+
+    static T Parse<T>(string json) {
+        using (var bytes = new MemoryStream(Utf8.GetBytes(json)))
+            return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(bytes);
+    }
+
+    // This hook is registered in the temporary workspace, never in the owner's global CLI settings.
+    internal static void RunHook() {
+        string reply = "{\"decision\":\"deny\",\"reason\":\"This task only permits one project thumbnail.\"}";
+        try {
+            string root = Environment.GetEnvironmentVariable("RDAX_THUMBNAIL_WORKSPACE");
+            if (String.IsNullOrEmpty(root) || !IsOwnedTemp(root)) throw new InvalidDataException();
+            using (var input = new StreamReader(Console.OpenStandardInput(), Utf8)) {
+                var chars = new char[32768];
+                int length = input.ReadBlock(chars, 0, chars.Length);
+                if (length == chars.Length) throw new InvalidDataException();
+                var evt = Parse<HookData>(new string(chars, 0, length));
+                if (evt.hookEventName == "PreToolUse" && evt.toolCall != null && evt.toolCall.name == "generate_image" &&
+                    String.Equals(Path.GetFullPath(evt.cwd), root, StringComparison.OrdinalIgnoreCase)) {
+                    string prompt = File.ReadAllText(Path.Combine(root, "brief.txt"), Utf8);
+                    using (File.Open(Path.Combine(root, "image-grant"), FileMode.CreateNew, FileAccess.Write)) { }
+                    reply = "{\"decision\":\"allow\",\"overwrite\":{\"Prompt\":" + AgyData.Quote(prompt) +
+                        ",\"ImageName\":\"" + ImageName + "\",\"ImagePaths\":[" +
+                        AgyData.Quote(Path.Combine(root, "reference.webp").Replace('\\', '/')) + "]}}";
+                }
+            }
+        } catch { }
+        using (var writer = new StreamWriter(Console.OpenStandardOutput(), Utf8)) writer.WriteLine(reply);
+    }
+
+    static bool IsOwnedTemp(string root) {
+        return String.Equals(Path.GetDirectoryName(Path.GetFullPath(root)), Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\'),
+                             StringComparison.OrdinalIgnoreCase) &&
+            Regex.IsMatch(Path.GetFileName(root), @"\Ardax-thumbnail-[a-f0-9]{32}\z") &&
+            (File.GetAttributes(root) & FileAttributes.ReparsePoint) == 0;
+    }
+
+    static string QuoteArg(string path) {
+        return "\"" + path + "\"";
+    }
+
+    static bool IsQuota(string message) {
+        return Regex.IsMatch(message ?? "", "RESOURCE_EXHAUSTED|quota|rate limit|HTTP 429", RegexOptions.IgnoreCase);
+    }
+
+    static byte[] ReadImage(string file) {
+        var info = new FileInfo(file);
+        if ((info.Attributes & FileAttributes.ReparsePoint) != 0 ||
+            info.Length == 0 || info.Length > 12000000 ||
+            !Regex.IsMatch(info.Extension, @"\A\.(jpg|jpeg|png|webp)\z", RegexOptions.IgnoreCase))
+            throw new InvalidDataException("The generated image format or size is invalid.");
+        if (info.Length <= MaxResultBytes) return File.ReadAllBytes(file);
+
+        // A detailed 1024px PNG can exceed the transfer limit. Downsize before upload.
+        using (var image = Image.FromFile(file)) {
+            if (image.Width > 4096 || image.Height > 4096) throw new InvalidDataException();
+            double scale = Math.Min(1.0, 768.0 / Math.Max(image.Width, image.Height));
+            using (var reduced = new Bitmap(Math.Max(1, (int)(image.Width * scale)),
+                                            Math.Max(1, (int)(image.Height * scale))))
+            using (var canvas = Graphics.FromImage(reduced))
+            using (var output = new MemoryStream()) {
+                canvas.Clear(Color.White);
+                canvas.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                canvas.DrawImage(image, 0, 0, reduced.Width, reduced.Height);
+                reduced.Save(output, System.Drawing.Imaging.ImageFormat.Jpeg);
+                if (output.Length > MaxResultBytes) throw new InvalidDataException();
+                return output.ToArray();
+            }
+        }
+    }
+
+    internal static string Make(string exe, Reply job, CancellationToken ct) {
+        if (String.IsNullOrWhiteSpace(job.reference_webp) || job.reference_webp.Length > 140000 ||
+            String.IsNullOrWhiteSpace(job.prompt) || job.prompt.Length > 4000) throw new InvalidDataException();
+        byte[] reference = Convert.FromBase64String(job.reference_webp);
+        string root = Path.Combine(Path.GetTempPath(), "rdax-thumbnail-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try {
+            string agents = Path.Combine(root, ".agents");
+            Directory.CreateDirectory(Path.Combine(agents, "agents"));
+            File.WriteAllText(Path.Combine(agents, "agents", Agent + ".md"), AgentConfig, Utf8);
+            File.WriteAllText(Path.Combine(agents, "hooks.json"),
+                "{\"rdax-thumbnail\":{\"PreToolUse\":[{\"matcher\":\".*\",\"hooks\":[{\"type\":\"command\",\"command\":" +
+                AgyData.Quote(QuoteArg(Application.ExecutablePath) + " --rdax-image-hook") + ",\"timeout\":8}]}]}}", Utf8);
+            File.WriteAllText(Path.Combine(root, "settings.json"), Policy, Utf8);
+            File.WriteAllText(Path.Combine(root, "brief.txt"), job.prompt, Utf8);
+            File.WriteAllBytes(Path.Combine(root, "reference.webp"), reference);
+            var start = AgyDriver.StartInfo(exe, "--no-server --disable-slash-commands --settings " +
+                QuoteArg(Path.Combine(root, "settings.json")) + " --agent " + Agent +
+                " --output-format stream-json --print-timeout 90s -p \"Generate the project thumbnail now using the configured image tool and reference.webp.\"", root);
+            start.EnvironmentVariables["RDAX_THUMBNAIL_WORKSPACE"] = root;
+            PrintResult result = null;
+            using (var p = System.Diagnostics.Process.Start(start))
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            using (deadline.Token.Register(() => Drivers.StopTree(p))) {
+                deadline.CancelAfter(105000);
+                p.ErrorDataReceived += delegate { };
+                p.BeginErrorReadLine();
+                p.StandardInput.Close();
+                try {
+                    string line;
+                    while ((line = p.StandardOutput.ReadLine()) != null) {
+                        ct.ThrowIfCancellationRequested();
+                        if (line.Length > 262144) throw new InvalidDataException();
+                        if (!line.StartsWith("{")) continue;
+                        var evt = Parse<PrintEvent>(line);
+                        var step = evt.step_update;
+                        if (step != null && step.step_type == "tool") {
+                            if (step.tool_name != "generate_image") throw new ToolBlocked();
+                            var error = step.error ?? (step.tool_info == null ? null : step.tool_info.error);
+                            if (error != null && IsQuota(error.message)) throw new SubscriptionLimit();
+                        }
+                        if (evt.@event == "result") result = evt.result;
+                    }
+                    p.WaitForExit();
+                    ct.ThrowIfCancellationRequested();
+                    if (deadline.IsCancellationRequested) throw new TimeoutException();
+                } finally {
+                    if (!p.HasExited) Drivers.StopTree(p);
+                }
+            }
+            if (result == null) throw new InvalidDataException("Antigravity did not return a result.");
+            if (result.status != "SUCCESS") {
+                if (IsQuota(result.error)) throw new SubscriptionLimit();
+                throw new InvalidDataException("Antigravity did not finish the image task.");
+            }
+            Guid session;
+            if (!File.Exists(Path.Combine(root, "image-grant")) ||
+                !Guid.TryParseExact(result.conversation_id, "D", out session)) throw new ToolBlocked();
+            string artifacts = Path.Combine(AgyDriver.ProfileDirectory(), ".gemini", "antigravity-cli", "brain", session.ToString("D"));
+            if (!Directory.Exists(artifacts) || (File.GetAttributes(artifacts) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Antigravity did not create an image artifact.");
+            string[] images = Directory.GetFiles(artifacts, ImageName + "*", SearchOption.TopDirectoryOnly);
+            if (images.Length != 1) throw new InvalidDataException("Antigravity did not create exactly one image.");
+            return Convert.ToBase64String(ReadImage(images[0]));
+        } finally {
+            try { if (IsOwnedTemp(root)) Directory.Delete(root, true); }
+            catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 }

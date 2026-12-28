@@ -2339,7 +2339,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/api/admin/weekly/status", dependencies=[Depends(need("manage_users_permissions"))])
     async def weekly_status(week: str = "") -> dict[str, Any]:
-        """제출 현황과 들어온 값 (4.43 보고서 취합의 입력)."""
+        """제출 현황과 들어온 값 (4.44.0 보고서 초안의 입력)."""
         wk = _report_week(week)
         return {**engine.weekly.status(wk), "due": engine.weekly_flow.deadline_text(wk),
                 "items": engine.weekly.items(), "entries": engine.weekly.entries(wk)}
@@ -2357,7 +2357,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         team_change("weekly_lock", "주간보고 확정", wk.isoformat(), change_log.switched("확정", before, after, ("열림", "확정")))
         return engine.weekly.status(wk)
 
-    # ---------------------------------------------------------------- 4.43.0 주간보고 양식 · 초안 (ADR 055)
+    # ---------------------------------------------------------------- 4.44.0 주간보고 양식 · 초안 (ADR 055)
     def _template_public(tpl: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
         if tpl is None:
             return None

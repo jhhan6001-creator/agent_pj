@@ -1,6 +1,6 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.43.0 · 주간업무보고 양식 등록과 PPT 초안 · Claude Code · 1e4350f(#122) 위 · claude/platform-4430-weekly-deck
+## Platform 4.44.0 · 주간업무보고 양식 등록과 PPT 초안 · Claude Code · 449f559(#123) 위 · claude/platform-4430-weekly-deck
 
 [ADR 055](adr/055-weekly-report-ppt-draft.md). 새 모듈 `core/weekly_deck.py`, 새 표 `weekly_templates` · `weekly_drafts`. `weekly_status`(금 10:00)가 양식이 있으면 초안을 만들어 팀장 DM에 파일로 올린다.
 
@@ -9,6 +9,12 @@
 자동: `tests/test_platform_4430_weekly_deck.py` 8건, 저장 주소 검사에 새 주소 3개를 분류했다. 전체 pytest는 PR 본문과 CI를 따른다.
 
 미검증: 실제 Slack 파일 입력 창 · DM 파일 업로드, PowerPoint에서 연 초안의 줄 넘침. 다음 행동: 배포 뒤 App Home에서 양식을 올리고 [양식의 과제 가져오기] → 담당자 지정 → [초안 받기]로 빈 초안 모양을 확인한다.
+
+## Platform 4.43.0 · Engine 4.12.0 · Connect 0.14.0 · 개인 Gemini 대표 이미지 · Codex · 1e4350f 기반
+
+- 팀 Gemini 이미지 API는 운영 키의 무료 티어 한도 0으로 요청이 거절됐다. 본인 PC의 등록 Antigravity 계정으로 합성 LED 광학 모듈을 실제 생성했다. Connect의 이미지 전용 실행기에서도 생성된 합성 이미지를 확인했다. Google이 이미지 사용 한도를 반환하면 대시보드에서 안내한다.
+- 내 Gemini 버튼은 로그인된 본인 PC의 승인 설정을 따른다. 임시 작업 폴더에서 지정한 Nano Banana 도구와 예시만 쓰고 생성 결과를 미리보기로 전달한다. 적용은 기존 썸네일 저장을 사용한다. [설계 기록](adr/051-project-image-preview.md)
+- Connect 소스 업데이트가 적용된 본인 기기에서 운영 화면을 열어 합성 과제의 생성·미리보기·저장을 대조한다. 다른 팀원의 실제 기기 및 로그인은 별도 확인 범위다.
 
 ## Platform 4.42.0 · 주간업무보고 과제 · 담당 지정과 Slack 입력 요청 · Claude Code · 4.41.0(#121) 위 · claude/platform-4420-weekly-input
 

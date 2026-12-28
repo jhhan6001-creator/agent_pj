@@ -3,7 +3,7 @@
 선행연구팀 주간업무보고는 사람별이 아니라 과제별(계획 / 실적 2단)이다. 팀장이 「보고 과제」와 담당자를 정해 두면,
 목요일 15:00 에 담당자마다 Slack DM 으로 맡은 과제의 지난주 계획을 보여 주고 실적과 다음 주 계획을 받는다.
 금요일 09:00 에 아직 내지 않은 사람에게 한 번 다시 알리고, 10:00 에 팀장에게 제출 현황을 보낸다.
-과제별 PPT 초안(4.43, core/weekly_deck.py)은 이 입력을 그대로 쓴다.
+과제별 PPT 초안(4.44.0, core/weekly_deck.py)은 이 입력을 그대로 쓴다.
 
   report_items    보고 과제: 이름 · 순서 · 담당자(이메일 목록) · 연결 AX 과제(선택) · 고객 꼬리표 · 사용 여부
   weekly_entries  (보고 주차 = 그 주 금요일, 과제, 작성자) 하나에 실적 · 다음 주 계획 한 벌. 고쳐 쓰면 덮어쓴다.
@@ -242,7 +242,7 @@ class WeeklyReports:
                        (week.isoformat(), item_id, em, result, plan, now, via[:20]))
         return self.entries(week, email=em)
 
-    # ------------------------------------------------------------------ 4.43 양식 · 초안
+    # ------------------------------------------------------------------ 4.44.0 양식 · 초안 (계획안 4.43 단계)
     def add_template(self, *, filename: str, stored_path: str, sha256: str, analysis: dict[str, Any],
                      by: str = "") -> dict[str, Any]:
         tid = f"wt_{uuid.uuid4().hex[:10]}"
