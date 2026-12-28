@@ -1,6 +1,6 @@
 // Platform 1.7.0 모바일 전용 「오늘의 판단함」 — 승인 대기 · 보완 필요 · 병목 확인 건을 한 장씩 넘기는 카드
 //  - 엄지 영역 하단 버튼 [보완 요청]/[승인] (병목은 [팀장 개입]/[해소]) 또는 좌우 스와이프
-//  - 되돌리기 어려운 처리는 5초 [실행 취소] 토스트 뒤에 서버에 확정 + 미세 진동(navigator.vibrate(10))
+//  - 되돌리기 어려운 처리는 5초 [실행 취소] 토스트 뒤에 서버에 확정 + 진동(승인 · 해소는 success, 보완 · 개입 · 다음은 confirm — lib/haptics.ts)
 //  - 화면 끝 24px 에서 시작한 몸짓과 대각선 이동은 받지 않는다(iOS 뒤로가기 · 세로 스크롤 우선)
 //  - 4.30.0 (ADR 050): 뒤에 남은 장의 가장자리가 보인다. 밀거나 단추를 누르면 카드가 그쪽으로 빠지고 다음 장이 올라온다.
 //    손을 놓았는데 모자라면 밀던 속도를 이어받아 제자리로 돌아온다. 여는 단추는 휴대폰 현황의 채운 단추 하나다
@@ -16,6 +16,7 @@ import { toMs } from "../lib/motionMath";
 import { requestProjectTab } from "../lib/copilotBus";
 import { pendingTab, pendingWhy } from "../lib/homeSignals";
 import { leave, settle, Velocity } from "../lib/spring";
+import { haptic } from "../lib/haptics";
 import { IconApprove } from "./icons/AxIcons";
 import { PendingWord } from "./ListRows";
 import { ProjectThumb, ProjectTag } from "./ProjectThumb";
@@ -42,7 +43,6 @@ const departs = (c: DeckCard, dir: 1 | -1) => (dir > 0 ? c.kind !== "review" : c
 const THROW = SWIPE_THRESHOLD * 1.2;
 const at = (x: number) => `translate3d(${x}px,0,0) rotate(${x / 40}deg)`;
 
-const vibrate = () => { try { navigator.vibrate?.(10); } catch { /* 지원 안 함 */ } };
 
 export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
   pending: PendingAction[]; bn: BnList | null; toast: Toast; onOpen: (id: string) => void; reload: () => void;
@@ -75,7 +75,7 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
   const openPending = (a: PendingAction) => { setOpen(false); requestProjectTab(a.project_id, pendingTab(a)); onOpen(a.project_id); };
   const next = (c: DeckCard) => setSkipped((s) => [...s, c.key]);
   const right = (c: DeckCard) => {
-    vibrate();
+    haptic(c.kind === "review" ? "confirm" : "success");
     if (c.kind === "gate") undo.schedule(c.key, `'${c.a.project_name}' 승인`, async () => {
       const r = await api.approve(c.a.project_id);
       toast(`승인했습니다${r.slack_delivery?.status === "queued" ? " · Slack 스레드 알림을 보내는 중입니다" : ""}.`, "ok");
@@ -87,7 +87,7 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
     else openPending(c.a);
   };
   const left = (c: DeckCard) => {
-    vibrate();
+    haptic("confirm");
     if (c.kind === "gate") setRevise(c.a);
     else if (c.kind === "bn" && c.b.status !== "escalated") undo.schedule(c.key, `'${c.b.title}' 팀장 개입 요청`, async () => {
       await api.updateBottleneck(c.b.id, { status: "escalated" });

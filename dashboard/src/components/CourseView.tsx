@@ -9,6 +9,7 @@ import { stationAt, STATION_LABEL, type StationState } from "../lib/course";
 import { named } from "../lib/text";
 import type { MarkShape } from "./Glyphs";
 import { Soft, Word, type WordTone } from "./ui";
+import { haptic } from "../lib/haptics";
 
 export interface CourseStop {
   key: string; label: string; state: StationState;
@@ -61,7 +62,7 @@ export default function CourseView({ kind, gps = kind, label, stops, at, goal, e
     if (e.pointerType === "mouse" || !drag.current) return;
     const b = e.currentTarget.getBoundingClientRect();
     const i = stationAt(e.clientX - b.left, b.width, cols, goal ? n + 1 : n);
-    if (i !== shown) { setProbe(i); try { navigator.vibrate?.(5); } catch { /* 지원하지 않는 기기 */ } }
+    if (i !== shown) { setProbe(i); haptic("tick"); }
   };
   const drop = () => { drag.current = false; };
   const hold = (i: number) => ({ ...read(i), ...(mobile && { onBlur: undefined }) }); // 휴대폰은 고른 단계를 아래 단추로 여는 동안 붙들고 있는다

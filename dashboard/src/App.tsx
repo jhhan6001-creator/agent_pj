@@ -33,6 +33,7 @@ import { useAuth } from "./context/AuthContext";
 import { ProjectsProvider } from "./context/ProjectsContext";
 import MorePage from "./pages/MorePage";
 import { UndoProvider } from "./components/SwipeableRow";
+import { haptic } from "./lib/haptics";
 import AskHost from "./components/AskHost";
 import { useMobileReconnect } from "./hooks/useMobileReconnect";
 
@@ -86,6 +87,7 @@ export default function App() {
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "info") => {
     const id = Date.now() + Math.random();
+    if (tone === "err") haptic("warn"); // 4.47.0: 실패는 휴대폰에서 짧게 두 번 떨린다(지원 기기만)
     setToasts((t) => [...t, { id, text: clean(text), tone }]);
     window.setTimeout(() => dismissToast(id), TOAST_MS);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

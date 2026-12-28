@@ -9,6 +9,7 @@ import { api, pickLabel, type Bottleneck, type Project } from "../api/client";
 import MobileBottomSheet from "./MobileBottomSheet";
 import { SegChoice } from "./SegTabs";
 import { Word } from "./ui";
+import { haptic } from "../lib/haptics";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
@@ -190,7 +191,7 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
     s.onend = () => { window.clearInterval(timer.current); setRec(false); };
     r.current = s;
     try { s.start(); } catch { return; }
-    try { navigator.vibrate?.(10); } catch { /* 지원 안 함 */ }
+    haptic("select");
     setRec(true); setLeft(LIMIT_S);
     const t0 = Date.now();
     timer.current = window.setInterval(() => {

@@ -17,6 +17,7 @@ import { markAccepted } from "../lib/aiActivity";
 import { sentence } from "../lib/dialogText";
 import { projectStatus, statusMeta } from "../lib/homeSignals";
 import { useVisualViewport } from "../hooks/useVisualViewport";
+import { haptic } from "../lib/haptics";
 
 const OPEN_EVENT = "rdax:open-mobile-ai";
 const NEW = "__new";
@@ -51,7 +52,6 @@ const TOOLS: { id: QuickToolAction; label: string; icon: AxIconType; perm?: Perm
 ];
 
 const nameOf = (p: Project) => p.project_name || "제목 미정 과제";
-const buzz = (ms: number | number[]) => { try { navigator.vibrate?.(ms); } catch { /* 지원 안 함 */ } };
 
 /** 고른 과제의 지금 상태 한 줄. 지시를 보내기 전에 알아야 할 것만 적는다 */
 function TargetNote({ p }: { p: Project | null }) {
@@ -109,7 +109,7 @@ export default function MobileAiCommandSheet({ open, onClose, projects, initialP
   }, [prompt, open]);
 
   const applyChip = (text: string) => {
-    buzz(6);
+    haptic("tick");
     setPrompt((prev) => (prev.trim() ? `${prev.trim()}\n${text}` : text));
     requestAnimationFrame(() => area.current?.focus());
   };
@@ -138,7 +138,7 @@ export default function MobileAiCommandSheet({ open, onClose, projects, initialP
         toast(`「${target ? nameOf(target) : "과제"}」 지시를 접수했습니다. 진행 단계는 오늘 화면에서 볼 수 있습니다.`, "ok");
       }
       if (aiStarted && openPid) markAccepted(openPid);
-      buzz([10, 28, 10]);
+      haptic("success");
       setPrompt("");
       onClose();
       onSent(openPid, isNew);

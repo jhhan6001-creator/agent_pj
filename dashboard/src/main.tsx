@@ -13,6 +13,7 @@ import "./styles/motion-response.css"; // 4.30.0 광점 하나: 아이콘 · 단
 import App from "./App";
 import PageBoundary from "./components/PageBoundary";
 import { keepFocus } from "./lib/keepFocus";
+import "./lib/install"; // 4.47.0: Android 설치 제안을 앱이 뜨자마자 받아 둔다(더보기의 설치 카드가 쓴다)
 import { AuthProvider } from "./context/AuthContext";
 
 // v0.85: 글자 크기 [기본 15px | 크게 17px] — 첫 화면부터 적용 (깜빡임 방지)
