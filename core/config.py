@@ -92,6 +92,16 @@ class Settings:
     slack_urgent_channel_name: str = "긴급업무"
     slack_auto_sync_members: bool = True
     slack_bridge_max_mb: int = 50
+    # ---- Platform 4.40.0: 브리핑·보고 전용 채널, 정시 발송 스케줄러, 개인 DM 알림 정책 (ADR 052) ----
+    slack_briefing_channel_id: str = ""       # 아침 브리핑 · 주간보고 공지 전용 채널 (#Easytem_AX 와 분리)
+    scheduler_enabled: bool = False           # 정시 발송 스케줄러 (load_settings 는 기본 켬, 시험용 Settings() 는 끔)
+    briefing_time: str = "09:00"              # 아침 브리핑 (4.41)
+    weekly_ask_time: str = "15:00"            # 목요일 주간보고 입력 요청 (4.42)
+    weekly_due_time: str = "09:00"            # 금요일 주간보고 마감 · 미제출 재알림 (4.42)
+    notify_quiet_start: str = "19:00"         # 개인 DM 조용한 시간 시작 (평일)
+    notify_quiet_end: str = "08:00"           # 조용한 시간 끝 = 보류 알림 발송 시각
+    notify_daily_cap: int = 8                 # 정기 발송을 뺀 개인 DM 하루 상한 (0 = 끔)
+    notify_bundle_minutes: int = 30           # 같은 사람 · 과제 · 종류 알림을 묶는 시간
     api_keys: dict[Provider, str] = field(default_factory=dict)
     models: dict[Provider, str] = field(default_factory=lambda: dict(DEFAULT_MODELS))
     reviewer_models: dict[Provider, str] = field(default_factory=dict)
@@ -367,6 +377,15 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         slack_urgent_channel_name=_env("SLACK_URGENT_CHANNEL_NAME", "긴급업무").strip().lstrip("#") or "긴급업무",
         slack_auto_sync_members=_env_bool("SLACK_AUTO_SYNC_MEMBERS", True),
         slack_bridge_max_mb=max(1, int(_env("SLACK_BRIDGE_MAX_MB", "50"))),
+        slack_briefing_channel_id=_env("SLACK_BRIEFING_CHANNEL_ID").strip(),
+        scheduler_enabled=_env_bool("SCHEDULER_ENABLED", True),
+        briefing_time=_env("BRIEFING_TIME", "09:00").strip() or "09:00",
+        weekly_ask_time=_env("WEEKLY_ASK_TIME", "15:00").strip() or "15:00",
+        weekly_due_time=_env("WEEKLY_DUE_TIME", "09:00").strip() or "09:00",
+        notify_quiet_start=_env("NOTIFY_QUIET_START", "19:00").strip() or "19:00",
+        notify_quiet_end=_env("NOTIFY_QUIET_END", "08:00").strip() or "08:00",
+        notify_daily_cap=max(0, int(_env("NOTIFY_DAILY_CAP", "8") or 8)),
+        notify_bundle_minutes=max(0, int(_env("NOTIFY_BUNDLE_MINUTES", "30") or 30)),
         api_keys={p: _env(_KEY_ENV[p]) for p in PROVIDERS},
         models=models,
         reviewer_models=reviewer_models,

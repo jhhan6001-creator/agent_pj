@@ -24,6 +24,8 @@ PROMPTS = [
     {"title": "팀 발화 준비", "message": "#Easytem_AX에 공유할 발화 카드를 준비해줘"},
 ]
 REACTIONS = {"bulb", "pushpin", "rotating_light", "memo"}
+NOTIFY_PREFS = "ax_notify_prefs"        # 4.40.0 App Home 알림 수신 설정
+MAPPING_REFRESH = "ax_mapping_refresh"  # 4.40.0 App Home 팀원 Slack 연결 점검 (팀장)
 
 
 @dataclass
@@ -164,6 +166,22 @@ class SlackAssistant:
                 self.engine.workers.prefs.put(row["email"], preferred_engine="" if value == "auto" else value)
             await self.home(client, user)
 
+        @app.action(NOTIFY_PREFS)
+        async def set_notify_prefs(ack: Any, body: dict, client: Any) -> None:
+            await ack()
+            user = body["user"]["id"]
+            row = self.engine.ops.get_user_by_slack(user)
+            if not row or not row["is_active"]:
+                return
+            chosen = [o.get("value", "") for o in body["actions"][0].get("selected_options") or []]
+            self.engine.notices.set_prefs(row["email"], chosen)
+            await self.home(client, user)
+
+        @app.action(MAPPING_REFRESH)
+        async def refresh_mapping(ack: Any, body: dict, client: Any) -> None:
+            await ack()
+            await self.home(client, body["user"]["id"])
+
         @app.action(re.compile(r"^v09_(done|resolve)$"))
         async def complete(ack: Any, body: dict, client: Any) -> None:
             await ack()
@@ -303,7 +321,47 @@ class SlackAssistant:
                      i["owner_email"] == email and i["project_id"] not in self.engine.ops.private_projects()][:6]:
             blocks.append(section(f"{escape(item['title'])} · {item['d_label']}",
                                   button("병목 해소", "v09_resolve", item["id"])))
-        await client.views_publish(user_id=user, view={"type": "home", "blocks": blocks})
+        blocks.extend(self.notify_section(email))
+        if row.get("role") == "lead":
+            blocks.extend(await self.mapping_section())
+        await client.views_publish(user_id=user, view={"type": "home", "blocks": blocks[:100]})
+
+    def notify_section(self, email: str) -> list[dict]:
+        """4.40.0: 알림 종류별 수신 설정. 끌 수 없는 종류는 글로만 보인다."""
+        prefs = self.engine.notices.prefs(email)
+        fixed = ", ".join(p["label"] for p in prefs if p["mandatory"])
+        options = [{"text": {"type": "plain_text", "text": p["label"]}, "value": p["kind"]}
+                   for p in prefs if not p["mandatory"]]
+        box: dict = {"type": "checkboxes", "action_id": NOTIFY_PREFS, "options": options}
+        on = [o for o, p in zip(options, [p for p in prefs if not p["mandatory"]]) if p["enabled"]]
+        if on:
+            box["initial_options"] = on
+        policy = self.engine.notices.policy
+        return [
+            {"type": "divider"},
+            section("*Slack 알림 받기*\n"
+                    f"늘 받음: {fixed}. 평일 {policy.quiet_start.strftime('%H:%M')}~{policy.quiet_end.strftime('%H:%M')}"
+                    f"과 주말 · 공휴일에는 보내지 않고 다음 근무일 {policy.quiet_end.strftime('%H:%M')}에 보냅니다."),
+            {"type": "actions", "elements": [box]},
+        ]
+
+    async def mapping_section(self) -> list[dict]:
+        """4.40.0: 팀장 전용 · 팀원 Slack 연결 점검 (브리핑 · 주간보고 입력 요청을 받을 수 있는지)."""
+        from core.slack_mapping import mapping_lines
+
+        try:
+            report = await self.adapter.mapping_report()
+        except Exception:  # noqa: BLE001
+            LOG.warning("Slack 연결 점검 실패", exc_info=True)
+            return [section("*팀원 Slack 연결 점검*\n점검하지 못했습니다. 잠시 뒤 다시 열어 주세요.")]
+        ch = report["briefing_channel"]
+        channel = (f"브리핑 채널 #{escape(ch.get('name', ''))} 준비됨" if ch["ok"]
+                   else f"브리핑 채널: {escape(ch.get('reason', '확인 필요'))}")
+        lines = "\n".join(escape(x) for x in mapping_lines(report))
+        return [
+            {"type": "divider"},
+            section(f"*팀원 Slack 연결 점검*\n{lines}\n{channel}", button("다시 점검", MAPPING_REFRESH, "1")),
+        ]
 
     async def reaction(self, client: Any, event: dict) -> None:
         item = event.get("item") or {}
