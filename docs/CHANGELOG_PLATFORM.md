@@ -1,5 +1,12 @@
 # RD-AX Platform 변경 이력
 
+## 4.30.1 · Claude Code · 승인 대기 화면에서도 다른 계정으로 로그인
+
+Engine 4.10.2, Connect 0.13.0 유지. 서버 · DB · 권한 · 승인 절차 변경 없음.
+
+- 고친 문제: 다른 메일로 들어와 「관리자 승인을 기다리고 있습니다」 화면에 멈추면 원래 계정으로 돌아갈 길이 없던 것. 가입 요청 · 승인 대기 · 거절 · 정지 화면 아래 줄에 「다른 계정으로 로그인」을 두었다. 계정 칸과 같은 Cloudflare Access 로그아웃을 쓰며, 서버 PC에서 바로 연 화면에는 나오지 않는다.
+- 개발: 로그아웃 주소와 보일 조건을 `lib/accessLogout.ts` 하나로 모았다(`tests/test_platform_4301_gate_switch.py`).
+
 ## 4.30.0 · Claude Code · 광점 하나: 디자인 스킬 5종을 화면 전체에 반영
 
 [Engine 4.10.2](CHANGELOG_ENGINE.md), Connect 0.13.0 유지. DB · 주소 · 권한 · 승인 절차 변경 없음. 결정은 [ADR 050](adr/050-one-light-point.md), 앞으로 지킬 기준은 [디자인 기준서](../dashboard/DESIGN.md)와 [움직임 기준](UI_MOTION.md).
