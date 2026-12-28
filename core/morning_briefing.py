@@ -13,6 +13,7 @@ import logging
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
+from . import deep_links
 from .scheduler import is_workday
 from .slack_blocks import escape, link_button
 from .work_calendar import KST
@@ -153,22 +154,30 @@ class MorningBriefing:
             sheet_lines = [f"{e['at_time']} {escape(e['title'])}".strip() for e in mine_sheet]
             blocks.append(section("*오늘 미팅*\n" + bullets(sheet_lines)))
             lines += sheet_lines
+        cfg = self.engine.settings
         if items:
             blocks.append(section("*처리할 일정*"))
             for it in items[:MAX_ITEM_MENUS]:
-                label = f"{'기한 지남' if (it['delta_days'] or 0) < 0 else '오늘 마감'} · [{escape(it['project_name'])}] {escape(it['title'])}"
+                head_word = f"{'기한 지남' if (it['delta_days'] or 0) < 0 else '오늘 마감'} · [{escape(it['project_name'])}] "
+                label = head_word + escape(it["title"])
+                url = deep_links.calendar(cfg, str(it["id"]), str(it.get("due_date") or ""))  # 4.52.0: 그 일정의 시트로
                 menu = item_menu(it["id"]) if it["item_type"] == "milestone" else None
-                blocks.append(section(label, block_id=f"bi_{it['id']}", accessory=menu))
+                blocks.append(section(head_word + deep_links.mrkdwn(url, escape(it["title"])), block_id=f"bi_{it['id']}",
+                                      accessory=menu))
                 lines.append(label)
             if len(items) > MAX_ITEM_MENUS:
                 blocks.append(section(f"… 외 {len(items) - MAX_ITEM_MENUS}건은 AX에서 확인해 주세요."))
         if brief["urgent_tasks"]:
             u = [f"[#긴급업무] {escape(x['title'])}" for x in brief["urgent_tasks"][:3]]
-            blocks.append(section("*긴급업무*\n" + bullets(u)))
+            linked = [f"[#긴급업무] " + deep_links.mrkdwn(deep_links.urgent(cfg, str(x.get("task_id") or x.get("id") or "")),
+                                                     escape(x["title"])) for x in brief["urgent_tasks"][:3]]
+            blocks.append(section("*긴급업무*\n" + bullets(linked)))
             lines += u
         if gates:
             g = [f"{escape(x['project_name'])} 승인 대기" for x in gates[:3]]
-            blocks.append(section("*내 승인 대기*\n" + bullets(g, len(gates) - 3)))
+            linked = [deep_links.mrkdwn(deep_links.project(cfg, str(x.get("project_id") or "")), escape(x["project_name"]))
+                      + " 승인 대기" for x in gates[:3]]
+            blocks.append(section("*내 승인 대기*\n" + bullets(linked, len(gates) - 3)))
             lines += g
         url = getattr(self.engine.settings, "public_url", "")
         if url:

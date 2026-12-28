@@ -5113,9 +5113,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                                  "message": text, **(payload or {})})
         # 4.40.0: Slack DM 은 개인 알림 정책(수신 설정 · 조용한 시간 · 하루 상한 · 묶음)을 거친다 (ADR 052)
         user = ops.get_user(em)
-        link = f"{settings.public_url}/#p/{project_id}" if settings.public_url and project_id else ""
-        if link and kind == "collab" and (payload or {}).get("collab", {}).get("id"):
-            link += "?collab=" + str(payload["collab"]["id"])
+        from .deep_links import project as project_url
+
+        collab_id = str(((payload or {}).get("collab") or {}).get("id") or "") if kind == "collab" else ""
+        link = project_url(settings, project_id, collab=collab_id)  # 4.52.0: 과제 · 협조 요청 단위 링크
         engine.notices.submit(em, kind, text, slack_user_id=(user or {}).get("slack_user_id") or "",
                               project_id=project_id, link=link, blocks=blocks, ref=ref)
         spawn(flush_notices())

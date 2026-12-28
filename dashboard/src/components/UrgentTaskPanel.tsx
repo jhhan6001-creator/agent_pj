@@ -11,7 +11,7 @@ import { Check, Paperclip, Plus, Trash2 } from "lucide-react";
 import { api, dayWord, fmtDay, fmtTime, type UrgentAiRec, type UrgentParsed, type UrgentTask, type UrgentTaskItem } from "../api/client";
 import { useIsMobile, useMedia } from "../hooks/useIsMobile";
 import { copyText } from "../lib/clipboard";
-import { askCopilot, useHighlighted } from "../lib/copilotBus";
+import { askCopilot, flashHighlight, useHighlighted } from "../lib/copilotBus";
 import { useFlip } from "../lib/flip";
 import { revealElement } from "../lib/motion";
 import { bands, digestText, waitingText, withItem } from "../lib/urgent";
@@ -80,6 +80,19 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
     setOpenId(id);
   };
   useHighlighted((id) => { if (split && tasks?.some((t) => t.id === id)) pick(id); });
+  // 4.52.0: Slack 알림의 항목 링크(#urgent?task=<id>)로 들어오면 그 일을 열고 강조한다
+  useEffect(() => {
+    const read = () => {
+      const [page, qs] = location.hash.replace(/^#/, "").split("?");
+      const id = page === "urgent" ? new URLSearchParams(qs || "").get("task") || "" : "";
+      if (!/^[a-zA-Z0-9_-]+$/.test(id)) return;
+      setOpenId(id);
+      flashHighlight(id);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
 
   // 서버 답에는 AX 추천이 없다. 다음 목록을 받을 때까지 있던 것을 쓴다
   const put = (t: UrgentTask) => setTasks((prev) => prev?.map((x) => (x.id === t.id ? { ...t, ax_recs: t.ax_recs ?? x.ax_recs } : x)) ?? prev);

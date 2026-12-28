@@ -265,10 +265,12 @@ def urgent_task_blocks(task: dict[str, Any], public_url: str = "") -> list[dict[
             "text": {"type": "plain_text", "text": "✅ 전체 업무 완료 처리", "emoji": True},
         })
     if public_url:
+        from .deep_links import urgent
+
         ctrl_elements.append({
             "type": "button",
             "action_id": "urgent_open_dashboard",
-            "url": f"{public_url.rstrip('/')}/#home",
+            "url": urgent(public_url, str(task.get("id") or "")),  # 4.52.0: 첫 화면이 아니라 이 일의 취합함으로
             "text": {"type": "plain_text", "text": "🖥️ 대시보드 취합함 열기", "emoji": True},
         })
     if ctrl_elements:

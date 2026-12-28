@@ -1,6 +1,6 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.53.0 · 레이아웃 3단계 · Claude Code · 4.52.0(#134) 위 · claude/platform-4530-layout-stage3
+## Platform 4.54.0 · 레이아웃 3단계 · Claude Code · 4.53.0(#134) 위 · claude/platform-4530-layout-stage3
 
 근거: 「RD-AX 레이아웃·가독성·디테일 검토」 3단계. 상태 표시 안내(`components/StatusLegend.tsx`), 지식·기준 관리 탐색 한 겹(대기함이 왼쪽 목록의 첫 구역), 문장 13px → 14px(13곳, DESIGN.md 기준). 서버 · DB 변경 없음.
 
@@ -8,13 +8,20 @@
 
 미검증: 실제 Windows 화면, 팀원이 표시 안내를 찾는지. 다음 행동: 배포 뒤 사이드바 「정식 과제」 옆 ⓘ 를 눌러 다섯 표시의 뜻을 보고, 지식·기준 관리에서 대기함과 관제를 왼쪽 목록으로 오가 본다.
 
-## Platform 4.52.0 · 레이아웃 2단계 · Claude Code · 5094917(#133) 위 · claude/platform-4520-layout-stage2
+## Platform 4.53.0 · 레이아웃 2단계 · Claude Code · 4198c98(#130) 위 · claude/platform-4520-layout-stage2
 
 근거: 「RD-AX 레이아웃·가독성·디테일 검토」 2단계. 작업실 탭 주 5 + 도구 4, 분할 창 아이콘 사이드바, 사이드바 하단 한 줄, 빈 개요서 한 줄, 휴대폰 병목 배지, 데스크 오른쪽 열 따라오기. 서버 · DB 변경 없음.
 
 자동: `tests/test_platform_4520_layout_stage2.py` 4건, 전체 pytest 통과, 디자인 검사 통과, 조작 검사 실패 5건(main 과 같은 5건). 실제 Chromium 960 · 1440px 에서 아이콘 사이드바 · 이름표 · 도구 묶음 · 오른쪽 열 따라오기를 확인했다.
 
 미검증: 실제 Windows 분할 창, 화면 낭독기에서 아이콘 사이드바 이름 읽기, 팀원 사용감. 다음 행동: 배포 뒤 960px 창에서 사이드바 아이콘에 마우스를 올려 이름표를 보고, 과제 하나에서 「도구」 묶음 탭을 눌러 본다.
+## Platform 4.52.0 · Slack 알림 링크를 과제 · 항목 단위로 · Claude Code · 5094917(#133) 위 · claude/platform-4470-slack-deeplinks
+
+모바일 UI/UX 검토 1단계 3번. 새 모듈 `core/deep_links.py`, 화면은 `layouts/AppShell.tsx`(주소 뒤 값 허용) · `pages/ScheduleCalendarPage.tsx`(`?item=&date=`) · `components/UrgentTaskPanel.tsx`(`?task=`)만 고쳤다. 모바일 검토의 나머지 1단계(햅틱 · 스와이프 등)는 다른 작업에서 같은 화면 파일을 고칠 수 있으니 병합 순서를 맞춘다.
+
+자동: `tests/test_platform_4520_slack_deeplinks.py` 4건, `tests/test_v0621.py` 링크 기대값 갱신. 대시보드 빌드 · 디자인 검사 통과.
+
+미검증: Slack 앱 안 브라우저에서 링크를 열 때 Cloudflare Access 로그인 뒤 주소 뒤 값이 유지되는지, 휴대폰에서 달력 시트가 바로 열리는지. 다음 행동: 배포 뒤 병목 하나를 등록해 [달력에서 보기]를 휴대폰 Slack에서 눌러 본다.
 
 ## Platform 4.51.0 · 현황 홈 마우스 반응 · 살아 있는 AX 코파일럿 · Claude Code · b7db936(#132) 위 · claude/platform-4510-home-motion
 
