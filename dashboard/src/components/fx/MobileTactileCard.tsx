@@ -24,10 +24,8 @@ export interface MobileTactileCardProps {
 }
 
 export function MobileTactileCard({ title, kicker, statusBadge, summary, track, media, action, onPress, className = "" }: MobileTactileCardProps) {
-  const tap = () => {
-    try { navigator.vibrate?.(6); } catch { /* 진동을 막은 브라우저 */ }
-    onPress?.();
-  };
+  // 4.47.0: 줄을 누르는 것만으로는 울리지 않는다. 진동은 승인 · 완료처럼 뜻이 있는 순간에 아낀다(lib/haptics.ts)
+  const tap = () => onPress?.();
   return (
     <article className={`m-card ${className}`} data-act={action ? "" : undefined}>
       <div className={`m-hit ${onPress ? "press-card cursor-pointer" : ""}`}

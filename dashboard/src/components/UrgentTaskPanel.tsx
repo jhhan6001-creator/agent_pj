@@ -4,6 +4,8 @@
 // 4.30.0 (ADR 050): 산출물 보관함과 같은 「색인 + 읽는 칸」. 왼쪽은 기한 순서로 늘어선 일, 오른쪽은 고른 일 하나(기한 · 남은 일 → 할 일 → 자료 → 요약).
 //  - 눈금 하나 = 할 일 하나. 체크하면 누른 자리에서 바로 바뀌고, 서버가 거절하면 되돌아간다
 //  - 다 끝난 일은 다른 일을 고를 때까지 그 자리에 남는다(요약 · 메일까지 이어서 하도록)
+//  - 4.47.0 (모바일 UI/UX 검토 1단계): 휴대폰에서 내게 맡겨진 할 일이 남은 줄은 오른쪽으로 밀어 그 할 일 하나를 끝낸다.
+//    시트를 열지 않고 눈금만 바로 찬다. 되돌리려면 줄을 열어 같은 할 일을 다시 누른다
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Paperclip, Plus, Trash2 } from "lucide-react";
 import { api, dayWord, fmtDay, fmtTime, type UrgentAiRec, type UrgentParsed, type UrgentTask, type UrgentTaskItem } from "../api/client";
@@ -24,11 +26,13 @@ import { SkeletonRows } from "./motion";
 import { HistoryButton } from "./ChangeHistory";
 import { PersonTag, useTeamPeople } from "./People";
 import TaskRow, { TaskList } from "./TaskRow";
+import SwipeableRow from "./SwipeableRow";
+import { useAuth } from "../context/AuthContext";
 import { Empty, Meter, PageHeader, Word } from "./ui";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 interface Actions {
-  toggle: (t: UrgentTask, i: UrgentTaskItem) => void;
+  /** stay: 줄을 고르지 않는다(휴대폰에서 밀어 끝낼 때 시트가 열리지 않게) */ toggle: (t: UrgentTask, i: UrgentTaskItem, stay?: boolean) => void;
   add: (t: UrgentTask, title: string, who: { name?: string; email?: string }) => Promise<boolean>;
   digest: (t: UrgentTask) => Promise<boolean>;
   finish: (t: UrgentTask) => void;
@@ -46,6 +50,14 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
   const [fresh, setFresh] = useState("");
   const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
   const split = useMedia("(min-width: 1280px)");
+  const mobile = useIsMobile();
+  const { me } = useAuth();
+  /** 휴대폰에서 밀어 끝낼 내 할 일(남은 것 중 첫째) */
+  const mineNext = (t: UrgentTask) => {
+    const mail = me?.email?.toLowerCase();
+    if (!mobile || !mail || t.status === "done") return undefined;
+    return t.items.find((i) => i.status !== "done" && i.assignee_email?.toLowerCase() === mail);
+  };
   const flip = useFlip<HTMLDivElement>();
   const groups = useMemo(() => bands(tasks ?? []), [tasks]);
   const open = tasks?.find((t) => t.id === openId) ?? (split ? groups[0]?.items[0] : undefined) ?? null;
@@ -85,11 +97,11 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
   // 서버 답에는 AX 추천이 없다. 다음 목록을 받을 때까지 있던 것을 쓴다
   const put = (t: UrgentTask) => setTasks((prev) => prev?.map((x) => (x.id === t.id ? { ...t, ax_recs: t.ax_recs ?? x.ax_recs } : x)) ?? prev);
   const act: Actions = {
-    toggle: async (t, i) => {
+    toggle: async (t, i, stay = false) => {
       const next = i.status === "done" ? "open" : "done"; // 목표 상태를 적어 보내 두 번 눌러도 한 번만 반영된다
-      setOpenId(t.id);
+      if (!stay) setOpenId(t.id);
       put(withItem(t, i.id, next));
-      try { put(await api.toggleUrgentItem(t.id, i.id, next)); onChanged?.(); }
+      try { put(await api.toggleUrgentItem(t.id, i.id, next)); onChanged?.(); if (stay) toast(`「${i.title}」을 끝냈습니다.`, "ok"); }
       catch (e: any) { put(t); toast(e.message, "err"); }
     },
     add: async (t, title, who) => {
@@ -142,7 +154,11 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
                   <section key={g.id} aria-label={`${g.label} ${g.items.length}건`}>
                     <h2 className="shelf-h" data-flip={`band:${g.id}`}>{g.label}<span className="num">{g.items.length}</span></h2>
                     <ul className="shelf">
-                      {g.items.map((t) => <Row key={t.id} task={t} on={open?.id === t.id} fresh={fresh === t.id} onOpen={() => pick(t.id)} />)}
+                      {g.items.map((t) => {
+                        const mine = mineNext(t);
+                        return <Row key={t.id} task={t} on={open?.id === t.id} fresh={fresh === t.id} onOpen={() => pick(t.id)}
+                          onMine={mine ? () => act.toggle(t, mine, true) : undefined} />;
+                      })}
                     </ul>
                   </section>
                 ))}
@@ -179,10 +195,9 @@ function ItemTicks({ task: t }: { task: UrgentTask }) {
 }
 
 /** 색인 한 줄: 언제까지 → 무엇을 누가 → 얼마나. 붉은 글자는 지난 기한에만 쓴다 */
-function Row({ task: t, on, fresh, onOpen }: { task: UrgentTask; on: boolean; fresh: boolean; onOpen: () => void }) {
+function Row({ task: t, on, fresh, onOpen, onMine }: { task: UrgentTask; on: boolean; fresh: boolean; onOpen: () => void; /** 휴대폰: 내 할 일 하나 끝내기 */ onMine?: () => void }) {
   const done = t.status === "done";
-  return (
-    <li data-hl={t.id} data-flip={t.id} aria-current={on ? "true" : undefined} className={`${on ? "bg-accent-softer" : ""} ${fresh ? "is-changed" : ""}`}>
+  const open = (
       <button type="button" className="shelf-open" onClick={onOpen}>
         <span className="when" data-late={(t.overdue && !done) || undefined}>
           {t.due_date ? <><b className="num">{fmtDay(t.due_date)}</b><span>{done ? "완료" : dayWord(t.d_label)}</span></> : <span>{done ? "완료" : "기한 없음"}</span>}
@@ -193,6 +208,11 @@ function Row({ task: t, on, fresh, onOpen }: { task: UrgentTask; on: boolean; fr
         </span>
         {t.total_count > 0 && <span className="tally"><span className="num" aria-hidden><b>{t.done_count}</b>/{t.total_count}</span><span className="sr-only">{t.total_count}건 중 {t.done_count}건 끝남</span><ItemTicks task={t} /></span>}
       </button>
+  );
+  return (
+    <li data-hl={t.id} data-flip={t.id} aria-current={on ? "true" : undefined} className={`${on ? "bg-accent-softer" : ""} ${fresh ? "is-changed" : ""}`}>
+      {/* 같은 일은 줄을 열면 나오는 할 일 칸으로도 한다. 그래서 ⋯ 는 두지 않는다 */}
+      {onMine ? <SwipeableRow menu={false} onRight={{ label: "내 할 일 완료", run: onMine }}>{open}</SwipeableRow> : open}
     </li>
   );
 }

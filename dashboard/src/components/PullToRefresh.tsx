@@ -1,10 +1,16 @@
 // v0.91 → Platform 1.16.0 탄성 당겨서 새로고침 (Teal SVG 프로그레스 링 + 임계점 햅틱 틱)
 //  - 화면 맨 위(scrollY 0)에서 아래로 당기면 당긴 비율에 따라 Teal 원형 아크가 차오름
 //  - 임계치(80px) 도달 순간 미세 팝(scale) + 햅틱 틱, 바텀 시트가 열려 있으면(html.sheet-open) 동작 중지
+//  - 4.47.0: 내 업무 데스크 · 달력 · 긴급업무 · 과제 화면으로 넓혔다. 도면 · 판 · 캔버스처럼 손가락으로 끄는 곳에서 시작한 몸짓은 받지 않는다
 import { pageScroll } from "../lib/viewState";
 import { useRef, useState, type ReactNode } from "react";
+import { haptic } from "../lib/haptics";
 
 export const PULL_TRIGGER = 80;
+/** 여기서 시작한 몸짓은 당겨서 새로고침이 아니다(끌어 옮기는 도면 · 3D 판 · 회로 작업대) */
+export const NO_PULL = "[data-no-pull], .react-transform-wrapper, canvas, .rig";
+/** 새로고침을 알리는 짧은 대기 — 다시 불러오기가 debounce 로 늦게 시작하는 화면에서 링이 바로 사라지지 않게 */
+export const pullPause = (ms = 900) => new Promise<void>((r) => window.setTimeout(r, ms));
 const MAX_PULL = 130;
 const RING_C = 2 * Math.PI * 10; // r=10 → 62.83
 
@@ -21,6 +27,7 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
   const onStart = (e: React.TouchEvent) => {
     // React portals can bubble touches from a bottom sheet into the page behind it.
     if (!e.currentTarget.contains(e.target as Node)) return;
+    if ((e.target as Element).closest?.(NO_PULL)) { startY.current = null; return; }
     const sheet = document.documentElement.classList.contains("sheet-open");
     ticked.current = false;
     startY.current = !busy && !sheet && atTop() ? e.touches[0].clientY : null;
@@ -32,7 +39,7 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
     const dist = pullDistance(dy);
     if (dist >= PULL_TRIGGER && !ticked.current) {
       ticked.current = true;
-      try { navigator.vibrate?.(10); } catch { /* ignore */ }
+      haptic("tick");
     } else if (dist < PULL_TRIGGER - 8) {
       ticked.current = false;
     }
@@ -43,7 +50,7 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
     const d = pull;
     startY.current = null;
     if (d >= PULL_TRIGGER) {
-      try { navigator.vibrate?.(12); } catch { /* ignore */ }
+      haptic("confirm");
       setBusy(true);
       setPull(48);
       try { await onRefresh(); } finally {

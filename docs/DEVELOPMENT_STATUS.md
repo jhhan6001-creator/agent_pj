@@ -1,12 +1,20 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.47.0 · Slack 알림 링크를 과제 · 항목 단위로 · Claude Code · 03e4cbd(#128) 위 · claude/platform-4470-slack-deeplinks
+## Platform 4.48.0 · Slack 알림 링크를 과제 · 항목 단위로 · Claude Code · 696be16(#129) 위 · claude/platform-4470-slack-deeplinks
 
 모바일 UI/UX 검토 1단계 3번. 새 모듈 `core/deep_links.py`, 화면은 `layouts/AppShell.tsx`(주소 뒤 값 허용) · `pages/ScheduleCalendarPage.tsx`(`?item=&date=`) · `components/UrgentTaskPanel.tsx`(`?task=`)만 고쳤다. 모바일 검토의 나머지 1단계(햅틱 · 스와이프 등)는 다른 작업에서 같은 화면 파일을 고칠 수 있으니 병합 순서를 맞춘다.
 
 자동: `tests/test_platform_4470_slack_deeplinks.py` 4건, `tests/test_v0621.py` 링크 기대값 갱신. 대시보드 빌드 · 디자인 검사 통과.
 
 미검증: Slack 앱 안 브라우저에서 링크를 열 때 Cloudflare Access 로그인 뒤 주소 뒤 값이 유지되는지, 휴대폰에서 달력 시트가 바로 열리는지. 다음 행동: 배포 뒤 병목 하나를 등록해 [달력에서 보기]를 휴대폰 Slack에서 눌러 본다.
+
+## Platform 4.47.0 · 휴대폰 손맛 1단계 · Claude Code · 03e4cbd(#128) 위 · claude/mobile-stage1-haptics-swipe
+
+모바일 UI/UX 검토 1단계 중 네 건: 진동 공통 모듈과 끄기 설정, 내 업무 데스크 · 긴급업무 줄 밀기, 당겨서 새로고침 확대, 홈 화면 설치 카드. 새 파일 `lib/haptics.ts` · `lib/deskSnooze.ts` · `lib/install.ts`. 서버 · DB 변경 없음. Slack 알림 링크 통일은 4.4 Slack 작업에서 맡는다.
+
+자동: 전체 pytest 통과, `tests/test_platform_4470_mobile_touch.py` 7건, `npm run build`, `design-lint --strict` 0건, 390×844 모바일 캡처 51장(가로 넘침 0). 합성 화면에서 데스크 두 번째 줄을 왼쪽으로 밀어 「내일 다시」 · 5초 실행 취소 · 진동 순서(tick → confirm)를, 일정 화면에서 당겨서 새로고침 표시를 확인했다.
+
+미검증: 실제 Android 기기의 진동 세기, iPhone Safari · 홈 화면 앱에서 밀기와 당기기, Android Chrome이 설치 제안(beforeinstallprompt)을 보내는지(서비스 워커가 없어 보내지 않으면 카드는 메뉴 안내로 남는다). 다음 행동: 배포 뒤 팀원 휴대폰 한 대씩(Android · iPhone)으로 데스크 줄 밀기 · 긴급업무 내 할 일 끝내기 · 진동 끄기를 확인한다.
 
 ## Platform 4.46.0 · @AX 프로세스 도우미와 회사 절차 문서 · Claude Code · 7802e09(#126) 위 · claude/platform-4460-process-helper
 
