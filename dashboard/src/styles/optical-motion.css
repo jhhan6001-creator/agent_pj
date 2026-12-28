@@ -567,7 +567,7 @@ html[data-hidden] .step[data-state="now"] > .step-n::after {
   border-radius: inherit;
   box-shadow: 0 0 0.85rem rgb(var(--c-accent-led) / 0.55);
   opacity: 0.9;
-  animation: copilot-attention-dim 2.8s var(--ease-in-out) 4;
+  animation: copilot-attention-dim 2.4s var(--ease-in-out) 2;
 }
 @keyframes copilot-attention-dim {
   0%, 100% { opacity: 0.9; }

@@ -263,7 +263,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
       </div>
       {canEdit && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" data-autofocus className={thumb ? "btn-ghost" : "btn-primary"} disabled={busy || generating} onClick={() => picker.current?.click()}>
+          <button type="button" data-autofocus className={thumb || info?.can_generate ? "btn-ghost" : "btn-primary"} disabled={busy || generating} onClick={() => picker.current?.click()}>
             <IconImage className="h-4 w-4" aria-hidden />{thumb ? "다른 그림 고르기" : "그림 고르기"}
           </button>
           {mobile && <button type="button" className="btn-ghost" disabled={busy || generating} onClick={() => camera.current?.click()}><IconCamera className="h-4 w-4" aria-hidden />사진 찍기</button>}

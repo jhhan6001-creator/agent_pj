@@ -36,6 +36,7 @@ def test_domain_preset_matching_for_beauty_and_medical_projects():
         {"project_name": "은사를 활용한 전도성 칫솔 제작", "latest_intent": "미세전류 센서"},
         {"project_name": "GaN 발진 정전류 드라이버 PCB 설계", "latest_intent": ""},
         {"project_name": "일반 일정 정리", "latest_intent": ""},
+        {"project_name": "VCSEL 피부 리프팅 모듈", "latest_intent": "RF 장비 벤치마크"},
     ]
     got = run_screen(
         {"lib/beautyMedAssets.ts": "BEAUTY_MED_PRESETS, AUTH_SHOWCASE_PRESETS, matchBeautyMedPreset", "lib/tactileAssets.ts": "AUTH_ARTWORK_URL"},
@@ -52,6 +53,7 @@ def test_domain_preset_matching_for_beauty_and_medical_projects():
         "biosensor_probe",
         "medical_pcb_module",
         None,
+        "led_phototherapy",
     ]
 
 
