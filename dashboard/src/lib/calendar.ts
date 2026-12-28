@@ -62,11 +62,16 @@ export const ownerOf = (e: CalEvent): string => {
   const p = e.extendedProps;
   return (p.kind === "bottleneck" ? p.owner_email : p.owner_email || p.project_owner) || "";
 };
-/** 그날에 걸친 일정인가(여러 날 병목은 끝 날짜 앞까지) */
-export const inDay = (e: CalEvent, d: string) => {
-  const s = e.start.slice(0, 10), x = (e.end ?? "").slice(0, 10);
-  return x > s ? s <= d && d < x : s === d;
-};
+/** 종일 일정은 종료일을 포함하지 않는다. 자정 이후에 끝난 시각 일정은 종료일에도 표시한다. */
+export function eventEndDay(e: CalEvent): string {
+  const start = e.start.slice(0, 10), end = (e.end ?? "").slice(0, 10);
+  if (end <= start) return addDays(start, 1);
+  const time = e.end?.slice(11, 16);
+  return e.allDay || !time || time === "00:00" ? end : addDays(end, 1);
+}
+
+export const inDay = (e: CalEvent, d: string) => e.start.slice(0, 10) <= d && d < eventEndDay(e);
+export const eventClock = (e: CalEvent) => e.allDay ? "" : e.start.slice(11, 16);
 
 export interface EventState { shape: MarkShape | "check"; tone: WordTone; word: string }
 /** 종류는 모양(◆ 마일스톤 · ● 미팅 · ▲■ 병목)이 말하고, 살펴야 할 때만 색과 글자가 붙는다.
@@ -104,7 +109,7 @@ export function agenda(events: CalEvent[], p: Period, today: string): { ongoing:
   if (within(p, today)) by.set(today, []);
   const ongoing: CalEvent[] = [];
   for (const e of events) {
-    const s = e.start.slice(0, 10), x = (e.end ?? "").slice(0, 10) || addDays(s, 1);
+    const s = e.start.slice(0, 10), x = eventEndDay(e);
     if (s >= p.end || x <= p.start) continue;
     if (s < p.start) ongoing.push(e);
     else by.set(s, [...(by.get(s) ?? []), e]);
