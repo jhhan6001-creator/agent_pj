@@ -62,6 +62,9 @@ from .engine import CharterConflict, PptTargetMismatch, changed_slide_numbers, c
 from .mail_client import MailAttachmentError
 from .gates import gate_question, gate_words
 from .notify_outbox import public as outbox_public
+from .personal_notices import KINDS as NOTICE_KINDS, public as notice_public
+from .slack_blocks import render_notices
+from .slack_mapping import build_mapping_report
 from .llm_clients import set_requester
 from .bottlenecks import CATEGORY_LABELS as BN_CATEGORY_LABELS, _span_end as bn_span_end, inline_tag as bottleneck_inline_tag, parse_bottleneck_report
 from .tracks import TRACKS, get_track
@@ -670,6 +673,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 await proactive.start(try_run_proactive=_connect_proactive, events=getattr(engine, "events", None))
             except Exception:  # noqa: BLE001
                 log.warning("능동형 코파일럿 워커 시작 실패", exc_info=True)
+        scheduler = getattr(engine, "scheduler", None)
+        if scheduler is not None and scheduler.start():  # 4.40.0: 정시 발송 (설정 SCHEDULER_ENABLED)
+            log.info("정시 발송 스케줄러 시작")
         installer = getattr(app_.state, "toolchain_installer", None)
         if installer is not None and not settings.is_test_env and not settings.mock_llm \
                 and installer.manager.policy()["auto_provision_open_tools"]:
@@ -686,6 +692,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             else:
                 yield
         finally:
+            if scheduler is not None:
+                try:
+                    await scheduler.stop()
+                except Exception:  # noqa: BLE001
+                    log.warning("정시 발송 스케줄러 정리 실패", exc_info=True)
             if proactive is not None:
                 try:
                     await proactive.stop()
@@ -2168,6 +2179,67 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     def protect_admin(request: Request, email: str):
         if email.strip().lower() in (*settings.lead_emails, identity(ctx_of(request)).lower()):
             raise HTTPException(409, "본인과 지정된 관리자 계정은 정지·삭제·역할 변경할 수 없습니다.")
+
+    # ------------------------------------------------------------ Platform 4.40.0: Slack 리듬 공통 기반 (ADR 052)
+    @app.get("/api/me/notify-prefs")
+    async def my_notify_prefs(request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        user = ops.get_user(email) or {}
+        return {"prefs": engine.notices.prefs(email), "slack_linked": bool(user.get("slack_user_id")),
+                "policy": {"quiet_start": engine.notices.policy.quiet_start.strftime("%H:%M"),
+                           "quiet_end": engine.notices.policy.quiet_end.strftime("%H:%M"),
+                           "daily_cap": engine.notices.policy.daily_cap,
+                           "bundle_minutes": engine.notices.policy.bundle_minutes},
+                "recent": [notice_public(r) for r in engine.notices.recent(email, 20)]}
+
+    @app.put("/api/me/notify-prefs")
+    async def put_notify_prefs(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        kind = str(body.get("kind") or "")
+        if kind not in NOTICE_KINDS:
+            raise HTTPException(400, "알 수 없는 알림 종류입니다.")
+        try:
+            prefs = engine.notices.set_pref(email, kind, bool(body.get("enabled")))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"prefs": prefs}
+
+    @app.get("/api/admin/slack/mapping", dependencies=[Depends(need("manage_users_permissions"))])
+    async def slack_mapping() -> dict[str, Any]:
+        """시범 준비(W0): 활성 계정 중 Slack 미연결 · 워크스페이스에 없는 ID · AX 계정이 없는 Slack 멤버."""
+        n = app.state.notifier
+        fn = getattr(n, "mapping_report", None) if n is not None else None
+        if fn is not None:
+            return await fn()
+        report = build_mapping_report(ops.list_users(), None)
+        report["briefing_channel"] = {"configured": bool(settings.slack_briefing_channel_id), "ok": False,
+                                      "reason": "Slack 이 연결되지 않아 채널을 확인하지 못함"}
+        return report
+
+    @app.get("/api/admin/scheduler", dependencies=[Depends(need("manage_users_permissions"))])
+    async def scheduler_status() -> dict[str, Any]:
+        sched = engine.scheduler
+        since = datetime.now(timezone.utc) - timedelta(days=7)
+        return {"enabled": sched.enabled, "running": sched._task is not None and not sched._task.done(),
+                "jobs": sched.status(), "notices_7d": engine.notices.stats(since),
+                "briefing_channel_id": settings.slack_briefing_channel_id}
+
+    @app.put("/api/admin/scheduler/{job_id}", dependencies=[Depends(need("manage_users_permissions"))])
+    async def set_scheduler_job(job_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """기능별 켜기 · 끄기: 문제가 생기면 배포 없이 그 정시 작업만 멈춘다."""
+        sched = engine.scheduler
+        job = sched.get(job_id)
+        if job is None:
+            raise HTTPException(404, "없는 정시 작업입니다.")
+        before = sched.is_enabled(job_id)
+        try:
+            after = sched.set_enabled(job_id, bool(body.get("enabled")),
+                                      by=identity(need("manage_users_permissions")(request)))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "정시 작업 켜기 · 끄기", "", f"{job.label} · {'켬' if after else '끔'}")
+        team_change("scheduler", "정시 발송", job.label, change_log.switched("사용", before, after, ("끔", "켬")))
+        return {"jobs": sched.status()}
 
     @app.get("/api/admin/users", dependencies=[Depends(need("manage_users_permissions"))])
     async def list_users() -> dict[str, Any]:
@@ -4746,14 +4818,18 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             return
         engine.events.broadcast({"type": "personal_notice", "owner": em, "project_id": project_id, "kind": kind,
                                  "message": text, **(payload or {})})
-        n = app.state.notifier
-        dm = getattr(n, "dm_user", None) if n is not None else None
+        # 4.40.0: Slack DM 은 개인 알림 정책(수신 설정 · 조용한 시간 · 하루 상한 · 묶음)을 거친다 (ADR 052)
         user = ops.get_user(em)
-        if dm is not None and user and user.get("slack_user_id"):
-            link = f"\n{settings.public_url}/#p/{project_id}" if settings.public_url and project_id else ""
-            if link and kind == "collab" and (payload or {}).get("collab", {}).get("id"):
-                link += "?collab=" + str(payload["collab"]["id"])
-            spawn(dm(user["slack_user_id"], text + link))
+        link = f"{settings.public_url}/#p/{project_id}" if settings.public_url and project_id else ""
+        if link and kind == "collab" and (payload or {}).get("collab", {}).get("id"):
+            link += "?collab=" + str(payload["collab"]["id"])
+        engine.notices.submit(em, kind, text, slack_user_id=(user or {}).get("slack_user_id") or "",
+                              project_id=project_id, link=link)
+        spawn(flush_notices())
+
+    async def flush_notices() -> dict[str, int]:
+        """지금 보낼 때가 된 알림을 바로 보낸다. 보류된 것은 정시 발송 스케줄러가 1분마다 다시 본다."""
+        return await engine.notices.flush(engine.dm_sender, render_notices)
 
     def notify_collab(item: dict[str, Any], action: str, actor: str) -> None:
         """협조 요청이 바뀌면 차례가 된 사람에게 알린다 (본인이 한 일은 본인에게 알리지 않는다)."""

@@ -1,5 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.40.0 · Slack 리듬 공통 기반 · Claude Code · 7320a25(#119) 위 · claude/platform-4400-slack-rhythm
+
+팀장이 확정한 [Platform 4.4 계획안](https://claude.ai/artifact/UteY2ciNbZdKiLhBCkF9xB)의 첫 단계(4.40, 계획안 PR1~PR3를 한 PR로 묶음). [ADR 052](adr/052-slack-rhythm-scheduler-notices.md). 새 모듈 `core/scheduler.py` · `core/personal_notices.py` · `core/slack_blocks.py` · `core/slack_mapping.py`, 새 표 `scheduled_runs` · `scheduler_jobs` · `personal_notices` · `notify_prefs`. `notify_person`의 Slack DM 경로가 정책 대기열로 바뀌었다. Engine 4.11.0 · Connect 0.13.0 유지, 대시보드 화면 변경 없음(버전 숫자만).
+
+확정 결정(12/28): 버전은 4.40.0부터, 브리핑 · 보고 전용 채널 신설, 아침 브리핑 09:00, 일정 시트는 읽기 전용 서비스 계정으로 자동 동기화(4.41), 초기 보고 과제 8개(기타 제외) · 담당자는 팀장 지정(4.42). 남은 결정: 주간보고 PPT 양식(4.43 전), Slack 플랜, 프로세스 도우미 절차 문서 10건(4.45 전).
+
+자동: `tests/test_platform_4400_slack_rhythm.py` 20건(합성 자료 · 고정 시계), 전체 pytest는 PR 본문과 CI 결과를 따른다. 저장 주소 검사(`test_platform_4290_changes.py`)에 새 주소 2개를 분류했다.
+
+미검증: 실제 Slack 워크스페이스에서 App Home 체크박스 · 「다시 점검」, 실제 DM 블록 표시, 운영 PC에서 스케줄러가 Socket Mode와 함께 도는지, 휴일 표의 2027년 이후 갱신. 다음 행동: 배포 뒤 팀장 App Home에서 「팀원 Slack 연결 점검」을 열어 미연결 팀원을 확인하고, 전용 채널을 만들어 봇을 초대한 뒤 `SLACK_BRIEFING_CHANNEL_ID`를 넣는다. 이어서 4.41(일정 시트 동기화 · 아침 브리핑)을 진행한다.
+
 ## Platform 4.32.0 · Engine 4.11.0 · 대표 이미지와 코파일럿 개선 · Codex · cf8260b 기반
 
 - 과제 썸네일에서 과제 개요와 스튜디오 예시를 팀 Nano Banana에 보내 미리보기를 만든다. 「이 그림으로 저장」에서 기존 승인 권한과 판본 이력을 적용한다. 내 계정의 사진은 본인만 읽고 변경할 수 있다. [ADR 051](adr/051-project-image-preview.md)

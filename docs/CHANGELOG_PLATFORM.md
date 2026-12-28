@@ -1,5 +1,16 @@
 # RD-AX Platform 변경 이력
 
+## 4.40.0 · Claude Code · Slack 리듬 공통 기반: 정시 발송 · 개인 알림 정책 · 연결 점검
+
+Engine 4.11.0, Connect 0.13.0 유지. [ADR 052](adr/052-slack-rhythm-scheduler-notices.md). 4.4 계열(Slack 연동 · 활용)의 첫 단계다. 아침 브리핑(4.41) · 주간보고(4.42~4.43) · 알림 이관(4.44) · 프로세스 도우미(4.45)가 이 기반 위에 올라간다. 표 4개를 더하고 기존 표는 바꾸지 않았다.
+
+- 정시 발송 스케줄러: 정해진 KST 시각에 하루 한 번(또는 분 간격으로) 작업을 돌린다. 주말 · 공휴일은 건너뛰고, 같은 날 두 번 돌지 않으며, 서버를 다시 켜도 놓친 회차는 2시간 안이면 한 번 돈다. 관리자는 작업별로 끌 수 있고(`PUT /api/admin/scheduler/{작업}`), 끈 사람과 시각이 변경 이력에 남는다.
+- 개인 Slack 알림 정책: 협조 요청 · PM 지정 · AI 작업 결과 DM 이 바로 가지 않고 정책을 거친다. 평일 19:00~08:00과 주말 · 공휴일에는 보내지 않고 다음 근무일 08:00에 보낸다. 같은 과제의 같은 알림은 30분 안의 것을 한 건으로 묶고, 정기 발송을 뺀 개인 DM은 하루 8건까지 보낸다. 넘친 것은 다음 근무일 09:00에 간다. 대시보드 알림은 지금처럼 바로 뜬다.
+- 알림 받기 설정: Slack App Home의 「Slack 알림 받기」에서 종류별로 켜고 끈다. 승인 대기와 주간보고 입력 요청은 끌 수 없다. 같은 설정을 `GET/PUT /api/me/notify-prefs`로도 읽고 바꾼다.
+- 처리 버튼 공통부: DM에 요약 3줄, 처리 버튼, 「AX에서 보기」를 붙이는 블록과, 처리 뒤 버튼을 지운 「처리 완료」 블록. 보낸 메시지의 위치를 남겨 4.44에서 승인 결과로 고칠 수 있다.
+- 팀원 Slack 연결 점검: 팀장 App Home과 `GET /api/admin/slack/mapping`에서 Slack이 연결되지 않은 계정, 워크스페이스에 없는 Slack ID, AX 계정이 없는 Slack 멤버를 보여 준다. 게스트 · 외부 계정은 연결 대상에서 뺀다. 브리핑 · 보고 전용 채널(`SLACK_BRIEFING_CHANNEL_ID`)에 봇이 들어가 있는지, 외부와 공유된 채널이 아닌지도 함께 본다.
+- 설정: `.env`에 `SLACK_BRIEFING_CHANNEL_ID`, `SCHEDULER_ENABLED`, `BRIEFING_TIME`(09:00), `WEEKLY_ASK_TIME`(15:00), `WEEKLY_DUE_TIME`(09:00), `NOTIFY_QUIET_START` · `NOTIFY_QUIET_END`, `NOTIFY_DAILY_CAP`, `NOTIFY_BUNDLE_MINUTES`를 더했다.
+
 ## 4.32.0 · 과제 AI 대표 이미지와 코파일럿 접근성
 
 - 과제 썸네일 창에서 개요와 스튜디오 예시를 이용해 팀 Nano Banana 이미지 API로 미리보기를 만든다. 검토 후 기존 「이 그림으로 저장」으로 적용한다.

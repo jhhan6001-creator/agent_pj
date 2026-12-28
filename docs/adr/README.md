@@ -51,3 +51,4 @@
 | [049 변경 이력 · 내 계정과 접속 중인 사람 · 과제 썸네일](049-change-history-accounts-thumbnails.md) | 시험 적용 |
 | [050 광점 하나 · 디자인 스킬 5종을 AX에 맞춰 반영](050-one-light-point.md) | 시험 적용 |
 | [051 과제 대표 이미지의 생성과 적용](051-project-image-preview.md) | 시험 적용 |
+| [052 Slack 리듬의 공통 기반: 정시 발송 스케줄러 · 개인 DM 정책 · 처리 버튼](052-slack-rhythm-scheduler-notices.md) | 시험 적용 |

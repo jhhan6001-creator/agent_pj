@@ -423,6 +423,7 @@ class Engine:
         from .notify_outbox import NotifyOutbox
 
         self.outbox = NotifyOutbox(settings.db_path)  # Platform 1.21: Slack 알림 전달 결과
+        self._init_slack_rhythm(settings)  # Platform 4.40.0: 정시 발송 스케줄러 + 개인 DM 정책
         self.slack_ingest = SlackIngestService(self)
         self.work_profiles = WorkProfileStore(self)
         self.next_actions = NextActionEngine(self)
@@ -636,8 +637,39 @@ class Engine:
                 self.graph.upsert_relation(project_id, s_id, "DRIVES", d_id, note=edge.signal_label)
         self.graph.write_markdown(self.memory.ontology_path(project_id), project_id)
 
+    def _init_slack_rhythm(self, settings: Settings) -> None:
+        """Platform 4.40.0 (ADR 052): 정시 발송 스케줄러와 개인 DM 알림 정책.
+
+        Slack 어댑터가 붙으면 `dm_sender` 를 채운다. 없으면 알림은 대기열에 남고 웹 알림만 간다.
+        """
+        from .personal_notices import PersonalNotices, Policy
+        from .scheduler import DAILY, Job, Scheduler, parse_hhmm
+        from .slack_blocks import render_notices
+
+        self.notices = PersonalNotices(settings.db_path, Policy(
+            quiet_start=parse_hhmm(settings.notify_quiet_start, "19:00"),
+            quiet_end=parse_hhmm(settings.notify_quiet_end, "08:00"),
+            daily_cap=settings.notify_daily_cap,
+            bundle_minutes=settings.notify_bundle_minutes,
+            cap_release=parse_hhmm(settings.briefing_time, "09:00"),
+        ))
+        self.scheduler = Scheduler(settings.db_path, enabled=settings.scheduler_enabled)
+        self.dm_sender: Any = None
+
+        async def flush_notices(now: Any) -> str:
+            counts = await self.notices.flush(self.dm_sender, render_notices, now)
+            return " · ".join(f"{k} {v}" for k, v in counts.items() if v)
+
+        self.scheduler.register(Job("notice_flush", "보류 알림 발송", flush_notices, every_minutes=1, days=DAILY,
+                                    skip_holidays=False, mandatory=True))
+
     async def close(self) -> None:
         await self.drain_background(timeout=5.0)
+        if getattr(self, "scheduler", None) is not None:
+            try:
+                await self.scheduler.stop()
+            except Exception:  # noqa: BLE001
+                pass
         if getattr(self, "dialog", None) is not None:
             try:
                 self.dialog.close()

@@ -508,6 +508,7 @@ plan_convert plan_draft plan_handoff plan_lock plan_add_stage plan_delete_stage 
 plan_stage_progress set_project_pm_api revise_ppt_endpoint promote retry_run rerun slide_feedback put_track rag_delete add_rule
 delete_rule edit_rule approve_rule reject_rule create_urgent_task_api delete_urgent_task_api update_urgent_task_api
 add_urgent_item_api delete_urgent_item_api toggle_urgent_item_api synthesize_urgent_task_api revision upload_dropzone upload_thumb use_thumb
+set_scheduler_job
 """.split()
 NOT_RECORDED = {
     "내 계정만의 설정 · 메일 · 연결 (남에게 보이지 않는 값)": """
@@ -518,7 +519,7 @@ NOT_RECORDED = {
         delete_my_mail_contact add_my_mail_contact import_my_mail_contacts import_my_mail_contacts_file sync_my_mail_contacts
         generate_my_mail_draft update_my_mail_draft save_my_mail_draft_imap send_my_mail_draft save_my_mail_signature
         extract_my_mail_signature test_my_mail_account issue_token revoke_token my_next_action_feedback quick_ask put_prefs
-        put_my_worker issue_worker_token upload_avatar delete_avatar""",
+        put_my_worker issue_worker_token upload_avatar delete_avatar put_notify_prefs""",
     "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
                             "parts_recommend design_view_make generate_thumb",

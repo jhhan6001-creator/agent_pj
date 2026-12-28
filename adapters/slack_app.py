@@ -31,6 +31,7 @@ from .slack_bridge import TS, SlackBridge
 from .slack_spark import LOCAL_REF, SPARK, THREAD_LINK, SlackSpark
 from core.slack_ingest import extract_technical_urls
 from core.urgent_tasks import urgent_task_blocks
+from core.slack_blocks import OPEN_LINK
 
 log = logging.getLogger("rdax.slack")
 
@@ -318,6 +319,7 @@ class SlackAdapter:
         self._urgent_channel_id: str = settings.slack_urgent_channel_id
         self._progress_msgs: dict[tuple[str, str], _Progress] = {}  # v0.61: 중단 버튼이 달린 진행 메시지
         self.engine.alert_fn = self.alert_leads  # v0.61: 일일 비용 차단기 → 팀장 DM
+        self.engine.dm_sender = self.dm_blocks   # 4.40.0: 개인 DM 정책 대기열이 이 함수로 보낸다
         self.bridge = SlackBridge(self)
         self.spark = SlackSpark(self)
         self._register()
@@ -356,6 +358,75 @@ class SlackAdapter:
         except Exception:  # noqa: BLE001
             log.warning("팀원 DM 실패: %s", slack_user_id, exc_info=True)
             return False
+
+    async def dm_blocks(self, slack_user_id: str, text: str, blocks: Optional[list[dict[str, Any]]] = None
+                        ) -> dict[str, Any]:
+        """4.40.0: 블록(버튼)이 붙은 DM. 보낸 채널 · ts 를 돌려줘 처리 결과로 메시지를 고칠 수 있게 한다."""
+        if not slack_user_id:
+            return {"ok": False, "error": "Slack 미연결"}
+        try:
+            resp = await self.app.client.chat_postMessage(channel=slack_user_id, text=text[:3000], blocks=blocks,
+                                                          unfurl_links=False, unfurl_media=False)
+            return {"ok": True, "channel": resp.get("channel", ""), "ts": resp.get("ts", "")}
+        except Exception as exc:  # noqa: BLE001
+            log.warning("팀원 DM 실패: %s", slack_user_id, exc_info=True)
+            return {"ok": False, "error": str(exc)[:300] or exc.__class__.__name__}
+
+    async def update_message(self, channel: str, ts: str, text: str,
+                             blocks: Optional[list[dict[str, Any]]] = None) -> bool:
+        """4.40.0: 처리된 알림을 「처리 완료」로 고치고 버튼을 없앤다 (웹에서 처리해도 같은 메시지를 고친다)."""
+        if not channel or not ts:
+            return False
+        try:
+            await self.app.client.chat_update(channel=channel, ts=ts, text=text[:3000], blocks=blocks)
+            return True
+        except Exception:  # noqa: BLE001
+            log.warning("Slack 메시지 갱신 실패: %s %s", channel, ts, exc_info=True)
+            return False
+
+    async def workspace_members(self) -> Optional[list[dict[str, Any]]]:
+        """4.40.0 매핑 점검용 멤버 목록. 읽지 못하면 None."""
+        out: list[dict[str, Any]] = []
+        cursor = None
+        try:
+            while True:
+                resp = await self.app.client.users_list(limit=200, cursor=cursor)
+                for u in resp.get("members") or []:
+                    prof = u.get("profile") or {}
+                    out.append({"slack_user_id": u.get("id") or "",
+                                "display_name": prof.get("display_name") or prof.get("real_name") or u.get("name") or "",
+                                "email": prof.get("email") or "",
+                                "is_bot": bool(u.get("is_bot") or u.get("id") == "USLACKBOT"),
+                                "deleted": bool(u.get("deleted")),
+                                "is_restricted": bool(u.get("is_restricted") or u.get("is_ultra_restricted")
+                                                      or u.get("is_stranger"))})
+                cursor = (resp.get("response_metadata") or {}).get("next_cursor")
+                if not cursor:
+                    return out
+        except Exception:  # noqa: BLE001
+            log.warning("Slack 멤버 목록 조회 실패", exc_info=True)
+            return None
+
+    async def channel_status(self, channel_id: str) -> dict[str, Any]:
+        """4.40.0: 브리핑 전용 채널이 있는지, 봇이 들어가 있는지, 외부인(Slack Connect)이 있는 채널인지."""
+        if not channel_id:
+            return {"configured": False, "ok": False, "reason": "SLACK_BRIEFING_CHANNEL_ID 미설정"}
+        try:
+            info = (await self.app.client.conversations_info(channel=channel_id)).get("channel") or {}
+        except Exception as exc:  # noqa: BLE001
+            return {"configured": True, "ok": False, "reason": f"채널을 읽지 못함: {str(exc)[:120]}"}
+        shared = bool(info.get("is_ext_shared") or info.get("is_shared") or info.get("is_org_shared"))
+        member = bool(info.get("is_member"))
+        reason = "" if member and not shared else ("외부와 공유된 채널에는 발송하지 않음" if shared else "봇이 채널에 없음 (/invite 필요)")
+        return {"configured": True, "ok": member and not shared, "name": info.get("name", ""), "is_member": member,
+                "shared": shared, "reason": reason}
+
+    async def mapping_report(self) -> dict[str, Any]:
+        from core.slack_mapping import build_mapping_report
+
+        report = build_mapping_report(self.engine.ops.list_users(), await self.workspace_members())
+        report["briefing_channel"] = await self.channel_status(self.settings.slack_briefing_channel_id)
+        return report
 
     async def alert_leads(self, project_id: str, thread_id: str, text: str) -> None:
         client = self.app.client
@@ -1397,6 +1468,10 @@ class SlackAdapter:
         async def on_urgent_open_dashboard(ack: Any) -> None:
             await ack()
 
+        @app.action(OPEN_LINK)
+        async def on_open_link(ack: Any) -> None:
+            await ack()  # 4.40.0: DM 의 「AX에서 보기」 URL 단추 (브라우저가 열고, 서버는 받기만 한다)
+
     async def is_connected(self) -> bool:
         """v0.5 /health 용: Socket Mode WebSocket 연결 상태."""
         handler = getattr(self, "handler", None)
@@ -1422,4 +1497,6 @@ class SlackAdapter:
             except Exception:  # noqa: BLE001
                 log.warning("Slack 팀원 초기 동기화 실패", exc_info=True)
         self.handler = AsyncSocketModeHandler(self.app, self.settings.slack_app_token)
+        if self.engine.scheduler.start():  # 4.40.0: --mode slack 에서도 정시 발송이 돈다 (all 모드는 이미 시작됨)
+            log.info("정시 발송 스케줄러를 Slack 어댑터에서 시작했습니다.")
         await self.handler.start_async()
