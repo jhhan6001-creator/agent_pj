@@ -1,0 +1,122 @@
+/* RD-AX Platform 4.51.0 · 마우스가 지나갈 때의 반응 (ADR 058 보완 2)
+   기준: emil-design-eng · animate(손을 댄 것만 답한다, 정밀 포인터에서만, 들어올 때 ease-out · 나갈 때 더 짧게, 크기 0에서 시작하지 않는다)
+   효과 이름: Rectangle out(가운데서 바깥으로 차는 바탕), Wobble bottom(위 오른쪽을 축으로 아래가 한 번 흔들림), Text scramble(components/Scramble.tsx)
+   모두 마우스를 올린 순간 한 번만 움직이고, 움직임 줄이기 설정이면 색만 바뀐다 */
+
+/* ════════════════════════════════════════════════════════════════════════════
+   1. 가운데서 바깥으로 차는 바탕 (Rectangle out): 보조 단추 · 조용한 단추 · 칩 단추 · 사이드 메뉴
+   ════════════════════════════════════════════════════════════════════════════ */
+:where(.btn-quiet, button.chip, a.chip, .app-sidebar a[data-nav-row], .trail-row) { position: relative; isolation: isolate; }
+:is(.btn-ghost, .btn-quiet, button.chip:not([data-tone]), a.chip:not([data-tone]), .app-sidebar a[data-nav-row])::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background-color: rgb(var(--c-accent-soft) / 0.75); opacity: 0; scale: 0.6 0.4;
+  transition: opacity var(--dur-menu-out) var(--ease-exit), scale var(--dur-menu-out) var(--ease-exit);
+}
+.app-sidebar a[data-nav-row][aria-current="page"]::before { display: none; } /* 고른 줄은 제 표시가 있다 */
+@media (hover: hover) and (pointer: fine) {
+  :is(.btn-ghost, .btn-quiet, button.chip:not([data-tone]), a.chip:not([data-tone]), .app-sidebar a[data-nav-row]):not(:disabled, [aria-disabled="true"]):hover::before {
+    opacity: 1; scale: 1; transition: opacity var(--dur-menu-in) var(--ease-out), scale var(--dur-menu-in) var(--ease-out);
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   2. 아래가 한 번 흔들림 (Wobble bottom): 단추 · 메뉴의 앞 아이콘이 위 오른쪽 모서리에 매달린 듯 12 → 2도로 잦아든다
+   ════════════════════════════════════════════════════════════════════════════ */
+@keyframes wobble-bottom {
+  0%, 100% { transform: none; }
+  16% { transform: skewX(10deg); }
+  33% { transform: skewX(-8deg); }
+  50% { transform: skewX(5deg); }
+  66% { transform: skewX(-3deg); }
+  83% { transform: skewX(1deg); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.btn-ghost, button.chip:not([data-tone]), .app-sidebar a[data-nav-row]):not(:disabled):hover > svg:first-child {
+    transform-origin: 100% 0; animation: wobble-bottom 640ms var(--ease-in-out) both;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   3. 판을 비추는 손전등 (현황 홈의 판 · [data-glow]): 마우스 자리에 옅은 청록 빛. 좌표는 물려주지 않는 변수라 안쪽 줄을 다시 계산하지 않는다
+   ════════════════════════════════════════════════════════════════════════════ */
+@property --gx { syntax: "<length>"; inherits: false; initial-value: -999px; }
+@property --gy { syntax: "<length>"; inherits: false; initial-value: -999px; }
+:is([data-glow], .status-home .panel) { position: relative; }
+:is([data-glow], .status-home .panel)::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(320px circle at var(--gx) var(--gy), rgb(var(--c-accent-led) / 0.07), transparent 70%); /* design-lint-disable-line L07: 마우스 자리(--gx · --gy)를 판마다 따로 쓰는 빛이라 토큰으로 옮길 수 없다 */
+  transition: opacity var(--dur-popover-out) var(--ease-exit);
+}
+@media (hover: hover) and (pointer: fine) {
+  :is([data-glow], .status-home .panel):hover::after { opacity: 1; transition: opacity var(--dur-popover-in) var(--ease-out); }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   4. 주 단추에 빛이 한 번 지나감: 왼쪽 위에서 오른쪽 아래로, 손을 댈 때마다 한 번
+   ════════════════════════════════════════════════════════════════════════════ */
+.btn-primary { overflow: hidden; }
+.btn-primary::after {
+  content: ""; position: absolute; inset: -1px; pointer-events: none; z-index: 0;
+  background: var(--light-sheen);
+  translate: -120% 0; transition: none;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .btn-primary:not(:disabled):hover::after { translate: 120% 0; transition: translate var(--dur-rule-draw) var(--ease-in-out); }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   5. 지금 할 일 줄: 손을 대면 줄 바탕이 가운데서 양옆으로 열리고, 앞의 점이 조금 커진다
+   ════════════════════════════════════════════════════════════════════════════ */
+.trail .stop > .trail-row::before {
+  content: ""; position: absolute; inset: 0 -0.75rem; z-index: -1; border-radius: var(--radius-control); pointer-events: none;
+  background-color: rgb(var(--c-surface-hover)); clip-path: inset(0 50% 0 50%);
+  transition: clip-path var(--dur-menu-out) var(--ease-exit);
+}
+.trail .stop > .trail-dot { transition: scale var(--dur-spring) var(--ease-spring); }
+@media (hover: hover) and (pointer: fine) {
+  .trail .stop:not([data-lead]):hover > .trail-row::before { clip-path: inset(0 0 0 0); transition: clip-path var(--dur-panel-in) var(--ease-out); }
+  .trail .stop:hover > .trail-dot { scale: 1.3; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   6. 과제 그림: 그림이 있는 줄 · 카드에 손을 대면 그림이 살짝 돌아본다(components/ProjectThumb.tsx, 40px 이상). 스프링 곡선으로 앉는다
+   ════════════════════════════════════════════════════════════════════════════ */
+[data-tilt] { transition: transform var(--dur-spring) var(--ease-spring); }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(button, a, [role="button"], .press-card, li):hover > [data-tilt],
+  :is(button, a, [role="button"], .press-card):hover [data-tilt] { transform: perspective(240px) rotateY(-10deg) rotateX(4deg); }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   7. 참여 과제 GPS: 처음 보일 때 단계 칸이 왼쪽부터 30ms 간격으로 찬다
+   ════════════════════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: no-preference) {
+  .seg-wrap[data-enter] .seg-cell::before { transform-origin: left center; transition: scale var(--dur-panel-in) var(--ease-out); transition-delay: calc(var(--seg-i, 0) * 30ms); }
+  .seg-wrap[data-enter] .seg-cell:nth-child(2) { --seg-i: 1; }
+  .seg-wrap[data-enter] .seg-cell:nth-child(3) { --seg-i: 2; }
+  .seg-wrap[data-enter] .seg-cell:nth-child(4) { --seg-i: 3; }
+  .seg-wrap[data-enter] .seg-cell:nth-child(5) { --seg-i: 4; }
+  .seg-wrap[data-enter] .seg-cell:nth-child(6) { --seg-i: 5; }
+  .seg-wrap[data-enter] .seg-cell:nth-child(n + 7) { --seg-i: 6; }
+  @starting-style { .seg-wrap[data-enter] .seg-cell::before { scale: 0.05 1; } }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   8. 글자 뒤섞임 (components/Scramble.tsx): 마지막 글자가 자리를 잡고 있어 폭이 흔들리지 않는다
+   ════════════════════════════════════════════════════════════════════════════ */
+.scramble { position: relative; display: inline-block; }
+.scramble[data-run] > .scramble-final { opacity: 0; }
+.scramble-run { position: absolute; left: 0; top: 0; white-space: pre; pointer-events: none; color: rgb(var(--c-accent-strong)); }
+.scramble-run::before { content: attr(data-s); }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   9. 사이드 메뉴의 과제 목록: 아래에 더 있을 때만 끝을 흐린다(다 보이면 맑게)
+   ════════════════════════════════════════════════════════════════════════════ */
+.side-projects:not([data-more]) { -webkit-mask-image: none; mask-image: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.btn-ghost, .btn-quiet, button.chip, a.chip, .app-sidebar a[data-nav-row])::before { scale: none !important; }
+  .trail .stop > .trail-dot, [data-tilt] { scale: none !important; transform: none !important; }
+  .trail .stop > .trail-row::before { clip-path: none; opacity: 0; }
+  .trail .stop:hover > .trail-row::before { opacity: 1; }
+}

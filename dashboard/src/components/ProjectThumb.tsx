@@ -38,7 +38,7 @@ export function ProjectThumb({ id, size = 40, fill = false, className = "" }: { 
   const sha = project?.thumb?.sha ?? "";
   const shape = fill ? "aspect-square w-full" : `border border-line ${size >= 56 ? "rounded-xl" : size >= 32 ? "rounded-lg" : "rounded-md"}`;
   return (
-    <span aria-hidden="true" style={fill ? undefined : { width: size, height: size }}
+    <span aria-hidden="true" style={fill ? undefined : { width: size, height: size }} data-tilt={!fill && size >= 40 ? "" : undefined}
       className={`inline-flex shrink-0 items-center justify-center overflow-hidden bg-surface-subtle text-fg-muted ${shape} ${className}`}>
       {sha && broken !== sha
         ? <img src={thumbUrl(id, sha, fill || size > 80 ? "l" : "s")} alt="" loading="lazy" decoding="async"

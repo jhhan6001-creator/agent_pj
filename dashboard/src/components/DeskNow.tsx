@@ -94,9 +94,10 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
   const Title = mobile ? "h1" : "h2"; // PC 는 화면 제목(현황 홈)이 h1
 
   const now = (
-    <section className={`panel light-studio ${mobile ? "p-4" : "px-5 py-4"}`} data-desk="now" aria-labelledby="desk-now-h">
-      <div className="flex min-h-[36px] flex-wrap items-center gap-x-3 gap-y-1">
-        <Title id="desk-now-h" className="text-t2 text-fg-strong">{rows.length ? <>지금 할 일 <span className="num">{total}</span>건</> : "지금 할 일"}</Title>
+    <section className={`panel light-studio ${mobile ? "p-4" : "px-5 pb-4"}`} data-desk="now" aria-labelledby="desk-now-h">
+      {/* 4.51.0: PC 머리줄은 오른쪽 판의 .sec-h 와 같은 높이(3.6rem) · 굵기로, 두 줄의 제목과 밑줄이 한 높이에 선다 */}
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${mobile ? "min-h-[36px]" : "min-h-[3.6rem]"}`}>
+        <Title id="desk-now-h" className="text-t2 font-bold text-fg-strong">{rows.length ? <>지금 할 일 <span className="num">{total}</span>건</> : "지금 할 일"}</Title>
         {total > rows.length && <span className="text-t5 text-fg-muted">먼저 볼 {rows.length}건</span>}
         {(err || changes > 0) && <div className="sec-acts"><NotFresh lost={err} />
           {changes > 0 && <button type="button" className="btn-ghost" onClick={refresh}>변경 <span className="num">{changes}</span>건 반영</button>}</div>}
