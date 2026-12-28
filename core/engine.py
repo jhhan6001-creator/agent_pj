@@ -684,11 +684,29 @@ class Engine:
         self.scheduler.register(Job("morning_briefing", "아침 브리핑", self.briefing.run, at=brief_at,
                                     catch_up_minutes=90))
 
+        # Platform 4.42.0 (ADR 054): 주간업무보고 입력 요청 · 재알림 · 팀장 현황
+        from .weekly_flow import WeeklyFlow
+        from .weekly_report import WeeklyReports
+
+        self.weekly = WeeklyReports(settings.db_path)
+        self.weekly_flow = WeeklyFlow(self)
+        self.scheduler.register(Job("weekly_ask", "주간보고 입력 요청 (목)", self.weekly_flow.run_ask,
+                                    at=parse_hhmm(settings.weekly_ask_time, "15:00"), days=(3,), catch_up_minutes=180))
+        self.scheduler.register(Job("weekly_remind", "주간보고 미제출 재알림 (금)", self.weekly_flow.run_remind,
+                                    at=parse_hhmm(settings.weekly_due_time, "09:00"), days=(4,), catch_up_minutes=120))
+        self.scheduler.register(Job("weekly_status", "주간보고 제출 현황 → 팀장 (금)", self.weekly_flow.run_status,
+                                    at=parse_hhmm(settings.weekly_status_time, "10:00"), days=(4,), catch_up_minutes=180))
+
     async def close(self) -> None:
         await self.drain_background(timeout=5.0)
         if getattr(self, "scheduler", None) is not None:
             try:
                 await self.scheduler.stop()
+            except Exception:  # noqa: BLE001
+                pass
+        if getattr(self, "weekly", None) is not None:
+            try:
+                self.weekly.close()
             except Exception:  # noqa: BLE001
                 pass
         if getattr(self, "dialog", None) is not None:

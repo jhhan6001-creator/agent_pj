@@ -321,6 +321,12 @@ class SlackAssistant:
                      i["owner_email"] == email and i["project_id"] not in self.engine.ops.private_projects()][:6]:
             blocks.append(section(f"{escape(item['title'])} · {item['d_label']}",
                                   button("병목 해소", "v09_resolve", item["id"])))
+        weekly = getattr(self.engine, "weekly_flow", None)
+        if weekly is not None:  # 4.42.0: 내 주간업무보고 · (팀장) 보고 과제와 담당자
+            try:
+                blocks.extend(weekly.home_section(row, today.date()))
+            except Exception:  # noqa: BLE001
+                LOG.warning("주간보고 App Home 구성 실패", exc_info=True)
         blocks.extend(self.notify_section(email))
         if row.get("role") == "lead":
             blocks.extend(await self.mapping_section())

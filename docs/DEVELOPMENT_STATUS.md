@@ -1,5 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.42.0 · 주간업무보고 과제 · 담당 지정과 Slack 입력 요청 · Claude Code · 4.41.0(#121) 위 · claude/platform-4420-weekly-input
+
+[ADR 054](adr/054-weekly-report-items-slack-input.md). 새 모듈 `core/weekly_report.py` · `core/weekly_flow.py` · `adapters/slack_weekly.py`, 새 표 `report_items` · `weekly_entries` · `weekly_locks` · `weekly_asks`. 정시 작업 `weekly_ask`(목 15:00) · `weekly_remind`(금 09:00) · `weekly_status`(금 10:00)을 등록했다. #121을 포함하므로 #121 다음에 병합한다.
+
+초기 보고 과제 8개는 저장소가 공개이고 고객사 이름이 들어 있어 코드 · 시험 · 문서에 넣지 않았다. 배포 뒤 팀장이 App Home [과제 추가]에 붙여 넣는다. 대시보드 화면은 만들지 않았다(Slack App Home과 API로 관리 · 입력이 끝남).
+
+자동: `tests/test_platform_4420_weekly_input.py` 11건(지어낸 과제 · 고정 시계 · 가짜 Slack), 저장 주소 검사에 새 주소 4개를 분류했다. 전체 pytest는 PR 본문과 CI를 따른다.
+
+미검증: 실제 Slack의 사용자 고르기 · 입력 창 · 제출 뒤 DM 고치기, App Home 블록 수(과제가 많을 때 100개 상한). 다음 행동: 배포 뒤 팀장 App Home에서 과제 8개를 붙여 넣고 담당자를 고른다. 목요일 전에 `GET /api/admin/weekly/status`로 담당 미지정이 없는지 본다. 이어서 4.43(보고서 초안 · PPT 양식)은 양식 결정 뒤 진행한다.
+
 ## Platform 4.41.0 · 09:00 아침 브리핑과 연구소 일정 시트 연동 · Claude Code · 4.40.0(#120) 위 · claude/platform-4410-morning-briefing
 
 [ADR 053](adr/053-lab-sheet-sync-morning-briefing.md). 새 모듈 `core/sheet_sync.py` · `core/morning_briefing.py` · `adapters/slack_briefing.py`, 새 표 `sheet_entries` · `sheet_sync_state`. 정시 작업 `sheet_sync`(08:40) · `morning_briefing`(09:00)을 4.40 스케줄러에 등록했다. #120을 포함하므로 #120 다음에 병합한다.

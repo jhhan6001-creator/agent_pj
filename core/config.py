@@ -98,6 +98,7 @@ class Settings:
     briefing_time: str = "09:00"              # 아침 브리핑 (4.41)
     weekly_ask_time: str = "15:00"            # 목요일 주간보고 입력 요청 (4.42)
     weekly_due_time: str = "09:00"            # 금요일 주간보고 마감 · 미제출 재알림 (4.42)
+    weekly_status_time: str = "10:00"         # 금요일 팀장에게 제출 현황 (4.42)
     notify_quiet_start: str = "19:00"         # 개인 DM 조용한 시간 시작 (평일)
     notify_quiet_end: str = "08:00"           # 조용한 시간 끝 = 보류 알림 발송 시각
     notify_daily_cap: int = 8                 # 정기 발송을 뺀 개인 DM 하루 상한 (0 = 끔)
@@ -386,6 +387,7 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         briefing_time=_env("BRIEFING_TIME", "09:00").strip() or "09:00",
         weekly_ask_time=_env("WEEKLY_ASK_TIME", "15:00").strip() or "15:00",
         weekly_due_time=_env("WEEKLY_DUE_TIME", "09:00").strip() or "09:00",
+        weekly_status_time=_env("WEEKLY_STATUS_TIME", "10:00").strip() or "10:00",
         notify_quiet_start=_env("NOTIFY_QUIET_START", "19:00").strip() or "19:00",
         notify_quiet_end=_env("NOTIFY_QUIET_END", "08:00").strip() or "08:00",
         notify_daily_cap=max(0, int(_env("NOTIFY_DAILY_CAP", "8") or 8)),
