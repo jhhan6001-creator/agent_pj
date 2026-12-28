@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.52.0 · Slack 알림 링크를 과제 · 항목 단위로 · Claude Code · 5094917(#133) 위 · claude/platform-4470-slack-deeplinks
+
+모바일 UI/UX 검토 1단계 3번. 새 모듈 `core/deep_links.py`, 화면은 `layouts/AppShell.tsx`(주소 뒤 값 허용) · `pages/ScheduleCalendarPage.tsx`(`?item=&date=`) · `components/UrgentTaskPanel.tsx`(`?task=`)만 고쳤다. 모바일 검토의 나머지 1단계(햅틱 · 스와이프 등)는 다른 작업에서 같은 화면 파일을 고칠 수 있으니 병합 순서를 맞춘다.
+
+자동: `tests/test_platform_4520_slack_deeplinks.py` 4건, `tests/test_v0621.py` 링크 기대값 갱신. 대시보드 빌드 · 디자인 검사 통과.
+
+미검증: Slack 앱 안 브라우저에서 링크를 열 때 Cloudflare Access 로그인 뒤 주소 뒤 값이 유지되는지, 휴대폰에서 달력 시트가 바로 열리는지. 다음 행동: 배포 뒤 병목 하나를 등록해 [달력에서 보기]를 휴대폰 Slack에서 눌러 본다.
+
 ## Platform 4.51.0 · 현황 홈 마우스 반응 · 살아 있는 AX 코파일럿 · Claude Code · b7db936(#132) 위 · claude/platform-4510-home-motion
 
 [ADR 058](adr/058-rare-moment-motion.md) 보완 2. 새 파일 `styles/motion-hover.css` · `styles/copilot-alive.css` · `lib/scramble.ts` · `lib/copilotLife.ts` · `components/Scramble.tsx`. 서버 · DB 변경 없음, 새 라이브러리 없음. 효과 3종(Rectangle out · Wobble bottom · Text scramble)은 원본 코드가 가입해야 보여 설명을 기준으로 직접 만들었다.
