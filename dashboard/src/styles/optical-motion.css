@@ -240,8 +240,320 @@ html[data-hidden] .optical-aperture *,
 [data-offscreen] .optical-prism *,
 html[data-hidden] .optical-prism *,
 [data-offscreen] .optical-bar::after,
-html[data-hidden] .optical-bar::after {
+html[data-hidden] .optical-bar::after,
+[data-offscreen] .auth-caustic-beam,
+html[data-hidden] .auth-caustic-beam,
+[data-offscreen] .light-beam-rule::after,
+html[data-hidden] .light-beam-rule::after,
+[data-offscreen] .course-light::after,
+html[data-hidden] .course-light::after,
+[data-offscreen] .trail .stop[data-lead] > .trail-dot::after,
+html[data-hidden] .trail .stop[data-lead] > .trail-dot::after,
+[data-offscreen] .step[data-state="now"] > .step-n::after,
+html[data-hidden] .step[data-state="now"] > .step-n::after {
   animation-play-state: paused;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   6. Platform 4.31.0 · 뷰티·의료기기 광학 실험대 로그인 배경 및 굴절광 (AccountGate)
+   ════════════════════════════════════════════════════════════════════════════ */
+.auth-bg {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.auth-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--light-auth-stage);
+  animation: fade-in var(--dur-sheet) var(--ease-out) both;
+}
+.auth-caustic-beam {
+  position: absolute;
+  inset: -8%;
+  pointer-events: none;
+  background: var(--light-auth-caustic);
+  mix-blend-mode: screen;
+  opacity: 0.88;
+  animation: auth-caustic-drift var(--dur-caustic) var(--ease-in-out) infinite alternate;
+}
+@keyframes auth-caustic-drift {
+  0% { opacity: 0.56; transform: translate3d(-2.5%, -1.5%, 0) scale(1); }
+  100% { opacity: 0.96; transform: translate3d(2.5%, 2%, 0) scale(1.04); }
+}
+
+.gate-showcase {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  left: auto;
+  max-width: min(26rem, calc(100% - 3rem));
+  padding: 0.75rem 0.95rem;
+  border: 1px solid rgb(var(--c-surface) / 0.82);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-e2);
+}
+.gate-showcase-thumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.gate-showcase-thumb {
+  width: 2.4rem;
+  height: 2.4rem;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  border: 1px solid rgb(var(--c-line-strong));
+  background-color: rgb(var(--c-surface));
+}
+.gate-showcase-thumb img {
+  position: static;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  -webkit-mask-image: none;
+  mask-image: none;
+  animation: none;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   7. Platform 4.31.0 · 제목 줄 밑 분광 그라데이션 레일 및 콜리메이터 광택 (.light-beam-rule · .sec-h)
+   ════════════════════════════════════════════════════════════════════════════ */
+.light-beam-rule {
+  display: block;
+  position: relative;
+  height: 2px;
+  width: 100%;
+  max-width: 24rem;
+  margin-top: 0.45rem;
+  border-radius: var(--radius-round);
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--light-title-rule);
+  transform-origin: left center;
+  animation: title-rule-draw var(--dur-rule-draw) var(--ease-out) both;
+}
+.light-beam-rule.is-wide {
+  max-width: 34rem;
+}
+.light-beam-rule[data-tone="run"] {
+  background: var(--light-title-rule-run);
+}
+.light-beam-rule[data-tone="warn"] {
+  background: var(--light-title-rule-warn);
+}
+.light-beam-rule[data-tone="danger"] {
+  background: var(--light-title-rule-danger);
+}
+.light-beam-rule::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  border-radius: inherit;
+  background: var(--light-title-sheen);
+  animation: title-rule-sheen var(--dur-rule-sheen) var(--ease-out) both;
+}
+/* 실제 AI가 일하는 중(data-tone="run" · data-running)에는 분광 광택이 부드럽게 순환한다 */
+.light-beam-rule[data-tone="run"]::after,
+.desk-next[data-running] .light-beam-rule::after {
+  animation: title-rule-live var(--dur-bar-scan) var(--ease-in-out) infinite;
+}
+@media (hover: hover) and (pointer: fine) {
+  header:hover > div > .light-beam-rule:not([data-tone="run"])::after,
+  header:hover > .light-beam-rule:not([data-tone="run"])::after,
+  .gate-card:hover .light-beam-rule::after {
+    animation: title-rule-hover var(--dur-changed) var(--ease-out);
+  }
+}
+@keyframes title-rule-draw {
+  0% { opacity: 0.25; transform: scaleX(0.14); }
+  100% { opacity: 1; transform: scaleX(1); }
+}
+@keyframes title-rule-sheen {
+  0% { opacity: 0; transform: translateX(-95%); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(230%); }
+}
+@keyframes title-rule-hover {
+  0% { opacity: 0; transform: translateX(-90%); }
+  25% { opacity: 0.95; }
+  100% { opacity: 0; transform: translateX(230%); }
+}
+@keyframes title-rule-live {
+  0% { opacity: 0; transform: translateX(-95%); }
+  35% { opacity: 0.95; }
+  100% { opacity: 0; transform: translateX(235%); }
+}
+
+/* 구역 제목줄(.sec-h) 하단 분광 테이퍼 및 상태 연동 강조 */
+.sec-h {
+  position: relative;
+}
+.sec-h::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  width: min(14rem, 56%);
+  border-radius: var(--radius-round);
+  pointer-events: none;
+  background: var(--light-sec-rule);
+  opacity: 0.72;
+  transform-origin: left center;
+  transition: opacity var(--dur-hover) var(--ease-out), transform var(--dur-move) var(--ease-out);
+}
+.sec-h[data-tone="danger"]::after {
+  width: min(22rem, 78%);
+  background: var(--light-sec-danger);
+  opacity: 1;
+}
+.sec-h[data-tone="warn"]::after {
+  width: min(18rem, 68%);
+  background: var(--light-sec-warn);
+  opacity: 0.96;
+}
+.sec-h[data-tone="run"]::after {
+  width: min(20rem, 72%);
+  background: var(--light-sec-run);
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.panel, .card, .light-studio):hover > .sec-h::after,
+  :is(.panel, .card, .light-studio):focus-within > .sec-h::after {
+    opacity: 1;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   8. Platform 4.31.0 · 주목할 부분 · 인디케이션 광점 후광 및 상태 색깔 강조
+   ════════════════════════════════════════════════════════════════════════════ */
+/* 과제 계기판의 현재 광점 · 할 일의 길 첫 광점 · 로그인 현재 단계에 동심원 광학 비콘 후광 부여 */
+.course-light::after,
+.trail .stop[data-lead] > .trail-dot::after,
+.step[data-state="now"] > .step-n::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: var(--radius-round);
+  border: 1.5px solid rgb(var(--c-accent-led) / 0.55);
+}
+.course-light::after {
+  left: 0;
+  top: calc(var(--y) - var(--r));
+  width: calc(2 * var(--r));
+  height: calc(2 * var(--r));
+}
+.course-light[data-state="fix"]::after {
+  border-color: rgb(var(--c-warn-led) / 0.62);
+}
+.course-light:is([data-state="bad"], [data-state="wait"])::after {
+  border-radius: var(--radius-mark);
+  border-color: rgb(var(--c-danger-led) / 0.68);
+}
+.trail .stop[data-lead] > .trail-dot::after {
+  inset: -3px;
+}
+.trail .stop[data-lead] > .trail-dot[data-tone="danger"]::after {
+  border-color: rgb(var(--c-danger-led) / 0.62);
+}
+.trail .stop[data-lead] > .trail-dot[data-tone="warn"]::after {
+  border-color: rgb(var(--c-warn-led) / 0.58);
+}
+.step[data-state="now"] > .step-n {
+  position: relative;
+}
+.step[data-state="now"] > .step-n::after {
+  inset: -3px;
+}
+
+/* 사람이 살펴야 할 멈춤·보완 상태이거나 첫 집중 할 일일 때만 완만한 광학 비콘 파동 */
+.course-light:is([data-state="bad"], [data-state="wait"], [data-state="fix"], [data-state="now"])::after,
+.trail .stop[data-lead] > .trail-dot::after,
+.step[data-state="now"] > .step-n::after {
+  animation: light-beam-beacon var(--dur-beacon) var(--ease-out) infinite; /* design-lint-disable-line L11: 지금 사람이 처리해야 할 단일 초점 광점(승인 대기·첫 할 일·현재 가입 단계)의 비콘 표시, 모션 감소·오프스크린 시 정지 */
+}
+@keyframes light-beam-beacon {
+  0% { opacity: 0.78; transform: scale(0.88); }
+  75% { opacity: 0; transform: scale(1.68); }
+  100% { opacity: 0; transform: scale(1.68); }
+}
+
+/* 내 업무 데스크 1순위 할 일 스튜디오 하이라이트 & 주목 행(AttentionList · 긴급 병목) 표면 강조 */
+.trail .stop[data-lead] > .trail-row {
+  padding-inline: 0.75rem;
+  margin-left: -0.35rem;
+  border-radius: var(--radius-control);
+  background-image: var(--light-hotspot-lead);
+  box-shadow: inset 0 0 0 1px rgb(var(--c-accent-line) / 0.2);
+}
+.trail .stop[data-lead]:has(> .trail-dot[data-tone="danger"]) > .trail-row {
+  background-image: var(--light-hotspot-danger);
+  box-shadow: inset 0 0 0 1px rgb(var(--c-danger-icon) / 0.26);
+}
+.trail .stop[data-lead]:has(> .trail-dot[data-tone="warn"]) > .trail-row {
+  background-image: var(--light-hotspot-warn);
+  box-shadow: inset 0 0 0 1px rgb(var(--c-warn-icon) / 0.26);
+}
+
+.hotspot-row {
+  position: relative;
+  transition: background-color var(--dur-hover) var(--ease-out);
+}
+.hotspot-row[data-tone="danger"] {
+  background-image: var(--light-hotspot-danger);
+}
+.hotspot-row[data-tone="warn"] {
+  background-image: var(--light-hotspot-warn);
+}
+.hotspot-row[data-tone="run"] {
+  background-image: var(--light-hotspot-run);
+}
+
+/* 구역 제목 옆 「먼저 볼 것 N」 강조 배지 */
+.sec-n > b {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--radius-round);
+  background-color: rgb(var(--c-danger-tint));
+  box-shadow: inset 0 0 0 1px rgb(var(--c-danger-icon) / 0.3);
+}
+
+/* 선행연구 스튜디오 스팟 비주얼 카드 (설계함 · 리서치 근거 DB · 프리셋 갤러리) */
+.studio-spot-card {
+  display: grid;
+  gap: 1rem;
+  align-items: center;
+  margin: 0.75rem 1.25rem 0.25rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid rgb(var(--c-line));
+  border-radius: var(--radius-card);
+  background-image: var(--metal-surface);
+}
+@media (min-width: 768px) {
+  .studio-spot-card {
+    grid-template-columns: 12.5rem minmax(0, 1fr);
+  }
+}
+.studio-spot-media {
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  border: 1px solid rgb(var(--c-line-strong));
+  background-color: rgb(var(--c-surface));
+  aspect-ratio: 16 / 9;
+}
+.studio-spot-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -250,9 +562,22 @@ html[data-hidden] .optical-bar::after {
   .optical-bar::after,
   .copilot-panel::before,
   .modal::before,
-  .optical-step-done {
+  .optical-step-done,
+  .auth-bg::before,
+  .auth-caustic-beam,
+  .light-beam-rule,
+  .light-beam-rule::after,
+  .course-light::after,
+  .trail .stop[data-lead] > .trail-dot::after,
+  .step[data-state="now"] > .step-n::after {
     animation: none !important;
     transition: none !important;
+  }
+  .light-beam-rule::after,
+  .course-light::after,
+  .trail .stop[data-lead] > .trail-dot::after,
+  .step[data-state="now"] > .step-n::after {
+    opacity: 0 !important;
   }
   .optical-dial { transition: none !important; transform: none !important; }
 }
@@ -260,7 +585,18 @@ html[data-hidden] .optical-bar::after {
 @media (forced-colors: active), (prefers-contrast: more) {
   .optical-bar::after,
   .copilot-panel::before,
-  .modal::before {
+  .modal::before,
+  .auth-bg::before,
+  .auth-caustic-beam,
+  .light-beam-rule::after,
+  .sec-h::after,
+  .course-light::after,
+  .trail .stop[data-lead] > .trail-dot::after,
+  .step[data-state="now"] > .step-n::after {
     display: none;
+  }
+  .trail .stop[data-lead] > .trail-row,
+  .hotspot-row {
+    background-image: none;
   }
 }

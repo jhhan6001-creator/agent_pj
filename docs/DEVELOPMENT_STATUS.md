@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.31.0 · 뷰티·의료기기 선행연구 에셋과 제목줄 분광 모션 · 주목 강조 · Antigravity · 32dd56f(#117) 위 · feat/beauty-med-optical-4310
+
+4.30.0 「광점 하나」의 흰 실험대 톤앤매너를 유지한 채, 나노바나나로 제작한 뷰티·의료기기 선행연구 전용 스튜디오 WebP 에셋 9종(`dashboard/public/assets/rdax-beauty-med-v1/`, 113.0 kB)과 `lib/beautyMedAssets.ts`를 추가했다. 로그인 화면(`AccountGate`)에 기기 실험대 배경·사파이어 굴절광(`.auth-caustic-beam`)·도메인 쇼케이스(`.gate-showcase`)를 적용했고, 모든 페이지·현황 홈·과제 머리·데스크·구역 제목 아래에 상태 연동 분광 그라데이션 레일(`.light-beam-rule`, `.sec-h::after`)을 넣었다. 주목 광점 비콘 후광과 `.hotspot-row` 상태 색 강조, `ThumbDialog` 스튜디오 프리셋 6종 원클릭 선택, `ProjectThumb` 도메인 키워드 기본 매칭, 설계함·리서치 빈 화면 스튜디오 스팟 카드를 연결했다. 서버 · DB · Engine 4.10.2 · Connect 0.13.0 변경 없음.
+
+자동: `tests/test_platform_4310_beauty_med_optical.py` 및 4.30.0 디자인·규칙·브랜드·뷰 스위트, `npm run build`(dist LF 정규화), `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과 확인. 다음 행동: 배포 뒤 로그인 화면의 굴절광 무대, 제목줄 분광 레일, 과제 썸네일 창의 스튜디오 프리셋 6종 선택을 실제 브라우저에서 확인한다.
+
 ## Platform 4.30.1 · 승인 대기 화면에서도 다른 계정으로 로그인 · Claude Code · 1c46b03(#116) 위 · claude/gate-account-switch
 
 4.30.0 운영 확인 중 팀장이 다른 메일로 들어와 「관리자 승인을 기다리고 있습니다」에서 멈췄고, 이 화면에는 계정 칸이 없어 로그아웃할 길이 없었다. `AccountGate` 아래 줄에 「다른 계정으로 로그인」을 두고, 로그아웃 주소와 조건(`cf_access_required && !local`)을 `lib/accessLogout.ts`로 모아 `AccountCard` · `useAccount`와 함께 쓴다. 서버 변경 없음.

@@ -553,6 +553,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
   .ai-glyph.pg-running .pg-packet { animation: none !important; opacity: 1; transform: translateX(3px); }
   .copilot-hl { animation: none !important; } /* 3.0.0 코파일럿 강조 */
   .dialog-in, .brief-changed { animation: none !important; opacity: 1; transform: none; }
+  .auth-caustic-beam, .light-beam-rule, .light-beam-rule::after { animation: none !important; }
 }
 
 /* ================================================================ Platform 1.15.0 · 모션 구현 규약

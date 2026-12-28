@@ -1,0 +1,82 @@
+{
+  "bundle": "rdax-beauty-med-v1",
+  "version": "1.0.0",
+  "theme": "optical-bench-light",
+  "domain": "beauty-medical-device-advanced-rd",
+  "total_assets": 9,
+  "total_kb": 112.98,
+  "assets": [
+    {
+      "path": "/assets/rdax-beauty-med-v1/auth-beauty-med-bench.webp",
+      "width": 960,
+      "height": 1200,
+      "bytes": 22822,
+      "kind": "login_hero",
+      "label": "뷰티·의료기기 광학 실험대 로그인 배경"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/rf_handpiece.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 7120,
+      "kind": "preset",
+      "label": "고주파(RF) 바이폴라 · 사파이어 핸드피스"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/hifu_transducer.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 11722,
+      "kind": "preset",
+      "label": "집속초음파(HIFU) 카트리지 · 압전 트랜스듀서"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/led_phototherapy.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 14680,
+      "kind": "preset",
+      "label": "광테라피(LED·VCSEL) 마이크로렌즈 어레이"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/peltier_cooling.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 12520,
+      "kind": "preset",
+      "label": "펠티어 크라이오 쿨링 · 사파이어 열제어 모듈"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/biosensor_probe.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 9156,
+      "kind": "preset",
+      "label": "생체임피던스 · 미세전류 피부 진단 프로브"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/medical_pcb_module.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 16626,
+      "kind": "preset",
+      "label": "의료·뷰티기기 고밀도 구동 및 RF 차폐 보드"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/spots/cad_housing_fit.webp",
+      "width": 720,
+      "height": 405,
+      "bytes": 14060,
+      "kind": "spot",
+      "label": "인체공학 핸드피스 하우징 · 기판 기구 정합 분해도"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/spots/clinical_prism_research.webp",
+      "width": 720,
+      "height": 405,
+      "bytes": 6990,
+      "kind": "spot",
+      "label": "광학 프리즘 피부층 투과 · 심층 문헌 근거 실험대"
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import { RotateCcw } from "lucide-react";
 import { api, thumbUrl } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
 import useLoad from "../hooks/useLoad";
+import { BEAUTY_MED_PRESETS } from "../lib/beautyMedAssets";
 import { whenText } from "../lib/when";
 import FileImage from "./FileImage";
 import { IconCamera, IconImage } from "./icons/AxIcons";
@@ -175,6 +176,15 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   };
   const save = () => apply(async () => { if (img) await api.uploadThumb(projectId, await cut(img, view)); }, "썸네일을 올렸습니다. 모든 팀원에게 같은 그림이 보입니다.");
   const restore = (to: string) => apply(() => api.restoreThumb(projectId, to), to ? "전에 쓰던 그림으로 바꿨습니다." : "기본 그림으로 되돌렸습니다.");
+  const pickPreset = async (url: string) => {
+    if (!canEdit || busy) return;
+    setError("");
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("스튜디오 그림을 불러오지 못했습니다.");
+      await choose(await res.blob());
+    } catch (e) { setError((e as Error).message); }
+  };
 
   if (!project) return null;
   const thumb = info?.thumb;
@@ -235,6 +245,23 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
         </div>
       )}
       {canEdit && !mobile && <p className="text-t5 text-fg-muted">끌어 놓거나 Ctrl+V로 붙여 넣어도 됩니다.</p>}
+      {canEdit && (
+        <div className="w-full">
+          <span className="label">선행연구 기기 스튜디오 그림</span>
+          <ul className="mt-1 grid grid-cols-3 gap-2">
+            {BEAUTY_MED_PRESETS.map((p) => (
+              <li key={p.id}>
+                <button type="button" disabled={busy} onClick={() => void pickPreset(p.url)} title={p.domain}
+                  aria-label={`스튜디오 그림 고르기: ${p.title}`}
+                  className="press flex w-full flex-col items-center gap-1 rounded-lg border border-line bg-surface p-1.5 text-left hover:bg-surface-hover">
+                  <img src={p.url} alt="" loading="lazy" decoding="async" draggable={false} className="aspect-square w-full rounded-md border border-line object-cover" />
+                  <span className="w-full truncate text-xs font-medium text-fg-strong">{p.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {!!info?.past.length && (
         <div>
           <span className="label">전에 쓰던 그림</span>

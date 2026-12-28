@@ -1,0 +1,76 @@
+"""Platform 4.31.0: 뷰티·의료기기 선행연구 스튜디오 에셋(rdax-beauty-med-v1) · 제목줄 분광 레일 · 주목 인디케이션 검증."""
+from __future__ import annotations
+
+import json
+from PIL import Image
+
+from .screen_code import DASH, needs_node, read, run_screen
+
+BUNDLE_DIR = DASH / "public" / "assets" / "rdax-beauty-med-v1"
+
+
+def test_beauty_med_webp_bundle_and_manifest():
+    manifest_path = BUNDLE_DIR / "manifest.json"
+    assert manifest_path.is_file()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["bundle"] == "rdax-beauty-med-v1"
+    assert manifest["total_assets"] == 9 and len(manifest["assets"]) == 9
+
+    for item in manifest["assets"]:
+        rel = item["path"].removeprefix("/assets/rdax-beauty-med-v1/")
+        fp = BUNDLE_DIR / rel
+        assert fp.is_file(), rel
+        assert fp.stat().st_size == item["bytes"], rel
+        with Image.open(fp) as im:
+            assert im.format == "WEBP"
+            assert im.size == (item["width"], item["height"]), rel
+
+
+@needs_node
+def test_domain_preset_matching_for_beauty_and_medical_projects():
+    samples = [
+        {"project_name": "바이폴라 RF 고주파 리프팅 핸드피스", "latest_intent": ""},
+        {"project_name": "초음파 HIFU 카트리지 집속 렌즈", "latest_intent": ""},
+        {"project_name": "다파장 LED · VCSEL 광테라피 마스크", "latest_intent": ""},
+        {"project_name": "사파이어 펠티어 크라이오 쿨링 모듈", "latest_intent": ""},
+        {"project_name": "은사를 활용한 전도성 칫솔 제작", "latest_intent": "미세전류 센서"},
+        {"project_name": "GaN 발진 정전류 드라이버 PCB 설계", "latest_intent": ""},
+        {"project_name": "일반 일정 정리", "latest_intent": ""},
+    ]
+    got = run_screen(
+        {"lib/beautyMedAssets.ts": "BEAUTY_MED_PRESETS, AUTH_SHOWCASE_PRESETS, matchBeautyMedPreset", "lib/tactileAssets.ts": "AUTH_ARTWORK_URL"},
+        f"({{ auth: AUTH_ARTWORK_URL, count: BEAUTY_MED_PRESETS.length, showcase: AUTH_SHOWCASE_PRESETS.length,"
+        f" matched: {json.dumps(samples, ensure_ascii=False)}.map((p) => matchBeautyMedPreset(p)?.id ?? null) }})",
+    )
+    assert got["auth"] == "/assets/rdax-beauty-med-v1/auth-beauty-med-bench.webp"
+    assert got["count"] == 6 and got["showcase"] == 3
+    assert got["matched"] == [
+        "rf_handpiece",
+        "hifu_transducer",
+        "led_phototherapy",
+        "peltier_cooling",
+        "biosensor_probe",
+        "medical_pcb_module",
+        None,
+    ]
+
+
+def test_login_title_rails_hotspots_and_studio_spots_wired():
+    gate = read("components/AccountGate.tsx")
+    assert "auth-caustic-beam" in gate and "gate-showcase glass-thin" in gate and "light-beam-rule" in gate
+
+    for rel in ("components/ui.tsx", "pages/StatusHome.tsx", "pages/ProjectWorkspace.tsx", "components/DeskNow.tsx", "components/MorningDesk.tsx"):
+        assert "light-beam-rule" in read(rel), rel
+
+    for rel in ("components/AttentionList.tsx", "pages/StatusHome.tsx"):
+        assert "hotspot-row" in read(rel), rel
+
+    thumb_dlg = read("components/ThumbDialog.tsx")
+    assert "BEAUTY_MED_PRESETS" in thumb_dlg and "선행연구 기기 스튜디오 그림" in thumb_dlg
+    assert "matchBeautyMedPreset" in read("components/ProjectThumb.tsx")
+    assert "BEAUTY_MED_SPOTS.cadHousingFit" in read("components/DesignBox.tsx")
+    assert "BEAUTY_MED_SPOTS.clinicalPrismResearch" in read("pages/ResearchDbPage.tsx")
+
+    motion = read("styles/optical-motion.css")
+    for needle in (".auth-caustic-beam", ".light-beam-rule", ".hotspot-row", "@keyframes light-beam-beacon", "prefers-reduced-motion: reduce"):
+        assert needle in motion, needle

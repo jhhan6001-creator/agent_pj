@@ -65,7 +65,8 @@ export function PageHeader({ title, desc, right, padded = false }: {
       <div className="min-w-0 flex-1">
         {/* 4.30.0: 휴대폰은 머리줄에 같은 제목이 있으니 화면에는 한 번만 적는다(낭독기에는 남긴다) */}
         <h1 className="page-t max-md:sr-only">{title}</h1>
-        {desc && <p className="page-d md:mt-1.5">{line(desc)}</p>}
+        <span className="light-beam-rule max-md:hidden" aria-hidden="true" />
+        {desc && <p className="page-d md:mt-2">{line(desc)}</p>}
       </div>
       {right && <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div>}
     </header>
