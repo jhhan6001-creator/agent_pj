@@ -536,6 +536,9 @@ html[data-hidden] .step[data-state="now"] > .step-n::after {
   min-width: 3.75rem;
   min-height: 3.75rem;
 }
+/* 4.49.0: 내려 읽는 동안은 둥근 단추만 (GlobalCopilot compact) */
+.copilot-launch[data-compact] { padding-inline: 0; }
+.copilot-launch[data-compact] .cop-launch-name { display: none; }
 .copilot-launch[data-attention] {
   border-color: rgb(var(--c-accent-led));
 }

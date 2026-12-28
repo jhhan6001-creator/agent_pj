@@ -124,7 +124,7 @@ export default function ProviderAdmin({ toast }: { toast: (t: string, tone?: "in
             </table>
           </div>
         )}
-        <p className="border-t border-line px-5 py-3 text-xs leading-relaxed text-fg-muted max-md:px-4">
+        <p className="measure border-t border-line px-5 py-3 text-xs leading-relaxed text-fg-muted max-md:px-4">
           허용은 Connect · 서버 구독 · 기존 워커에 함께 적용되고, API 키와 비용 규칙은 따로 정합니다. PC 상태는 그 PC가 마지막으로 알려 온 기록입니다. 팀원의 계정 이메일 · 요금제 · 남은 한도는 본인 화면에만 보입니다.
         </p>
       </>}

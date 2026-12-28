@@ -604,7 +604,7 @@ function LayerList({ layers }: { layers: Layer[] }) {
 }
 
 function ConsentNotice() {
-  return <p className="part-note">
+  return <p className="part-note measure">
     <strong className="font-semibold text-fg-strong">주의</strong> 구독을 연결하거나 이 PC 사용을 켜면 내 AX 요청을 매번 묻지 않고
     개인 GPT·Claude로 실행하고 결과를 AX에 전송하는 데 동의합니다. 개인 구독 사용량이 차감되며 공유 과제의 결과는 팀원이 볼 수 있습니다.
     Gemini는 기본적으로 매번 승인합니다. 구독별 승인 설정을 바꾸거나 연결을 해제할 수 있습니다. 설치는 반드시 PC에서 직접 승인하세요.
@@ -829,7 +829,7 @@ function SubscriptionHub({ toast, revision, onOpenPc, onOpenAdv }: { toast: Toas
   const lead = draft ? undefined : usable[0];
   const hosted = c?.profiles.find((x) => x.engine === "codex");
   const legacy = hosted?.status === "connected" ? (
-    <p className="part-note mt-4 border-t border-line pt-3">이전 방식(서버 로그인)으로 연결한 ChatGPT{hosted.account_hint ? ` (${hosted.account_hint})` : ""}가 남아 있습니다. PC를 사용하지 않을 때만 쓰이며 <button className="underline underline-offset-2 hover:text-fg-strong" onClick={onOpenAdv}>고급 설정</button>에서 관리합니다.</p>
+    <p className="part-note measure mt-4 border-t border-line pt-3">이전 방식(서버 로그인)으로 연결한 ChatGPT{hosted.account_hint ? ` (${hosted.account_hint})` : ""}가 남아 있습니다. PC를 사용하지 않을 때만 쓰이며 <button className="underline underline-offset-2 hover:text-fg-strong" onClick={onOpenAdv}>고급 설정</button>에서 관리합니다.</p>
   ) : undefined;
   // 연결할 구독이 둘 이상이면 차례로 이어 주는 한 단추(SetupAll), 하나면 그 줄의 단추가 이 화면의 주 단추다
   const waiting = pc && readyPc ? saved.filter((p) => pc[`${p}_allowed`] && !(p === "agy" && pc.agy_availability === "setup_required") && !loggedInOn(pc, readyPc, p)) : [];
@@ -873,7 +873,7 @@ function SubscriptionHub({ toast, revision, onOpenPc, onOpenAdv }: { toast: Toas
           {mobile && <p className="part-note">PC 등록과 구독 로그인은 PC 화면의 대시보드에서 진행하세요. 휴대폰에서는 상태와 모델을 확인합니다.</p>}
           <ConsentNotice />
           <Disclosure className="part-note" summary="어느 구독이 먼저 쓰이나요?">
-            <p className="pt-1">작업에 맞는 계열을 먼저 찾고, 그 외에는 로그인된 구독을 위에서부터 차례로 사용합니다. 한도에 도달한 구독은 5분간 건너뜁니다. 요청은 내 PC에서 처리되며 PC가 꺼져 있으면 팀 API로 몰래 넘기지 않습니다.</p>
+            <p className="measure pt-1">작업에 맞는 계열을 먼저 찾고, 그 외에는 로그인된 구독을 위에서부터 차례로 사용합니다. 한도에 도달한 구독은 5분간 건너뜁니다. 요청은 내 PC에서 처리되며 PC가 꺼져 있으면 팀 API로 몰래 넘기지 않습니다.</p>
           </Disclosure>
         </footer>}
       </article>
