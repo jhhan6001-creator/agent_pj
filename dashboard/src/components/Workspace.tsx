@@ -1,25 +1,46 @@
-// v0.7 과제 워크스페이스 공용 부품: 트랙 스테퍼 · 프로젝트 개요서 · 근거 매트릭스 표
+// v0.7 과제 워크스페이스 공용 부품: 트랙 스테퍼 · 프로젝트 개요서 · 근거 목록
 import { projectLabel } from "../api/client";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import type { Brief, Evidence, Flow, StageStatus, TrackInfo } from "../api/client";
-import { GradeMark } from "./ui";
+import { Dots, Empty, GradeMark, Word } from "./ui";
 import { TrackLabel } from "./Glyphs";
+import { IconOpen } from "./icons/AxIcons";
+import { evidenceOrder, groupEvidence, replaced, unverified } from "../lib/evidence";
 import { quantDelta, quantText, UNMEASURED } from "../lib/measure";
+import { tie } from "../lib/text";
+import WorkWeeks, { weeksOf } from "./WorkWeeks";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
-  // 4.14.0 10.3: 완료 = accent-solid 원 + 흰 체크 · 현재 = 흰 원 + 2px run 고리 + 이름 600 · 보완 = 빨강 고리 ·
-  //   승인 대기 = 호박 고리 · 남은 단계 = 우물 원 + 옅은 숫자 (색 + 글자로 함께 알림)
+  // 4.14.0 10.3: 완료 = accent-solid 원 + 흰 체크 · 현재 = 흰 원 + 2px run 고리 + 이름 600 · 남은 단계 = 우물 원 + 옅은 숫자 (색 + 글자로 함께 알림)
+  // 4.30.0: 고리 색을 과제 상태(homeSignals.PROJ_STATUS)와 맞췄다. 승인 대기 = 빨강(멈춤) · 보완 필요 = 호박(고치는 중)
   done: { num: "bg-accent-solid text-fg-on-accent", label: "text-fg", hint: "완료" },
   in_progress: { num: "border-2 border-run-icon bg-surface text-fg-strong", label: "font-semibold text-fg-strong", hint: "진행 중" },
-  conflict: { num: "border-2 border-danger-icon bg-surface text-danger", label: "font-semibold text-danger", hint: "보완 필요 (근거 부족 · 스펙 충돌 · 설계 재검토)" },
-  waiting: { num: "border-2 border-warn-icon bg-surface text-warn", label: "font-semibold text-warn", hint: "승인 대기" },
+  conflict: { num: "border-2 border-warn-icon bg-surface text-warn", label: "font-semibold text-warn", hint: "보완 필요 (근거 부족 · 스펙 충돌 · 설계 재검토)" },
+  waiting: { num: "border-2 border-danger-icon bg-surface text-danger", label: "font-semibold text-danger", hint: "승인 대기" },
   todo: { num: "bg-surface-sunken text-fg-subtle", label: "text-fg-muted", hint: "대기 전" },
 };
 
-/** 트랙 맞춤형 컴팩트 스테퍼 (트랙에서 빠진 기구/목업 단계는 아예 표시하지 않는다) */
-export function TrackStepper({ flow, selected, onSelect }: { flow: Flow | null; selected?: string; onSelect?: (key: string) => void }) {
+/** 트랙 맞춤형 컴팩트 스테퍼 (트랙에서 빠진 기구/목업 단계는 아예 표시하지 않는다). 4.30.0 시트에서는 세로 목록 */
+export function TrackStepper({ flow, selected, onSelect, vertical = false }: { flow: Flow | null; selected?: string; onSelect?: (key: string) => void; vertical?: boolean }) {
   if (!flow) return <div className="h-10" />;
+  if (vertical) return (
+    <ol className="divide-y divide-line">
+      {flow.stages.map((s, i) => {
+        const t = STEP_TONE[s.status] ?? STEP_TONE.todo;
+        return (
+          <li key={s.key}>
+            <button type="button" onClick={() => onSelect?.(s.key)} className="press-card flex min-h-[48px] w-full items-center gap-3 text-left">
+              <span className={`num flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${t.num}`}>
+                {s.status === "done" ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden /> : i + 1}</span>
+              <span className={`min-w-0 flex-1 text-sm ${t.label}`}>{s.label}</span>
+              <span className="shrink-0 text-t5 text-fg-muted">{s.artifact_count > 0 ? `${t.hint.split(" (")[0]} · 산출물 ${s.artifact_count}건` : t.hint.split(" (")[0]}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
   return (
     <ol className="flex flex-wrap items-center gap-y-2">
       {flow.stages.map((s, i) => {
@@ -41,103 +62,73 @@ export function TrackStepper({ flow, selected, onSelect }: { flow: Flow | null; 
   );
 }
 
-function Section({ n, title, children, changed = false }: { n: number; title: string; children: ReactNode; changed?: boolean }) {
+/** 개요서의 한 구역: 제목 하나와 여백으로만 나눈다 */
+function BriefPart({ title, note, changed = false, wide = false, children }: { title: string; note?: ReactNode; changed?: boolean; /** 넓은 판에서 두 칸을 다 쓴다 */ wide?: boolean; children: ReactNode }) {
   return (
-    <section className={`border-t border-line py-4 first:border-t-0 first:pt-0 ${changed ? "brief-changed" : ""}`}>
-      <h3 className="mb-2 flex items-baseline gap-2 text-xs font-semibold text-fg">
-        <span className="num text-fg-muted">{n}.</span>{title}
-        {changed && <span className="rounded-full border border-accent-line/40 bg-brand/10 px-1.5 text-meta font-medium text-accent">방금 바뀜</span>}
-      </h3>
-      <div className="space-y-2 text-sm text-fg-secondary">{children}</div>
+    <section className={`part ${changed ? "brief-changed" : ""}`} data-wide={wide || undefined}>
+      <h3 className="part-h brief-h">{title}{note && <span className="num">{note}</span>}{changed && <Word tone="accent" shape="ok">방금 바뀜</Word>}</h3>
+      {children}
     </section>
   );
 }
 
-function Chips({ label, items }: { label: string; items?: string[] }) {
-  if (!items?.length) return null;
-  return (
-    <div className="flex flex-wrap items-baseline gap-1.5">
-      <span className="w-20 shrink-0 text-xs text-fg-muted">{label}</span>
-      {items.map((x, i) => <span key={i} className="tag">{x}</span>)}
-    </div>
-  );
-}
+/** 이름과 값. 값이 없으면 줄을 만들지 않는다 */
+const Row = ({ name, children }: { name: string; children: ReactNode }) => (children ? <div><dt>{name}</dt><dd>{typeof children === "string" ? tie(children) : children}</dd></div> : null);
+const listed = (items?: string[]) => (items?.length ? <Dots items={items.map(tie)} /> : null);
 
-/** 프로젝트 개요서 (목적 · 최종 산출물 / 필요성·배경·문헌근거 / 기술·재료·장비 / 작업·일정 / 추천 트랙)
- *  3.5.0: changed = 방금 AI가 고친 항목 key → 해당 구역에 「방금 바뀜」 표시. 목적 · 최종 산출물도 보여 준다. */
-export function BriefView({ brief, tracks, changed = [] }: { brief: Brief; tracks: TrackInfo[]; changed?: string[] }) {
+/** 프로젝트 개요서: 목적과 최종 산출물 → 팀이 더 정할 것 → 근거 · 필요한 것 · 일정 · 트랙
+ *  3.5.0: changed = 방금 AI가 고친 항목 key → 해당 구역에 「방금 바뀜」 표시. 목적 · 최종 산출물도 보여 준다.
+ *  4.30.0: 결론(무엇을 만드나)과 사람이 정할 것을 앞에 두고, 회색 이름표 상자와 0~4 번호를 뺐다. onAnswer 가 있으면 질문을 눌러 의견으로 답한다 */
+export function BriefView({ brief, tracks, changed = [], onAnswer }: { brief: Brief; tracks: TrackInfo[]; changed?: string[]; onAnswer?: (question: string) => void }) {
   const rec = tracks.find((t) => t.track_type === brief.recommended_track);
-  const weeks = Math.max(brief.total_weeks ?? 0, ...(brief.work_packages ?? []).map((w) => (w.start_week ?? 1) + (w.duration_weeks ?? 1) - 1), 1);
+  const plan = weeksOf(brief.work_packages, brief.total_weeks);
   const hit = (...keys: string[]) => keys.some((k) => changed.includes(k));
+  const asks = brief.open_questions ?? [], sources = brief.evidence ?? [];
   return (
-    <div>
+    <div className="brief"><div>
       {(brief.purpose || brief.final_deliverable) && (
-        <Section n={0} title="목적 · 최종 산출물" changed={hit("purpose", "final_deliverable", "title")}>
-          {brief.purpose && <p><span className="text-fg-muted">목적 </span>{brief.purpose}</p>}
-          {brief.final_deliverable && <p><span className="text-fg-muted">최종 산출물 </span>{brief.final_deliverable}</p>}
-        </Section>
+        <section className={`part brief-lead ${hit("purpose", "final_deliverable", "title") ? "brief-changed" : ""}`} aria-label="목적과 최종 산출물">
+          {brief.purpose && <p>{tie(brief.purpose)}</p>}
+          <dl className="facts"><Row name="최종 산출물">{brief.final_deliverable}</Row></dl>
+          {hit("purpose", "final_deliverable", "title") && <Word tone="accent" shape="ok">방금 바뀜</Word>}
+        </section>
       )}
-      <Section n={1} title="과제 필요성 · 배경 · 1차 문헌 근거" changed={hit("necessity", "background", "evidence")}>
-        {brief.necessity && <p><span className="text-fg-muted">필요성 </span>{brief.necessity}</p>}
-        {brief.background && <p><span className="text-fg-muted">배경 </span>{brief.background}</p>}
-        {!!brief.evidence?.length && (
-          <ul className="space-y-1 pt-1">
-            {brief.evidence.map((e, i) => (
-              <li key={i} className="flex gap-2 text-xs">
-                <span className="num w-5 shrink-0 text-fg-muted">{i + 1}</span>
-                <span className="flex-1">{e.point}{e.source && <span className="ml-1.5 text-fg-muted">({e.source})</span>}</span>
-              </li>
-            ))}
+      {asks.length > 0 && (
+        <BriefPart title="팀이 더 정할 것" note={`${asks.length}가지`} changed={hit("open_questions")}>
+          <ul className="brief-asks">
+            {asks.map((q, i) => <li key={i}>{onAnswer ? <button type="button" title="이 질문에 의견으로 답하기" onClick={() => onAnswer(q)}><span>{tie(q)}</span><b>의견 적기</b></button> : <p>{tie(q)}</p>}</li>)}
           </ul>
-        )}
-      </Section>
-      <Section n={2} title="필요 핵심 기술 · 재료/부품 · 계측장비" changed={hit("core_technologies", "materials_parts", "equipment")}>
-        <Chips label="핵심 기술" items={brief.core_technologies} />
-        <Chips label="재료/부품" items={brief.materials_parts} />
-        <Chips label="계측장비" items={brief.equipment} />
-      </Section>
-      <Section n={3} title={`세부 수행 작업 & 개략 일정 (총 ${brief.total_weeks ?? "?"}주)`} changed={hit("work_packages", "total_weeks")}>
-        <div className="space-y-1">
-          {(brief.work_packages ?? []).map((w, i) => {
-            const start = Math.max(1, w.start_week ?? 1);
-            const dur = Math.max(1, w.duration_weeks ?? 1);
-            return (
-              <div key={i} className="grid grid-cols-1 items-center gap-1.5 text-xs sm:grid-cols-[minmax(160px,1fr)_2fr] sm:gap-3">
-                <div className="break-keep text-fg sm:truncate" title={w.deliverable}>
-                  {w.name} {w.discipline && <span className="text-fg-muted">· {w.discipline}</span>}
-                </div>
-                <div className="relative h-4 rounded-full bg-surface-subtle sm:rounded">
-                  <div className="absolute top-0 h-4 rounded-full bg-brand/60 sm:rounded sm:bg-fg-subtle/70"
-                    style={{ left: `${((start - 1) / weeks) * 100}%`, width: `${(dur / weeks) * 100}%` }} />
-                  <span className="num absolute right-1.5 top-0 text-meta leading-4 text-fg-secondary">W{start}–{start + dur - 1}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Section>
-      <Section n={4} title="추천 과제 트랙" changed={hit("recommended_track", "track_reason", "skippable", "open_questions")}>
-        <p className="text-fg-strong"><TrackLabel type={brief.recommended_track} name={rec?.name ?? brief.recommended_track} /></p>
-        {rec && <p className="text-xs text-fg-muted">단계: {rec.stages.map((s) => s.label).join(" → ")}</p>}
-        {brief.track_reason && <p className="text-xs">{brief.track_reason}</p>}
-        {!!brief.skippable?.length && <p className="text-xs text-fg-muted">생략 가능: {brief.skippable.join(", ")}</p>}
-        {!!brief.open_questions?.length && (
-          <div className="pt-2">
-            <div className="text-xs text-fg-muted">팀이 더 정할 것</div>
-            <ul className="mt-1 list-disc pl-5 text-xs">{brief.open_questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
-          </div>
-        )}
-      </Section>
-    </div>
+        </BriefPart>
+      )}
+      {(brief.necessity || brief.background) && (
+        <BriefPart title="필요성과 배경" changed={hit("necessity", "background")}>
+          <dl className="facts"><Row name="필요성">{brief.necessity}</Row><Row name="배경">{brief.background}</Row></dl>
+        </BriefPart>
+      )}
+      {sources.length > 0 && (
+        <BriefPart title="문헌 근거" note={`${sources.length}건`} changed={hit("evidence")}>
+          <ul className="brief-sources">{sources.map((e, i) => <li key={i}><p>{tie(e.point)}</p>{e.source && <small>{e.source}</small>}</li>)}</ul>
+        </BriefPart>
+      )}
+      {!!(brief.core_technologies?.length || brief.materials_parts?.length || brief.equipment?.length) && (
+        <BriefPart title="필요한 것" changed={hit("core_technologies", "materials_parts", "equipment")}>
+          <dl className="facts"><Row name="핵심 기술">{listed(brief.core_technologies)}</Row><Row name="재료와 부품">{listed(brief.materials_parts)}</Row><Row name="계측 장비">{listed(brief.equipment)}</Row></dl>
+        </BriefPart>
+      )}
+      {plan.works.length > 0 && (
+        <BriefPart wide title="작업과 일정" note={`모두 ${plan.weeks}주`} changed={hit("work_packages", "total_weeks")}><WorkWeeks {...plan} /></BriefPart>
+      )}
+      <BriefPart wide title="추천 트랙" changed={hit("recommended_track", "track_reason", "skippable")}>
+        <p className="brief-track"><TrackLabel type={brief.recommended_track} name={rec?.name ?? brief.recommended_track} /></p>
+        {brief.track_reason && <p className="part-note">{tie(brief.track_reason)}</p>}
+        <dl className="facts"><Row name="단계">{listed(rec?.stages.map((s) => s.label))}</Row><Row name="건너뛸 수 있는 것">{listed(brief.skippable)}</Row></dl>
+      </BriefPart>
+    </div></div>
   );
 }
 
 export const SOURCE_LABEL: Record<string, string> = {
-  paper: "논문", patent: "특허", datasheet: "데이터시트", internal_rag: "사내 RAG", web: "웹",
-};
-export const SUB_LABEL: Record<string, string> = {
-  sub_literature: "학술·문헌", sub_patent_reg: "특허·규제", sub_market_need: "배경·시장", sub_tech_part: "부품·기술",
-  slack_shared: "Slack 공유",
+  paper: "논문", patent: "특허", datasheet: "데이터시트", internal_rag: "사내 자료", web: "웹",
 };
 
 function SourceRef({ e }: { e: Evidence }) {
@@ -145,83 +136,88 @@ function SourceRef({ e }: { e: Evidence }) {
     : /^PMID:\s*(\d+)/i.test(e.source_ref) ? `https://pubmed.ncbi.nlm.nih.gov/${e.source_ref.replace(/\D/g, "")}/` : "";
   const text = e.source_title || e.source_ref;
   return url
-    ? <a href={url} target="_blank" rel="noreferrer" className="text-fg-secondary underline decoration-line-strong underline-offset-2 hover:text-fg-strong" title={e.source_ref}>{text}</a>
+    ? <a href={url} target="_blank" rel="noreferrer" className="ev-link" title={e.source_ref}>{text}<IconOpen className="h-3.5 w-3.5" /></a>
     : <span title={e.source_ref}>{text}</span>;
 }
 
-/** Evidence Matrix 표 (근거 등급 · RQ · 주장 · 정량 값 · 출처) */
+/** 근거 목록 (등급 · 주장 · 정량 값 · 출처) */
 // Platform 1.21: 같은 이름 자료의 정정 · 별도 측정 표시 (결정 대기 자료는 팀원이 한 번에 고른다)
 function RevisionMark({ e, onDecide }: { e: Evidence; onDecide?: (revisionId: string, d: "correction" | "separate") => void }) {
   const r = e.revision;
-  if (e.superseded_by) return <div className="mt-0.5 text-xs text-fg-subtle">이전 값 · 정정본으로 대체됨</div>;
-  if (!r || !r.is_new) return null;
+  if (!r || !r.is_new || replaced(e)) return null;
   // 1.23.0: 빈 값은 「미측정」, 같은 단위의 숫자 하나끼리일 때만 변화량을 덧붙인다
   const delta = quantDelta(r.prev_quant, r.new_quant);
-  const change = <><span className="num">{quantText(r.prev_quant)}</span> → <span className="num">{quantText(r.new_quant)}</span>{delta && <span className="num ml-1 text-fg-secondary">({delta})</span>}</>;
-  if (r.status === "correction") return <div className="mt-0.5 text-xs text-warn">정정본 · 이전 {change}</div>;
-  if (r.status === "separate") return <div className="mt-0.5 text-xs text-fg-muted">별도 측정 · 이전 자료와 함께 유지</div>;
+  const change = <><span className="num">{quantText(r.prev_quant)}</span>에서 <span className="num">{quantText(r.new_quant)}</span>{delta && <span className="num"> ({delta})</span>}</>;
+  if (r.status === "correction") return <p className="ev-note">정정본입니다. 이전 {change}</p>;
+  if (r.status === "separate") return <p className="ev-note">별도 측정으로 두어 이전 자료와 함께 씁니다</p>;
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-warn">
-      <span>같은 이름의 이전 자료가 있습니다 ({change})</span>
+    <div className="ev-decide">
+      <p><Word tone="warn" shape="warn">같은 이름의 이전 자료가 있습니다</Word> <span>{change}</span></p>
       {onDecide && (
-        <>
-          <button className="btn-ghost py-0.5 text-xs" onClick={() => onDecide(r.id, "correction")}>이전 결과 정정</button>
-          <button className="btn-ghost py-0.5 text-xs" onClick={() => onDecide(r.id, "separate")}>별도 측정</button>
-        </>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-ghost" onClick={() => onDecide(r.id, "correction")}>이전 결과 정정</button>
+          <button type="button" className="btn-ghost" onClick={() => onDecide(r.id, "separate")}>별도 측정</button>
+        </div>
       )}
     </div>
   );
 }
 
-const unverifiedOf = (e: { superseded_by?: unknown; verified_by_sub_verifier?: unknown; revision?: { status?: string } | null }) =>
-  !e.superseded_by && !e.verified_by_sub_verifier && e.revision?.status !== "pending";
-
-export function EvidenceTable({ items, showProject = false, onOpenProject, onDecide }: {
-  items: Evidence[]; showProject?: boolean; onOpenProject?: (id: string) => void;
-  onDecide?: (revisionId: string, d: "correction" | "separate") => void;
-}) {
-  if (!items.length) return <div className="px-4 py-8 text-center text-sm text-fg-muted">근거가 아직 없습니다. 정식 발의 후 심층리서치가 끝나면 채워집니다.</div>;
+/** 카드 머리의 작은 눈금: 등급마다 판 하나와 건수. 사람이 볼 것이 있을 때만 뒤에 말이 붙는다 */
+export function GradeCounts({ items }: { items: Evidence[] }) {
+  const g = groupEvidence(items);
   return (
-    <div className="overflow-x-auto">
-      <table className="m-cards w-full text-sm">
-        <thead className="border-b border-line">
-          <tr>
-            <th className="th w-12 whitespace-nowrap">등급</th>
-            {showProject && <th className="th">과제</th>}
-            <th className="th">RQ</th>
-            <th className="th">주장</th>
-            <th className="th whitespace-nowrap">정량 값</th>
-            <th className="th">출처</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {items.map((e) => (
-            // 4.15.0 10.6 ledger-room: 출처 미확인은 투명도 대신 warn 칩 + fg-secondary 글자
-            <tr key={e.id} data-hl={e.id} className={e.superseded_by ? "text-fg-subtle line-through decoration-line-strong" : ""}>
-              <td className="td" data-label="등급"><GradeMark grade={e.evidence_grade} /></td>
-              {showProject && (
-                <td className="td max-w-[160px] truncate text-xs text-fg-muted" data-label="과제">
-                  <button className="hover:text-fg-strong" onClick={() => onOpenProject?.(e.project_id)}>
-                    {projectLabel(e)}
-                  </button>
-                </td>
-              )}
-              <td className="td max-w-[180px] text-xs text-fg-muted" data-label="RQ">{e.rq_topic}</td>
-              <td className={`td readable min-w-[280px] text-sm ${unverifiedOf(e) ? "text-fg-secondary" : "font-medium text-fg-strong"}`} data-label="주장">
-                {unverifiedOf(e) && <span className="chip mr-1.5 align-middle" data-tone="warn">출처 미확인</span>}
-                {e.claim_summary}
-                {e.verifier_note && <div className="mt-0.5 text-xs text-warn/80">{e.verifier_note}</div>}
-                <RevisionMark e={e} onDecide={onDecide} />
-              </td>
-              <td className={`td num whitespace-nowrap text-right text-sm ${e.quantitative_data?.trim() ? "text-fg-secondary" : "text-fg-subtle"}`} data-label="정량 값">{e.quantitative_data?.trim() ? e.quantitative_data : <span title="측정값이 기록되지 않았습니다(0과 다름)">{UNMEASURED}</span>}</td>
-              <td className="td max-w-[260px] text-xs text-fg-muted" data-label="출처">
-                <div className="text-xs text-fg-muted">{SOURCE_LABEL[e.source_type] ?? e.source_type}{e.sub_agent ? ` · ${SUB_LABEL[e.sub_agent] ?? e.sub_agent}` : ""}</div>
-                <div className="truncate"><SourceRef e={e} /></div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <span className="grade-counts">
+      {(["A", "B", "C"] as const).map((k) => <span key={k}><GradeMark grade={k} /><b className="num">{g[k].length}</b></span>)}
+      {g.decide.length > 0 && <Word tone="warn" shape="warn">정정 확인 {g.decide.length}건</Word>}
+      {g.open.length > 0 && <Word>출처 미확인 {g.open.length}건</Word>}
+    </span>
+  );
+}
+
+const STEP = 80; // 한 번에 그리는 줄 수. 나머지는 「더 보기」로 잇는다
+
+/** 4.30.0(ADR 050): 표 여섯 칸을 네 칸으로. 주장이 가장 크고 값이 그다음, 질문 · 과제는 주장 아래 한 줄로 내려온다(과제 이름을 자르지 않는다).
+ *  정정본이 나온 이전 값은 지우지 않고 맨 아래에 기록으로 남긴다 */
+export function EvidenceTable({ items, showProject = false, onOpenProject, onDecide, reveal = "" }: {
+  items: Evidence[]; showProject?: boolean; onOpenProject?: (id: string) => void;
+  onDecide?: (revisionId: string, d: "correction" | "separate") => void; reveal?: string;
+}) {
+  const [limit, setLimit] = useState(STEP);
+  const { live, old } = evidenceOrder(items);
+  const upto = Math.max(limit, live.findIndex((e) => e.id === reveal) + 1); // 눈금에서 고른 줄은 늘 그려져 있다
+  if (!items.length) return <Empty art="search" title="모은 근거가 없습니다">심층리서치가 끝나면 주장과 측정값이 등급과 함께 여기에 쌓입니다.</Empty>;
+  const row = (e: Evidence) => {
+    const value = e.quantitative_data?.trim();
+    return (
+      <li key={e.id} data-hl={e.id} data-flip={e.id} data-old={replaced(e) || undefined}>
+        <GradeMark grade={e.evidence_grade} />
+        <p className="ev-claim" data-open={unverified(e) || undefined}>{tie(e.claim_summary)}</p>
+        <div className="ev-more-of">
+          <div className="shelf-meta">
+            {unverified(e) && <Word tone="warn" shape="warn">출처 미확인</Word>}
+            <span>{e.rq_topic}</span>
+            {showProject && <button type="button" className="ev-link" onClick={() => onOpenProject?.(e.project_id)}>{projectLabel(e)}</button>}
+          </div>
+          {e.verifier_note && <p className="ev-note">{e.verifier_note}</p>}
+          <RevisionMark e={e} onDecide={onDecide} />
+        </div>
+        <p className="ev-value" data-none={!value || undefined} title={value ? undefined : "측정값이 기록되지 않았습니다(0과 다름)"}>{value || UNMEASURED}</p>
+        <div className="ev-src">
+          <span>{SOURCE_LABEL[e.source_type] ?? e.source_type}{e.sub_agent === "slack_shared" && " (Slack 공유)"}</span>
+          <SourceRef e={e} />
+        </div>
+      </li>
+    );
+  };
+  return (
+    <div className="ev-wrap">
+      <ul className="ev">{live.slice(0, upto).map(row)}</ul>
+      {live.length > upto && <button type="button" className="m-more ev-more" onClick={() => setLimit(upto + STEP)}>{Math.min(STEP, live.length - upto)}건 더 보기</button>}
+      {old.length > 0 && <>
+        <p className="ev-old-h">정정되어 쓰지 않는 값 <span className="num">{old.length}건</span></p>
+        <ul className="ev">{old.map(row)}</ul>
+      </>}
     </div>
   );
 }

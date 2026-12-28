@@ -38,8 +38,10 @@ def test_status_bar_filter_restores_position():
     home = read("pages/StatusHome.tsx")
     assert "pickStatus" in home and "window.scrollTo({ top: b.y })" in home
     assert 'className="trow rise' not in home  # 자주 바뀌는 표 행은 등장 애니메이션 없음
-    bars = read("components/StatusBreakdown.tsx")
-    assert 'stroke={filter === r.key ? "var(--color-focus)"' in bars and "isAnimationActive={false}" in bars
+    # 4.30.0(ADR 050): 고른 상태는 막대 테두리 대신 홈에 켜지는 빛과 체크로 보인다. 등장 · 반복 애니메이션은 없다
+    bench, css = read("components/StatusBreakdown.tsx"), read("styles/instruments.css")
+    assert "data-on={on || undefined}" in bench and "{on ? <Check" in bench
+    assert ".bench-groups > li[data-on] .bench-ticks::after { scale: 1 1; }" in css and "infinite" not in css
 
 
 def test_draft_request_flow():
@@ -54,5 +56,8 @@ def test_draft_request_flow():
 def test_pipeline_error_detail():
     flow = read("pages/LivePipeline.tsx")
     assert "node-changed" in flow and "prevStatus" in flow  # 바뀐 노드만, 같은 상태 반복은 재생하지 않음
-    assert 'stroke: "var(--chart-team)", strokeWidth: 2' in flow  # 고른 단계의 연결선(4.15.0 T-21, 9.14)
-    assert "<AdaptiveInspector" in flow and 'openedFrom.current === "list"' in flow
+    # 4.30.0(ADR 050): 고른 단계의 이웃한 길만 진해진다. 지나온 길은 청록, 아직 가지 않은 길은 진한 회색
+    css = read("styles/instruments.css")
+    assert ".flow-lines > .flow-near[data-lit] { stroke: var(--chart-team); }" in css
+    assert ".flow-lines > .flow-near { stroke: rgb(var(--c-line-control)); stroke-width: 3; }" in css
+    assert "<AdaptiveInspector" in flow and "returnFocus={() => openedFrom.current}" in flow  # 닫으면 누른 단계로 돌아간다

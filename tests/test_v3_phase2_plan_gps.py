@@ -379,7 +379,10 @@ def test_dashboard_plan_screens_wired():
     banner = read("components/ProjectGpsBanner.tsx")
     assert "최종 산출물" in banner and "현재 집중 TASK" in banner and "맞춤 계획으로 전환" in banner
     modal = read("components/NewProjectKickoffModal.tsx")
-    assert "useDialogFocus(" in modal and "ref={dialogRef}" in modal and 'role="dialog"' in modal
+    # 4.30.0 (ADR 050): 초점과 대화상자 역할은 모든 창이 함께 쓰는 SheetDialog 가 맡는다
+    frame = read("components/SheetDialog.tsx")
+    assert "<SheetDialog" in modal and "useSheet(" in modal
+    assert "useDialogFocus(box" in frame and "ref={box}" in frame and 'role="dialog"' in frame
     assert "유형 산출물" in modal and "무형 산출물" in modal and "api.planDraft" in modal
     home = read("pages/StatusHome.tsx")
     assert "NewProjectKickoffModal" in home and 'requestProjectTab(id, "plan")' in home

@@ -3,8 +3,11 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { FileInfo } from "../api/client";
+import { fileVersion } from "../lib/studio";
+import { IconDownload } from "./icons/AxIcons";
+import { Word } from "./ui";
 
-const names: Record<string, string> = { top: "상판", bottom: "하판", pcb: "PCB", battery: "배터리", lid: "배터리 덮개", tray: "트레이" };
+const NAMES: Record<string, string> = { assembly: "조립 전체", top: "상판", bottom: "하판", pcb: "PCB", battery: "배터리", lid: "배터리 덮개", tray: "트레이" };
 
 // 4.19.0: 보는 방향 단추. 자동 회전 없이 누른 순간 그 방향으로 바로 놓는다(키보드로도 같은 결과)
 type View = "front" | "side" | "all" | "reset";
@@ -83,7 +86,7 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
           mark.position.set(x,z,-y); mark.renderOrder = 50; scene.add(mark); marks.push(mark);
         }
         setIssues(checks.flatMap((r: {id:string; reason?:string; findings: {target:string; detail:string}[]}) =>
-          [...r.findings.map(a => r.id+" · "+a.target+" "+a.detail), ...(r.reason ? [r.reason] : [])]));
+          [...r.findings.map(a => `${NAMES[a.target] ?? a.target}: ${a.detail}`), ...(r.reason ? [r.reason] : [])]));
       }
       const labels = meshes.map((m,i) => m.name || "부품 "+(i+1));
       setParts(Array.from(new Set(labels)));
@@ -118,33 +121,52 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
         renderer.dispose(); renderer.domElement.remove();
       };
     }
-    init().catch(() => { if (!abort.signal.aborted) setError("3D 표시를 지원하지 않거나 파일을 열 수 없습니다. 다시 열거나 아래 파일을 내려받아 확인하세요."); });
+    init().catch(() => { if (!abort.signal.aborted) setError("이 브라우저가 3D 표시를 지원하지 않거나 파일을 받지 못했습니다. 아래 파일을 내려받아 확인할 수 있습니다."); });
     return () => { abort.abort(); update.current = null; view.current = null; cleanup?.(); };
   }, [f.url, parent, assembly, attempt]);
   useEffect(() => update.current?.(hidden, slice), [hidden, slice]);
-  return <article className="card min-w-0 space-y-3 p-4 xl:col-span-2">
-    <div className="flex flex-wrap items-center gap-2"><h3 className="t-card">기구 조립 검토 · 초안</h3>
-      <select className="input max-w-full text-xs" aria-label="기구 모델" value={f.url} onChange={e=>setSelected(e.target.value)}>
-        {models.map(m=><option key={m.url} value={m.url}>{m.name}</option>)}
-      </select></div>
-    <div ref={mount} className={`${error ? "hidden" : ""} h-80 overflow-hidden rounded-lg border border-line bg-surface-sunken`} aria-label="기구 모델 회전 및 확대" />
-    {ready && <div className="flex flex-wrap gap-2" role="group" aria-label="보는 방향">
-      {VIEWS.map(([v, label]) => <button key={v} type="button" className="btn-ghost"
-        onClick={() => { if (v === "reset") { setHidden([]); setSlice(100); } view.current?.(v); }}>{label}</button>)}
-    </div>}
-    {error && <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
-      <p className="min-w-0 flex-1">{f.name} · {error}</p>
-      <button type="button" className="btn-ghost" onClick={() => setAttempt((n) => n + 1)}>다시 열기</button>
-    </div>}
-    <div className="flex max-h-28 flex-wrap gap-3 overflow-auto text-sm">
-      {parts.map(k=><label key={k}><input type="checkbox" checked={!hidden.includes(k)}
-        onChange={()=>setHidden(h=>h.includes(k)?h.filter(x=>x!==k):[...h,k])}/> {names[k] || k}</label>)}
+  const version = (m: FileInfo) => (new Set(models.map(fileVersion)).size > 1 ? `v${fileVersion(m)} ` : "");
+  const base = f.url.slice(parent.length).replace(/\.glb$/, "");
+  return (
+    <div className="view3d" data-vaul-no-drag>
+      {models.length > 1 && (
+        <label className="view-pick"><span>보는 모델</span>
+          <select className="input w-auto max-w-full" aria-label="기구 모델" value={f.url} onChange={(e) => setSelected(e.target.value)}>
+            {models.map((m) => { const n = m.url.slice(m.url.lastIndexOf("/") + 1).replace(/\.glb$/, ""); return <option key={m.url} value={m.url}>{version(m)}{NAMES[n] ?? n}</option>; })}
+          </select>
+        </label>
+      )}
+      <div ref={mount} role="group" className={`view-stage ${error ? "hidden" : ""}`} aria-label="기구 모델 회전 및 확대" />
+      {error && (
+        <div className="flex flex-wrap items-center gap-2 px-5 py-2 text-sm max-md:px-4" role="alert">
+          <p className="min-w-0 flex-1 break-keep"><Word tone="danger" shape="stop">모델을 열지 못했습니다</Word> <span className="text-fg-muted">{error}</span></p>
+          <button type="button" className="btn-ghost" onClick={() => setAttempt((n) => n + 1)}>다시 열기</button>
+        </div>
+      )}
+      {ready && (
+        <div className="view-bar">
+          <span className="view-acts" role="group" aria-label="보는 방향">
+            {VIEWS.map(([v, label]) => <button key={v} type="button" className="btn-quiet" onClick={() => { if (v === "reset") { setHidden([]); setSlice(100); } view.current?.(v); }}>{label}</button>)}
+          </span>
+          <label className="view-slice"><span>단면</span>
+            <input type="range" min={0} max={100} value={slice} onChange={(e) => setSlice(Number(e.target.value))} /><span className="num">{slice === 100 ? "전체" : `${slice}%`}</span>
+          </label>
+        </div>
+      )}
+      {parts.length > 1 && (
+        <fieldset className="view-parts"><legend>보이는 부품</legend>
+          {parts.map((k) => <label key={k}><input type="checkbox" checked={!hidden.includes(k)} onChange={() => setHidden((h) => (h.includes(k) ? h.filter((x) => x !== k) : [...h, k]))} />{NAMES[k] || k}</label>)}
+        </fieldset>
+      )}
+      {issues.length > 0 && (
+        <section className="part"><h4 className="part-h"><Word tone="warn" shape="warn">조립에서 확인할 곳 {issues.length}건</Word></h4>
+          <ul className="space-y-1 text-sm text-fg-secondary">{issues.map((t, i) => <li key={i} className="break-keep">{t}</li>)}</ul>
+        </section>
+      )}
+      <div className="view-files">
+        <span>{base === "assembly" ? "조립" : NAMES[base] ?? base} 파일</span>
+        {files.filter((m) => m.url.startsWith(parent)).map((m) => <a className="btn-quiet" key={m.url} download={m.name} href={m.url}><IconDownload className="h-4 w-4" />{m.url.slice(parent.length)}</a>)}
+      </div>
     </div>
-    {!error && <label className="flex items-center gap-3 text-sm">단면
-      <input type="range" min={0} max={100} value={slice} onChange={e=>setSlice(Number(e.target.value))} />{slice}%
-    </label>}
-    {issues.length > 0 && <p className="text-sm text-warn">{issues.join(" · ")}</p>}
-    <div className="flex flex-wrap gap-2">{files.filter(m=>m.url.startsWith(parent)).map(m=>
-      <a className="btn-ghost py-1 text-xs" key={m.url} download={m.name} href={m.url}>{m.url.slice(parent.length)} ↓</a>)}</div>
-  </article>;
+  );
 }

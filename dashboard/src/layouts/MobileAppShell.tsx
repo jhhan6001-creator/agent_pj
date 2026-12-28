@@ -5,59 +5,60 @@
 //  │  (4.19.0: 떠 있던 단추가 본문 단추 · 마지막 줄을 가려 머리줄로 옮겼다. 내 AI 연결 확인은 시트의 「연결 정보」와 더보기)
 //  └ 4탭 바: 오늘 · 과제 · 일정 · 더보기 (리서치·근거 DB는 더보기로)
 import { useCallback, useState } from "react";
-import { CalendarDays, ChevronLeft, FolderKanban, Home, Menu, MoreHorizontal } from "lucide-react";
-import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
+import { ChevronLeft, Menu } from "lucide-react";
+import { IconCalendar, IconHome, IconMore, IconProjects } from "../components/icons/AxIcons";
+import { api, pickLabel, type Bottleneck, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useScrolled } from "../hooks/useScrolled";
 import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import { AccountButton, AccountNotice } from "../components/AccountCard";
-import { ProjectFace } from "../components/ProjectThumb";
+import { ProjectThumb } from "../components/ProjectThumb";
+import { projectStatus, statusMeta } from "../lib/homeSignals";
+import { dayWord } from "../lib/dates";
+import { Word } from "../components/ui";
 import { backToHome, cameFrom } from "../lib/viewState";
 import type { Route, ShellProps } from "./AppShell";
-import { BottleneckMark } from "../components/Glyphs";
 import { AiHeaderChip } from "../components/AiSignals";
 import { OpticalAperture } from "../components/fx";
 import { openCopilot, useCopilotStatus } from "../lib/copilotBus";
+import { named } from "../lib/text";
 import AiQuickSheet from "../components/AiQuickSheet";
 import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "../components/MobileAiCommandSheet";
 
 const PAGE_TITLE: Record<string, string> = {
-  home: "선행연구팀 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 · 달력", research: "리서치 · 근거 DB",
-  improve: "지식·기준 관리", models: "내 AI 연결", more: "더보기", history: "변경 이력", settings: "내 설정",
+  home: "선행연구팀 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 및 달력", research: "리서치 · 근거 DB",
+  improve: "지식·기준 관리", models: "내 AI 연결", settings: "내 설정", office: "라이브 오피스", more: "더보기", history: "변경 이력",
 };
 
+/** 과제와 아이디어방을 오가는 목록. 이름 아래 한 줄은 지금 눈여겨볼 상태이고, 없으면 진행 단계다 */
 function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   open: boolean; onClose: () => void; projects: Project[]; current: string; go: (r: Route) => void;
 }) {
-  const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
-  const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
-  const row = (p: Project, hollow = false) => (
-    <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
-      className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left press-card ${
-        current === p.project_id ? "border border-accent-line/40 bg-brand/12" : "bg-overlay/[0.02] active:bg-overlay/[0.07]"}`}>
-      <ProjectFace p={p} size={36} hollow={hollow} />
-      <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 break-keep text-[0.95rem] font-medium leading-snug text-fg-strong">{p.project_name}</span>
-        {p.project_code && <span className="mono mt-0.5 block text-meta text-fg-muted">{p.project_code}</span>}
-      </span>
-      {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
-    </button>
+  const state = (p: Project) => {
+    const s = statusMeta(projectStatus(p));
+    if (s.key !== "ok") return <Word tone={s.tone} shape={s.shape}>{s.label}</Word>;
+    if (p.bottleneck_count) return <Word tone={p.bottleneck_alert === "red" ? "danger" : "warn"} shape={p.bottleneck_alert === "red" ? "stop" : "warn"}>{dayWord(p.bottleneck_tag || `병목 ${p.bottleneck_count}건`, true)}</Word>;
+    return p.phase_label;
+  };
+  const list = (label: string, items: Project[], none: string, idea = false) => (
+    <section className="to-part" aria-label={label}>
+      <h3>{label} <span className="num">{items.length || "없음"}</span></h3>
+      {items.length ? items.map((p) => (
+        <button key={p.project_id} type="button" aria-current={current === p.project_id ? "page" : undefined}
+          onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}>
+          <ProjectThumb id={p.project_id} size={40} />
+          <span><b>{p.project_name}</b>{!idea && <small>{state(p)}</small>}</span>
+        </button>
+      )) : <p>{none}</p>}
+    </section>
   );
   return (
-    <MobileBottomSheet open={open} onClose={onClose} title="과제 · 아이디어방 전환" kicker="빠른 이동">
-      <div className="space-y-4 px-4 py-3">
-        <div>
-          <div className="mb-2 text-xs font-semibold text-fg-muted">진행 중인 과제 ({active.length})</div>
-          <div className="space-y-1.5">{active.length ? active.map((p) => row(p)) : <div className="py-2 text-sm text-fg-muted">진행 중인 과제가 없습니다.</div>}</div>
-        </div>
-        <div>
-          <div className="mb-2 text-xs font-semibold text-fg-muted">아이디어방 ({ideas.length})</div>
-          <div className="space-y-1.5 pb-2">{ideas.length ? ideas.map((p) => row(p, true)) : <div className="py-2 text-sm text-fg-muted">아이디어방이 없습니다.</div>}</div>
-        </div>
-      </div>
+    <MobileBottomSheet open={open} onClose={onClose} title="과제 · 아이디어방 전환">
+      {list("정식 과제", projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE"), "진행 중인 과제가 없습니다.")}
+      {list("아이디어방", projects.filter((p) => p.lifecycle_stage === "IDEA"), "아이디어방이 없습니다.", true)}
     </MobileBottomSheet>
   );
 }
@@ -67,13 +68,14 @@ function CopilotButton({ connected }: { connected: boolean }) {
   const s = useCopilotStatus();
   return (
     <button type="button" data-copilot-open onClick={openCopilot} aria-haspopup="dialog" aria-expanded={s.open}
-      aria-label={`AI 비서 열기${s.count ? ` · 제안 ${s.count}건` : ""}${s.answers ? ` · 새 답변 ${s.answers}건` : ""}${connected ? "" : " · 서버 재연결 중"}`}
+      aria-label={named("AI 비서 열기", s.count > 0 && `제안 ${s.count}건`, s.answers > 0 && `새 답변 ${s.answers}건`, !connected && "서버 재연결 중")}
       className="btn-ghost relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-accent-strong">
       <OpticalAperture size={18} strokeWidth={1.75} state={s.sending ? "focus" : "idle"} />
-      <span className="whitespace-nowrap">AI 비서</span>
-      {s.count > 0 && <span className="num min-w-[1.35rem] rounded-full bg-warn-tint px-1 text-center text-meta font-bold text-warn" aria-hidden>{s.count > 9 ? "9+" : s.count}</span>}
-      {s.answers > 0 && <span className="led" data-tone="ok" title="새 답변" aria-hidden />}
-      {!connected && <span className="led" data-tone="warn" title="재연결 중" aria-hidden />}
+      <span className="whitespace-nowrap max-[359px]:hidden">AI 비서</span>
+      {/* 4.30.0: 개수와 새 답변은 모서리에 얹는다. 단추 폭이 바뀌지 않아 옆의 로고가 줄어들지 않는다 */}
+      {s.count > 0 && <span className="corner-n num" data-n={s.count > 9 ? "9+" : s.count} aria-hidden />}
+      {s.answers > 0 && <span className="led absolute -bottom-0.5 -right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
+      {!connected && <span className="led absolute -bottom-0.5 -left-0.5" data-tone="warn" title="재연결 중" aria-hidden />}
     </button>
   );
 }
@@ -81,7 +83,7 @@ function CopilotButton({ connected }: { connected: boolean }) {
 type Quick = "" | "idea" | "milestone" | "photo" | "voice";
 const todayStr = () => new Date().toLocaleDateString("sv-SE");
 
-export default function MobileAppShell({ route, go, projects, connected, health, children, toast, onChanged }: ShellProps) {
+export default function MobileAppShell({ route, go, projects, connected, children, toast, onChanged }: ShellProps) {
   const { me, can } = useAuth();
   const [switcher, setSwitcher] = useState(false);
 
@@ -140,15 +142,15 @@ export default function MobileAppShell({ route, go, projects, connected, health,
     } else await api.addNote(pid, text.trim());
   }, pid === "__new" ? "새 아이디어방을 열었습니다." : "아이디어방에 메모를 남겼습니다.");
 
-  const tabs: { r: Route; label: string; icon: typeof Home; show: boolean; on: boolean }[] = [
-    { r: { page: "home" }, label: "오늘", icon: Home, show: true, on: route.page === "home" },
-    { r: { page: "projects" }, label: "과제", icon: FolderKanban, show: true, on: ["projects", "project", "urgent"].includes(route.page) },
-    { r: { page: "calendar" }, label: "일정", icon: CalendarDays, show: can("view_milestones_meetings"), on: route.page === "calendar" },
-    { r: { page: "more" }, label: "더보기", icon: MoreHorizontal, show: true, on: ["more", "models", "improve", "research", "office", "settings", "history"].includes(route.page) },
+  const tabs: { r: Route; label: string; icon: typeof IconHome; show: boolean; on: boolean }[] = [
+    { r: { page: "home" }, label: "오늘", icon: IconHome, show: true, on: route.page === "home" },
+    { r: { page: "projects" }, label: "과제", icon: IconProjects, show: true, on: ["projects", "project", "urgent"].includes(route.page) },
+    { r: { page: "calendar" }, label: "일정", icon: IconCalendar, show: can("view_milestones_meetings"), on: route.page === "calendar" },
+    { r: { page: "more" }, label: "더보기", icon: IconMore, show: true, on: ["more", "models", "improve", "research", "office", "settings", "history"].includes(route.page) },
   ];
   const shown = tabs.filter((t) => t.show);
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
-  const bleed = route.page === "home" || route.page === "projects" || route.page === "more";
+  const bleed = ["home", "projects", "more", "urgent", "models"].includes(route.page); // 스스로 여백을 두는 화면
   const backToProjects = route.page === "project" || route.page === "urgent";
   const fromToday = backToProjects && cameFrom() === "home"; // 「오늘」에서 들어왔으면 누른 행으로 돌아간다
   const scrolled = useScrolled();
@@ -158,7 +160,8 @@ export default function MobileAppShell({ route, go, projects, connected, health,
       {/* 슬림 3요소 헤더: SeoulClock 제거 · 상태 칩 통합으로 제목 가용 폭 극대화 */}
       <header data-scrolled={scrolled || undefined} className="topbar glass-thin pt-safe sticky top-0 z-sticky">
         <div className="flex min-h-[3.35rem] items-center gap-2 px-2 py-1">
-          {backToProjects ? (
+          {/* 4.30.0: 첫 화면은 로고에서 시작한다. 과제 전환은 바로 아래 「과제」 탭이 맡고, AI가 일할 때도 로고 크기가 그대로다 */}
+          {route.page === "home" ? null : backToProjects ? (
             <button className="touch-icon shrink-0 rounded-xl text-fg active:bg-overlay/[0.08]"
               aria-label={fromToday ? "오늘 할 일로 돌아가기" : "과제 목록으로"} onClick={() => (fromToday ? backToHome() : go({ page: "projects" }))}>
               <ChevronLeft className="h-5 w-5" />
@@ -170,23 +173,20 @@ export default function MobileAppShell({ route, go, projects, connected, health,
             </button>
           )}
           {route.page === "home" ? (
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-1">
+            <div className="flex min-w-0 flex-1 items-center pl-2">
               {/* 4.26.0: 좁은 머리줄에서는 잘리던 명판 대신 회사 로고를 크게 */}
-              <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM 선행연구팀 AX" className="h-auto w-[148px] min-w-0" draggable={false} />
+              <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM 선행연구팀 AX" className="h-auto w-[132px] shrink-0 min-[375px]:w-[144px]" draggable={false} />
             </div>
           ) : (
             <div className="min-w-0 flex-1 pr-1">
-              <span className={`block break-keep font-bold text-fg-strong ${
-                projectId ? "line-clamp-2 text-[0.95rem] leading-[1.26]" : "truncate text-[1.06rem] leading-tight"
-              }`}>
-                {title}
-              </span>
+              {/* 4.30.0: 과제 화면은 큰 제목이 보이는 동안 이 자리를 비운다(ProjectWorkspace 의 data-title-seen). 같은 이름을 두 번 적지 않는다 */}
+              <span className={`topbar-title line-clamp-2 break-keep font-bold text-fg-strong ${projectId ? "text-t4-sub leading-[1.26]" : "text-t3 leading-tight [text-wrap:balance]"}`}>{title}</span>
             </div>
           )}
           <div className="flex shrink-0 items-center gap-1.5 pr-1">
             <AiHeaderChip open={(id) => go({ page: "project", id })} />
             <CopilotButton connected={connected} />
-            <AiQuickSheet compact hideTrigger connected={connected} mock={health?.mock} onOpenFull={() => go({ page: "models" })} />
+            <AiQuickSheet onOpenFull={() => go({ page: "models" })} />
             <AccountButton go={go} />
           </div>
         </div>
@@ -251,33 +251,36 @@ export default function MobileAppShell({ route, go, projects, connected, health,
 
       {/* 보조 빠른 입력 시트들 (사진 · 병목 · 아이디어 · 마일스톤) */}
       <MobileBottomSheet open={mode === "idea"} onClose={closeQuick} title="아이디어방 메모" keyboardDock
-        footer={<div className="grid grid-cols-2 gap-2.5"><button className="btn-ghost justify-center rounded-xl" onClick={closeQuick}>취소</button>
-          <button className="btn-primary justify-center rounded-xl font-semibold" disabled={busy || !pid || !text.trim()} onClick={saveIdea}>저장</button></div>}>
-        <div className="space-y-3 px-4 py-3">
-          <label className="block"><span className="label">아이디어방</span>
-            <select className="input rounded-xl" value={pid} onChange={(e) => setPid(e.target.value)}>
+        locked={busy}
+        footer={<div className="win-f"><button className="btn-ghost" disabled={busy} onClick={closeQuick}>취소</button>
+          <button className="btn-primary" disabled={busy || !pid || !text.trim()} onClick={saveIdea}>{busy ? "저장 중…" : "저장"}</button></div>}>
+        <div className="win-form">
+          <label className="wide"><span className="label">아이디어방</span>
+            <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">선택하세요</option>
               {ideas.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
               {can("create_ideas") && <option value="__new">+ 새 아이디어방 열기 (첫 줄이 이름)</option>}
             </select></label>
-          <textarea className="input h-32 rounded-xl bg-canvas p-3" value={text} onChange={(e) => setText(e.target.value)}
-            placeholder="떠오른 아이디어 · 참고 자료 · 질문 (Slack 과제 채널에도 남습니다)" />
+          <label className="wide"><span className="label">메모</span>
+            <textarea className="input h-32" value={text} onChange={(e) => setText(e.target.value)} placeholder="떠오른 아이디어, 참고 자료, 질문" /></label>
+          <p className="wide">Slack 과제 채널에도 남습니다.</p>
         </div>
       </MobileBottomSheet>
       <MobileBottomSheet open={mode === "milestone"} onClose={closeQuick} title="마일스톤 추가" keyboardDock
-        footer={<div className="grid grid-cols-2 gap-2.5"><button className="btn-ghost justify-center rounded-xl" onClick={closeQuick}>취소</button>
-          <button className="btn-primary justify-center rounded-xl font-semibold" disabled={busy || !titleText.trim() || !due}
-            onClick={() => runQuick(() => api.createItem({ item_type: "milestone", title: titleText.trim(), project_id: pid, due_date: due }), "마일스톤을 추가했습니다.")}>추가</button></div>}>
-        <div className="space-y-3 px-4 py-3">
-          <label className="block"><span className="label">과제</span>
-            <select className="input rounded-xl" value={pid} onChange={(e) => setPid(e.target.value)}>
+        locked={busy}
+        footer={<div className="win-f"><button className="btn-ghost" disabled={busy} onClick={closeQuick}>취소</button>
+          <button className="btn-primary" disabled={busy || !titleText.trim() || !due}
+            onClick={() => runQuick(() => api.createItem({ item_type: "milestone", title: titleText.trim(), project_id: pid, due_date: due }), "마일스톤을 추가했습니다.")}>{busy ? "추가 중…" : "추가"}</button></div>}>
+        <div className="win-form">
+          <label className="wide"><span className="label">과제</span>
+            <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">공통 일정 (과제 없음)</option>
-              {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+              {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => <option key={p.project_id} value={p.project_id}>{pickLabel(p, projects)}</option>)}
             </select></label>
-          <label className="block"><span className="label">제목</span>
-            <input className="input rounded-xl" value={titleText} onChange={(e) => setTitleText(e.target.value)} placeholder="예: 1차 목업 조립 완료" /></label>
-          <label className="block"><span className="label">날짜</span>
-            <input type="date" className="input rounded-xl" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          <label className="wide"><span className="label">제목</span>
+            <input className="input" value={titleText} onChange={(e) => setTitleText(e.target.value)} placeholder="예: 1차 목업 조립 완료" /></label>
+          <label className="wide"><span className="label">날짜</span>
+            <input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></label>
         </div>
       </MobileBottomSheet>
       {bn && toast && <BottleneckModal projects={projects} toast={toast} onClose={() => { setBn(false); setBnInit(undefined); }} initial={bnInit}

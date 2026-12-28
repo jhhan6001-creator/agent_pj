@@ -77,7 +77,7 @@ def test_no_arbitrary_z():
 # ⑦ 제목 위 라벨 · 넓은 자간 · 대문자
 def test_kicker_and_tracking():
     ui = read("components/ui.tsx")
-    head = ui[ui.index("export function PageHeader"):ui.index("export function SectionHead")]
+    head = ui[ui.index("export function PageHeader"):ui.index("export function Empty")]  # 4.30.0: 쓰지 않던 SectionHead 를 지웠다
     assert "eyebrow" not in head and "bleed" not in head
     tw = (DASH / "tailwind.config.js").read_text(encoding="utf-8")
     assert re.search(r't5: \["0\.8667rem", \{[^}]*letterSpacing: "0"', tw)

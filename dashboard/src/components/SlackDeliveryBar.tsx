@@ -2,6 +2,7 @@
 // 저장은 끝났지만 Slack 전송이 실패한 알림만 모아 [알림만 재시도] — 과제 실행 · 승인은 다시 일으키지 않는다.
 import { useCallback, useEffect, useState } from "react";
 import { api, fmtTime, type SlackDelivery } from "../api/client";
+import { Dots, Word } from "./ui";
 
 export default function SlackDeliveryBar({ projectId, tick, toast }: {
   projectId: string; tick: number; toast: (t: string, tone?: "info" | "ok" | "err") => void;
@@ -36,16 +37,14 @@ export default function SlackDeliveryBar({ projectId, tick, toast }: {
 
   if (!items.length) return null;
   return (
-    <div className="mx-4 mt-3 space-y-1.5 rounded-lg border border-danger-icon/50 bg-danger-tint/30 p-2.5 text-xs text-danger">
+    <ul className="divide-y divide-line border-b border-line">
       {items.map((n) => (
-        <div key={n.id} className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">저장됨 · Slack 전송 실패</span>
-          <span className="text-danger/80">{n.summary} · {n.created_at ? fmtTime(n.created_at) : ""}{n.last_error ? ` · ${n.last_error}` : ""}</span>
-          <button className="btn-ghost ml-auto py-0.5 text-xs" disabled={busy === n.id} onClick={() => retry(n)}>
-            {busy === n.id ? "보내는 중" : "알림만 재시도"}
-          </button>
-        </div>
+        <li key={n.id} className="drow">
+          <Word tone="warn" shape="warn">Slack 알림을 보내지 못했습니다</Word>
+          <span className="min-w-0 flex-1 text-t5 text-fg-muted"><Dots items={["저장은 끝났습니다", n.summary, n.created_at && fmtTime(n.created_at), n.last_error]} /></span>
+          <button type="button" className="btn-quiet -mr-2" disabled={busy === n.id} onClick={() => retry(n)}>{busy === n.id ? "보내는 중" : "알림만 재시도"}</button>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

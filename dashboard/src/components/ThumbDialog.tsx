@@ -2,12 +2,17 @@
 //  · 보이는 부분만 정사각형으로 잘라 보낸다. 원본 파일과 촬영 위치 같은 사진 정보는 이 PC · 휴대폰을 떠나지 않는다.
 //  · 그림을 가장 작게 하면 전체가 들어오고 남는 곳은 흰색이다(가로로 긴 도면 · 화면 캡처).
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
-import { Camera, ImagePlus, RotateCcw } from "lucide-react";
-import { api, thumbUrl, type ThumbState } from "../api/client";
+import { RotateCcw } from "lucide-react";
+import { api, thumbUrl } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
+import useLoad from "../hooks/useLoad";
 import { whenText } from "../lib/when";
+import FileImage from "./FileImage";
+import { IconCamera, IconImage } from "./icons/AxIcons";
 import { ProjectThumb } from "./ProjectThumb";
+import { LoadFail, STALE } from "./LoadState";
 import { SheetDialog, useSheet } from "./SheetDialog";
+import { Word } from "./ui";
 
 /** 칸 가운데에 놓인 그림 위치(그림 픽셀) · 크기 1 = 짧은 변이 칸에 꽉 참 */
 interface View { x: number; y: number; zoom: number }
@@ -125,7 +130,8 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   const { reload } = useProjects();
   const project = useProject(projectId);
   const sha = project?.thumb?.sha ?? "";
-  const [info, setInfo] = useState<ThumbState | null>(null);
+  // 다른 팀원이 방금 바꾼 그림도 바로 보인다 (목록의 sha 가 바뀌면 다시 받는다)
+  const { data: info, lost, load } = useLoad(() => api.thumb(projectId), [projectId], sha);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 });
   const [busy, setBusy] = useState(false);
@@ -134,8 +140,6 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
 
-  // 다른 팀원이 방금 바꾼 그림도 바로 보인다 (목록의 sha 가 바뀌면 다시 받는다)
-  useEffect(() => { api.thumb(projectId).then(setInfo).catch((e) => setError(e.message)); }, [projectId, sha]);
   useEffect(() => () => { if (img) URL.revokeObjectURL(img.src); }, [img]);
 
   const canEdit = !!info?.can_edit;
@@ -182,11 +186,12 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   } : {};
 
   const picture = img ? <CropBox img={img} view={view} onView={setView} />
-    : thumb ? <img src={thumbUrl(projectId, thumb.sha)} alt={`${project.project_name} 썸네일`} className="aspect-square w-full rounded-xl border border-line object-cover" />
+    : thumb ? <FileImage src={thumbUrl(projectId, thumb.sha)} alt={`${project.project_name} 썸네일`} className="aspect-square w-full rounded-xl border border-line object-cover"
+        lost={<div className="grid aspect-square w-full place-items-center rounded-xl border border-line bg-surface-subtle"><Word tone="warn" shape="warn">그림을 불러오지 못했습니다</Word></div>} />
       : canEdit ? (
         <button type="button" onClick={() => picker.current?.click()}
           className="flex aspect-square w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line-control bg-surface-subtle px-6 text-t4-sub text-fg-secondary hover:bg-surface-hover">
-          <ImagePlus className="h-7 w-7 text-accent-icon" strokeWidth={1.5} aria-hidden />
+          <IconImage className="h-7 w-7 text-accent-icon" strokeWidth={1.5} aria-hidden />
           {mobile ? "눌러서 사진 고르기" : "그림을 여기로 끌어 놓거나 눌러서 고르세요"}
         </button>
       ) : <div className="grid aspect-square w-full place-items-center rounded-xl border border-line bg-surface-subtle"><ProjectThumb id={projectId} size={120} className="border-transparent" /></div>;
@@ -219,14 +224,14 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
     <>
       <div className="space-y-0.5 text-t4-sub">
         <p className="break-keep font-semibold text-fg-strong">{project.project_name}</p>
-        <p className="text-t5 text-fg-muted">{!info ? "불러오는 중" : thumb ? `${thumb.by} 올림 · ${whenText(thumb.at)}` : "아직 올린 그림이 없어 기본 그림을 씁니다"}</p>
+        <p className="text-t5 text-fg-muted">{!info ? (lost ? "누가 올린 그림인지 확인하지 못했습니다" : "불러오는 중") : thumb ? `${thumb.by} 올림 · ${whenText(thumb.at)}` : "아직 올린 그림이 없어 기본 그림을 씁니다"}</p>
       </div>
       {canEdit && (
         <div className="flex flex-wrap gap-2">
           <button type="button" data-autofocus className={thumb ? "btn-ghost" : "btn-primary"} disabled={busy} onClick={() => picker.current?.click()}>
-            <ImagePlus className="h-4 w-4" aria-hidden />{thumb ? "다른 그림 고르기" : "그림 고르기"}
+            <IconImage className="h-4 w-4" aria-hidden />{thumb ? "다른 그림 고르기" : "그림 고르기"}
           </button>
-          {mobile && <button type="button" className="btn-ghost" disabled={busy} onClick={() => camera.current?.click()}><Camera className="h-4 w-4" aria-hidden />사진 찍기</button>}
+          {mobile && <button type="button" className="btn-ghost" disabled={busy} onClick={() => camera.current?.click()}><IconCamera className="h-4 w-4" aria-hidden />사진 찍기</button>}
         </div>
       )}
       {canEdit && !mobile && <p className="text-t5 text-fg-muted">끌어 놓거나 Ctrl+V로 붙여 넣어도 됩니다.</p>}
@@ -235,7 +240,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
           <span className="label">전에 쓰던 그림</span>
           <ul className="flex flex-wrap gap-2">
             {info.past.map((x) => {
-              const picture = <img src={thumbUrl(projectId, x.sha, "s")} alt="" className="h-11 w-11 rounded-lg border border-line object-cover" />;
+              const picture = <FileImage src={thumbUrl(projectId, x.sha, "s")} alt="" className="h-11 w-11 rounded-lg border border-line object-cover" lost={<span className="grid h-11 w-11 place-items-center rounded-lg border border-line text-fg-subtle"><IconImage className="h-4 w-4" aria-hidden /></span>} />;
               const text = `${x.by} 올림 · ${whenText(x.at)}`;
               return (
                 <li key={x.sha} title={text}>
@@ -252,19 +257,15 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   );
 
   const foot = img ? (
-    <div className="flex items-center justify-end gap-2 max-md:grid max-md:grid-cols-2">
-      <button type="button" className="btn-ghost justify-center" disabled={busy} onClick={() => setImg(null)}>취소</button>
-      <button type="button" className="btn-primary justify-center" disabled={busy} onClick={save}>{busy ? "올리는 중" : "이 그림으로 저장"}</button>
-    </div>
+    <>
+      <button type="button" className="btn-ghost" disabled={busy} onClick={() => setImg(null)}>취소</button>
+      <button type="button" className="btn-primary" disabled={busy} onClick={save}>{busy ? "올리는 중" : "이 그림으로 저장"}</button>
+    </>
   ) : null;
 
   return (
-    <SheetDialog sheet={sheet} title="과제 썸네일" width={640} backdrop={drop} sheetFooter={foot} footer={(
-      <div className="flex min-h-[2.4rem] items-center justify-between gap-4">
-        <p className="text-t5 text-fg-muted">한 번 올리면 모든 팀원이 같은 그림을 봅니다.</p>
-        {foot}
-      </div>
-    )}>
+    <SheetDialog sheet={sheet} title="과제 썸네일" width={640} backdrop={drop} locked={busy} note="한 번 올리면 모든 팀원이 같은 그림을 봅니다" footer={foot}>
+      {lost && <LoadFail word={info ? STALE : "썸네일을 불러오지 못했습니다"} retry={load}>{lost}</LoadFail>}
       <div className="px-5 py-5 max-md:px-4 max-md:py-4">
         <div className="grid gap-5 md:grid-cols-[17rem_minmax(0,1fr)]">
           <div className="relative mx-auto w-full max-w-[17rem]">
@@ -273,7 +274,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
           </div>
           <div className="flex min-w-0 flex-col items-start gap-4">{side}</div>
         </div>
-        {error && <p role="alert" className="mt-4 text-t4-sub text-danger">{error}</p>}
+        {error && <p role="alert" className="mt-4 text-t4-sub text-fg-secondary"><Word tone="danger" shape="stop" className="mr-2">바꾸지 못했습니다</Word>{error}</p>}
         <input ref={picker} type="file" accept={FILES} className="hidden" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
         <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
       </div>

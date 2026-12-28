@@ -14,7 +14,8 @@ def test_mobile_header_removes_redundant_clock_and_unifies_chip():
     shell = read("layouts/MobileAppShell.tsx")
     assert "import SeoulClock" not in shell
     assert "<SeoulClock" not in shell
-    assert "<AiQuickSheet compact" in shell
+    # 4.30.0 (ADR 050): 4.19.0 부터 그리지 않던 머리 단추를 지우고 시트만 남겼다. 코파일럿의 「연결 정보」가 연다
+    assert "<AiQuickSheet onOpenFull" in shell
     assert "line-clamp-2" in shell and "break-keep" in shell
     assert "MobileAiCommandSheet" in shell
 
@@ -54,8 +55,10 @@ def test_mobile_readability_and_tactile_components():
     card = read("components/fx/MobileTactileCard.tsx")
     assert "line-clamp-2 break-keep" in card
     assert "press-card" in card and "active:scale-" not in card  # 4.13.0 M-13: 누름은 .press-card(.985 · 160ms)
-    ws = read("components/Workspace.tsx")
-    assert "grid-cols-1" in ws and "sm:grid-cols-[minmax(160px,1fr)_2fr]" in ws
+    # 4.30.0 (ADR 050): 작업 묶음 막대는 개요서와 표준 레퍼런스 과제가 함께 쓰는 WorkWeeks 로 옮겼다. 휴대폰에서 이름 아래로 접히는 규칙은 그대로다
+    weeks = read("components/WorkWeeks.tsx")
+    assert "grid-cols-1" in weeks and "sm:grid-cols-[minmax(160px,1fr)_2fr]" in weeks
+    assert "<WorkWeeks" in read("components/Workspace.tsx") and "<WorkWeeks" in read("components/ReferenceCases.tsx")
     pw = read("pages/ProjectWorkspace.tsx")
     # 1.24.0: 과제 화면의 AI 버튼은 화면 공통 「AI 지시」 버튼으로 모았다 (대상 과제는 자동 선택)
     assert "openMobileAiComposer(projectId)" not in pw

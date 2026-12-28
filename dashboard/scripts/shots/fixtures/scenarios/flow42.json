@@ -48,7 +48,7 @@
     "lifecycle_stage": "ACTIVE",
     "project_code": "",
     "design_ready": false,
-    "design_reason": "검토를 통과한 심층리서치가 필요합니다. AI 분석 흐름도에서 실패 단계를 확인하세요.",
+    "design_reason": "심층리서치를 먼저 마치면 기술을 확정하고 설계를 시작할 수 있습니다.",
     "recent_done": [],
     "project_id": "P-SYN-001",
     "project_name": "VCSEL 피부 리프팅 모듈",
@@ -62,24 +62,579 @@
      "damaged": true,
      "can_retry": false,
      "can_preview": true,
-     "retry_blocked": "저장된 계획의 한글이 깨져 이어서 실행할 수 없습니다. 새 계획을 미리 보고 다시 실행해 주세요.",
+     "retry_blocked": "계획의 한글이 손상되어 이전 지시로 재시도할 수 없습니다.",
      "failed": [
       {
        "task_id": "t1",
        "agent_id": "hw_eng",
-       "label": "회로",
+       "label": "HW Eng",
        "kind": "garbled",
-       "reason": "받은 답의 한글이 깨져 저장하지 않았습니다."
+       "reason": "AI 답변 한글 깨짐"
       }
      ],
      "preserved": [
       {
        "task_id": "t2",
-       "label": "기구",
+       "label": "ME Eng",
        "artifact_id": "art_syn_me",
        "title": "방열 구조 검토",
        "status": "verified",
-       "needs_check": false
+       "needs_check": true
+      }
+     ],
+     "request": {
+      "text": "보호 회로를 더해 드라이버 회로를 다시 검토해줘",
+      "source": "recorded"
+     },
+     "route": {
+      "where": "내 PC (합성 PC)",
+      "billing": "개인 구독으로 실행합니다. 추가 API 비용은 없습니다."
+     }
+    }
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/pipeline$",
+   "body": {
+    "run": {
+     "run_id": "run_syn1",
+     "project_id": "P-SYN-001",
+     "thread_id": "th_syn",
+     "playbook_id": "pb_design_review",
+     "intent": "보호 회로를 더해 드라이버 회로를 다시 검토해줘",
+     "status": "error",
+     "started_at": "2026-12-20T23:20:00+00:00",
+     "finished_at": "2026-12-20T23:24:02+00:00",
+     "requested_by": "doyun.kim@example.test",
+     "requested_name": "김도윤",
+     "plan": {
+      "tier": "tier2_playbook",
+      "intent_summary": "보호 회로를 더해 드라이버 회로를 다시 검토해줘",
+      "subtasks": [
+       {
+        "task_id": "t1",
+        "agent_id": "hw_eng",
+        "instruction": "보호 회로를 더한 드라이버 회로 검토",
+        "depends_on": [],
+        "input_artifact_ids": [],
+        "require_llm_review": true
+       },
+       {
+        "task_id": "t2",
+        "agent_id": "me_eng",
+        "instruction": "방열 구조가 그대로 유효한지 확인",
+        "depends_on": [],
+        "input_artifact_ids": [],
+        "require_llm_review": true
+       },
+       {
+        "task_id": "t3",
+        "agent_id": "planner",
+        "instruction": "바뀐 조건으로 계획 정리",
+        "depends_on": [
+         "t1",
+         "t2"
+        ],
+        "input_artifact_ids": [],
+        "require_llm_review": false
+       }
+      ]
+     }
+    },
+    "nodes": [
+     {
+      "id": "router",
+      "type": "agent",
+      "position": {
+       "x": 0,
+       "y": 60.0
+      },
+      "data": {
+       "label": "Router",
+       "kind": "router",
+       "status": "passed",
+       "message": "tier2_playbook / pb_design_review: 회로와 기구를 함께 본 뒤 계획 정리",
+       "event": {
+        "type": "execution",
+        "id": 1001,
+        "run_id": "run_syn1",
+        "project_id": "P-SYN-001",
+        "agent_id": "router",
+        "task_id": "",
+        "status": "passed",
+        "provider": "gemini",
+        "model": "gemini-3.8-flash",
+        "input_tokens": 1310,
+        "output_tokens": 260,
+        "cost_usd": 0.0,
+        "message": "tier2_playbook / pb_design_review: 회로와 기구를 함께 본 뒤 계획 정리",
+        "data": {},
+        "created_at": "2026-12-20T23:20:00+00:00"
+       }
+      }
+     },
+     {
+      "id": "t1",
+      "type": "agent",
+      "position": {
+       "x": 260,
+       "y": 0.0
+      },
+      "data": {
+       "label": "HW Eng",
+       "kind": "agent",
+       "status": "failed",
+       "message": "AI 답변의 한글이 깨져 저장하지 않았습니다. 트레이의 RD-AX Connect를 최신으로 업데이트한 뒤 다시 실행하세요.",
+       "event": {
+        "type": "execution",
+        "id": 1010,
+        "run_id": "run_syn1",
+        "project_id": "P-SYN-001",
+        "agent_id": "hw_eng",
+        "task_id": "t1",
+        "status": "failed",
+        "provider": "",
+        "model": "",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cost_usd": 0.0,
+        "message": "AI 답변의 한글이 깨져 저장하지 않았습니다. 트레이의 RD-AX Connect를 최신으로 업데이트한 뒤 다시 실행하세요.",
+        "data": {},
+        "created_at": "2026-12-20T23:24:01+00:00"
+       },
+       "agent_id": "hw_eng",
+       "task_id": "t1",
+       "squad": "B",
+       "instruction": "보호 회로를 더한 드라이버 회로 검토",
+       "require_llm_review": true
+      }
+     },
+     {
+      "id": "t2",
+      "type": "agent",
+      "position": {
+       "x": 260,
+       "y": 120.0
+      },
+      "data": {
+       "label": "ME Eng",
+       "kind": "agent",
+       "status": "passed",
+       "message": "방열판 간격 1.2 mm 유지",
+       "event": {
+        "type": "execution",
+        "id": 1009,
+        "run_id": "run_syn1",
+        "project_id": "P-SYN-001",
+        "agent_id": "me_eng",
+        "task_id": "t2",
+        "status": "passed",
+        "provider": "",
+        "model": "",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cost_usd": 0.0,
+        "message": "방열판 간격 1.2 mm 유지",
+        "data": {
+         "retry": 0,
+         "artifact_id": "art_syn_me",
+         "summary": {
+          "headline": "방열판 간격 1.2 mm 유지",
+          "key_findings": [],
+          "key_metrics": {},
+          "open_risks": []
+         }
+        },
+        "created_at": "2026-12-20T23:23:06+00:00"
+       },
+       "agent_id": "me_eng",
+       "task_id": "t2",
+       "squad": "B",
+       "instruction": "방열 구조가 그대로 유효한지 확인",
+       "require_llm_review": true
+      }
+     },
+     {
+      "id": "t3",
+      "type": "agent",
+      "position": {
+       "x": 520,
+       "y": 60.0
+      },
+      "data": {
+       "label": "Planner",
+       "kind": "agent",
+       "status": "queued",
+       "message": "대기",
+       "event": {
+        "type": "execution",
+        "id": 1004,
+        "run_id": "run_syn1",
+        "project_id": "P-SYN-001",
+        "agent_id": "planner",
+        "task_id": "t3",
+        "status": "queued",
+        "provider": "",
+        "model": "",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cost_usd": 0.0,
+        "message": "대기",
+        "data": {},
+        "created_at": "2026-12-20T23:20:00+00:00"
+       },
+       "agent_id": "planner",
+       "task_id": "t3",
+       "squad": "A",
+       "instruction": "바뀐 조건으로 계획 정리",
+       "require_llm_review": false
+      }
+     },
+     {
+      "id": "reviewer",
+      "type": "agent",
+      "position": {
+       "x": 780,
+       "y": 60.0
+      },
+      "data": {
+       "label": "Reviewer",
+       "kind": "reviewer",
+       "status": "passed",
+       "message": "ME Eng 리뷰: PASS (openai:gpt-5.5)",
+       "event": {
+        "type": "execution",
+        "id": 1008,
+        "run_id": "run_syn1",
+        "project_id": "P-SYN-001",
+        "agent_id": "reviewer",
+        "task_id": "t2",
+        "status": "passed",
+        "provider": "openai",
+        "model": "gpt-5.5",
+        "input_tokens": 1900,
+        "output_tokens": 180,
+        "cost_usd": 0.0,
+        "message": "ME Eng 리뷰: PASS (openai:gpt-5.5)",
+        "data": {
+         "reviewer_model": "openai:gpt-5.5",
+         "issues": [],
+         "advisory_notes": []
+        },
+        "created_at": "2026-12-20T23:23:06+00:00"
+       }
+      }
+     },
+     {
+      "id": "human_gate",
+      "type": "agent",
+      "position": {
+       "x": 1040,
+       "y": 60.0
+      },
+      "data": {
+       "label": "Human Gate",
+       "kind": "gate",
+       "status": "idle",
+       "message": "",
+       "event": null
+      }
+     }
+    ],
+    "edges": [
+     {
+      "id": "router->t1",
+      "source": "router",
+      "target": "t1",
+      "animated": false
+     },
+     {
+      "id": "router->t2",
+      "source": "router",
+      "target": "t2",
+      "animated": false
+     },
+     {
+      "id": "t1->t3",
+      "source": "t1",
+      "target": "t3",
+      "animated": false
+     },
+     {
+      "id": "t2->t3",
+      "source": "t2",
+      "target": "t3",
+      "animated": false
+     },
+     {
+      "id": "t3->reviewer",
+      "source": "t3",
+      "target": "reviewer",
+      "animated": false
+     },
+     {
+      "id": "reviewer->human_gate",
+      "source": "reviewer",
+      "target": "human_gate",
+      "animated": false
+     }
+    ],
+    "events": [
+     {
+      "type": "execution",
+      "id": 1001,
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "agent_id": "router",
+      "task_id": "",
+      "status": "passed",
+      "provider": "gemini",
+      "model": "gemini-3.8-flash",
+      "input_tokens": 1310,
+      "output_tokens": 260,
+      "cost_usd": 0.0,
+      "message": "tier2_playbook / pb_design_review: 회로와 기구를 함께 본 뒤 계획 정리",
+      "data": {},
+      "created_at": "2026-12-20T23:20:00+00:00"
+     },
+     {
+      "type": "execution",
+      "id": 1002,
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "agent_id": "hw_eng",
+      "task_id": "t1",
+      "status": "queued",
+      "provider": "",
+      "model": "",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0.0,
+      "message": "대기",
+      "data": {},
+      "created_at": "2026-12-20T23:20:00+00:00"
+     },
+     {
+      "type": "execution",
+      "id": 1003,
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "agent_id": "me_eng",
+      "task_id": "t2",
+      "status": "queued",
+      "provider": "",
+      "model": "",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0.0,
+      "message": "대기",
+      "data": {},
+      "created_at": "2026-12-20T23:20:00+00:00"
+     },
+     {
+      "type": "execution",
+      "id": 1004,
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "agent_id": "planner",
+      "task_id": "t3",
+      "status": "queued",
+      "provider": "",
+      "model": "",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0.0,
+      "message": "대기",
+      "data": {},
+      "created_at": "2026-12-20T23:20:00+00:00"
+     },
+     {
+      "type": "execution",
+      "id": 1005,
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "agent_id": "hw_eng",
+      "task_id": "t1",
+      "status": "running",
+      "provider": "",
+      "model": "",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0.0,
+      "message": "HW Eng 실행 중",
+      "data": {},
+      "created_at": "2026-12-20T23:20:01+00:00"
+     },
+     {
+      "type": "execution",
+      "id": 1006,
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "agent_id": "me_eng",
+      "task_id": "t2",
+      "status": "running",
+      "provider": "",
+      "model": "",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0.0,
+      "message": "ME Eng 실행 중",
+      "data": {},
+      "created_at": "2026-12-20T23:20:01+00:00"
+     },
+     {
+      "type": "execution",
+      "id": 1007,
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "agent_id": "me_eng",
+      "task_id": "t2",
+      "status": "reviewing",
+      "provider": "claude",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 4300,
+      "output_tokens": 1180,
+      "cost_usd": 0.0,
+      "message": "방열판 간격 1.2 mm 유지",
+      "data": {},
+      "created_at": "2026-12-20T23:22:28+00:00"
+     },
+     {
+      "type": "execution",
+      "id": 1008,
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "agent_id": "reviewer",
+      "task_id": "t2",
+      "status": "passed",
+      "provider": "openai",
+      "model": "gpt-5.5",
+      "input_tokens": 1900,
+      "output_tokens": 180,
+      "cost_usd": 0.0,
+      "message": "ME Eng 리뷰: PASS (openai:gpt-5.5)",
+      "data": {
+       "reviewer_model": "openai:gpt-5.5",
+       "issues": [],
+       "advisory_notes": []
+      },
+      "created_at": "2026-12-20T23:23:06+00:00"
+     },
+     {
+      "type": "execution",
+      "id": 1009,
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "agent_id": "me_eng",
+      "task_id": "t2",
+      "status": "passed",
+      "provider": "",
+      "model": "",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0.0,
+      "message": "방열판 간격 1.2 mm 유지",
+      "data": {
+       "retry": 0,
+       "artifact_id": "art_syn_me",
+       "summary": {
+        "headline": "방열판 간격 1.2 mm 유지",
+        "key_findings": [],
+        "key_metrics": {},
+        "open_risks": []
+       }
+      },
+      "created_at": "2026-12-20T23:23:06+00:00"
+     },
+     {
+      "type": "execution",
+      "id": 1010,
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "agent_id": "hw_eng",
+      "task_id": "t1",
+      "status": "failed",
+      "provider": "",
+      "model": "",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": 0.0,
+      "message": "AI 답변의 한글이 깨져 저장하지 않았습니다. 트레이의 RD-AX Connect를 최신으로 업데이트한 뒤 다시 실행하세요.",
+      "data": {},
+      "created_at": "2026-12-20T23:24:01+00:00"
+     }
+    ],
+    "runs": [
+     {
+      "run_id": "run_syn1",
+      "project_id": "P-SYN-001",
+      "thread_id": "th_syn",
+      "playbook_id": "pb_design_review",
+      "intent": "보호 회로를 더해 드라이버 회로를 다시 검토해줘",
+      "status": "error",
+      "started_at": "2026-12-20T23:20:00+00:00",
+      "finished_at": "2026-12-20T23:24:02+00:00",
+      "requested_by": "doyun.kim@example.test",
+      "requested_name": "김도윤",
+      "plan": {
+       "tier": "tier2_playbook",
+       "intent_summary": "보호 회로를 더해 드라이버 회로를 다시 검토해줘",
+       "subtasks": [
+        {
+         "task_id": "t1",
+         "agent_id": "hw_eng",
+         "instruction": "보호 회로를 더한 드라이버 회로 검토",
+         "depends_on": [],
+         "input_artifact_ids": [],
+         "require_llm_review": true
+        },
+        {
+         "task_id": "t2",
+         "agent_id": "me_eng",
+         "instruction": "방열 구조가 그대로 유효한지 확인",
+         "depends_on": [],
+         "input_artifact_ids": [],
+         "require_llm_review": true
+        },
+        {
+         "task_id": "t3",
+         "agent_id": "planner",
+         "instruction": "바뀐 조건으로 계획 정리",
+         "depends_on": [
+          "t1",
+          "t2"
+         ],
+         "input_artifact_ids": [],
+         "require_llm_review": false
+        }
+       ]
+      }
+     }
+    ],
+    "health": {
+     "run_id": "run_syn1",
+     "status": "error",
+     "damaged": true,
+     "can_retry": false,
+     "can_preview": true,
+     "retry_blocked": "계획의 한글이 손상되어 이전 지시로 재시도할 수 없습니다.",
+     "failed": [
+      {
+       "task_id": "t1",
+       "agent_id": "hw_eng",
+       "label": "HW Eng",
+       "kind": "garbled",
+       "reason": "AI 답변 한글 깨짐"
+      }
+     ],
+     "preserved": [
+      {
+       "task_id": "t2",
+       "label": "ME Eng",
+       "artifact_id": "art_syn_me",
+       "title": "방열 구조 검토",
+       "status": "verified",
+       "needs_check": true
       }
      ],
      "request": {
@@ -762,7 +1317,7 @@
       "version": 2,
       "author": {
        "id": "hw_eng",
-       "name": "회로 설계 AI",
+       "name": "HW Eng",
        "role": "ai_agent",
        "is_human": true
       },
@@ -778,7 +1333,22 @@
       },
       "content_path": "",
       "created_at": "2026-12-20T05:00:00+00:00",
-      "content": "# 합성 회로 검토\n\n정전류 구동 회로의 합성 본문입니다."
+      "content": "# 합성 회로 검토\n\n정전류 구동 회로의 합성 본문입니다.",
+      "is_latest": true,
+      "made_by": {
+       "email": "doyun.kim@example.test",
+       "name": "김도윤",
+       "ai": true
+      },
+      "prl": {
+       "level": 0,
+       "next": "블록 구성 필요"
+      },
+      "refinement_enabled": false,
+      "sub_category": "",
+      "visibility": "team",
+      "file_url": null,
+      "evidence_notices": []
      },
      {
       "verification": {
@@ -1081,7 +1651,7 @@
       "version": 1,
       "author": {
        "id": "hw_eng",
-       "name": "회로 설계 AI",
+       "name": "HW Eng",
        "role": "ai_agent",
        "is_human": true
       },
@@ -1097,7 +1667,22 @@
       },
       "content_path": "",
       "created_at": "2026-12-20T05:00:00+00:00",
-      "content": "# 합성 회로 검토\n\n정전류 구동 회로의 합성 본문입니다."
+      "content": null,
+      "is_latest": false,
+      "made_by": {
+       "email": "sumin.lee@example.test",
+       "name": "이수민",
+       "ai": true
+      },
+      "prl": {
+       "level": 0,
+       "next": "블록 구성 필요"
+      },
+      "refinement_enabled": false,
+      "sub_category": "",
+      "visibility": "team",
+      "file_url": null,
+      "evidence_notices": []
      }
     ],
     "files": [],
@@ -1114,7 +1699,7 @@
      "artifact_id": "art_syn_hw_v2",
      "version": 2,
      "status": "verified",
-     "author": "회로 설계 AI",
+     "author": "HW Eng",
      "created_at": "2026-12-20T05:00:00+00:00",
      "headline": "보호 소자를 더한 정전류 구동 회로"
     },
@@ -1123,7 +1708,7 @@
       "artifact_id": "art_syn_hw_v1",
       "version": 1,
       "status": "approved",
-      "author": "회로 설계 AI",
+      "author": "HW Eng",
       "created_at": "2026-12-20T05:00:00+00:00",
       "headline": "정전류 구동 회로 초안"
      }
@@ -1132,7 +1717,7 @@
      "artifact_id": "art_syn_hw_v1",
      "version": 1,
      "status": "approved",
-     "author": "회로 설계 AI",
+     "author": "HW Eng",
      "created_at": "2026-12-20T05:00:00+00:00",
      "headline": "정전류 구동 회로 초안"
     },

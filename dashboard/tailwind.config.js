@@ -49,9 +49,8 @@ export default {
       // 층(계획안 5.6). 임의 z-[60] 등의 치환은 PR-4
       zIndex: { sticky: "10", sidebar: "20", dock: "40", fab: "50", scrim: "60", modal: "70", popover: "80", toast: "90" },
       fontSize: {
-        ...tokens.theme.extend.fontSize,
-        // 1.16.0 한글 6단 타이포 (기본 15px 기준 rem — 글자 「크게」 17px 에서도 비율 유지)
-        //  L1 페이지 28 Bold · L2 구역 19 Bold · L3 카드 · 대메뉴 15.5 SemiBold · L4 본문 15 · 하위 목록 14 · L5 묶음 13 SemiBold 자간 · L6 숫자 Mono
+        // 4.30.0 글자 크기는 여덟 가지뿐이다: 30 · 24 · 20 · 17 · 15 · 14 · 13 · 12 (기본 15px 기준 rem, 글자 「크게」 17px 에서도 비율 유지).
+        //  역할은 DESIGN.md Typography. Tailwind 의 기본 이름(xs ~ 3xl)도 이 단계 가운데 하나를 가리킨다(tests/test_platform_4300_rules.py)
         // 4.13.0 계획안 6.2: 24 → 20 → 17 → 15 → 14 → 13, 자간은 제목만 살짝 좁게(한글 라벨 자간 0)
         t1: ["1.6rem", { lineHeight: "1.35", letterSpacing: "-0.01em", fontWeight: "700" }],
         t2: ["1.3333rem", { lineHeight: "1.4", letterSpacing: "-0.005em", fontWeight: "650" }],
@@ -66,10 +65,10 @@ export default {
         aux: ["0.8667rem", { lineHeight: "1.5" }],
         meta: ["0.8rem", { lineHeight: "1.45" }],
         sm: ["1rem", { lineHeight: "1.6rem" }],
-        base: ["1.0667rem", { lineHeight: "1.65rem" }],
+        base: ["1rem", { lineHeight: "1.65rem" }],
         lg: ["1.1333rem", { lineHeight: "1.7rem" }],
-        xl: ["1.2667rem", { lineHeight: "1.8rem" }],
-        "2xl": ["1.4667rem", { lineHeight: "1.95rem" }],
+        xl: ["1.3333rem", { lineHeight: "1.85rem" }],
+        "2xl": ["1.6rem", { lineHeight: "2.15rem" }],
         "3xl": ["2rem", { lineHeight: "2.3rem" }],
       },
       fontFamily: {

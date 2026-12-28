@@ -1,27 +1,31 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import { lazy, Suspense, useMemo, useState } from "react";
+import type { Components } from "react-markdown";
 import type { Element, ElementContent, Root } from "hast";
-import remarkGfm from "remark-gfm";
+import { api, type Claim } from "../api/client";
+import useLoad from "../hooks/useLoad";
+import { LoadFail } from "./LoadState";
+import Markdown from "./Markdown";
+import { Word, type WordTone } from "./ui";
 
 const PdfAnchorViewer = lazy(() => import("./PdfAnchorViewer"));
-const labels = {match: "수치 일치", mismatch: "수치 불일치", quote_not_found: "원문 확인 필요",
-  unit_incompatible: "단위 불일치", no_source: "출처 미확인"};
-type Claim = {text: string; page?: number; source_page?: number; status?: keyof typeof labels;
-  source_doc?: string; sha?: string; bbox?: number[]; value?: string; unit?: string;
-  original?: string; original_unit?: string};
+// 4.30.0: 수치가 원문과 다르면 빨강(사람이 고쳐야 한다), 원문을 찾지 못했으면 주황, 맞으면 색 없이 쪽수만 남긴다
+const labels: Record<string, [text: string, tone: WordTone, shape?: "warn" | "stop"]> = {
+  match: ["수치 일치", "muted"], mismatch: ["수치 불일치", "danger", "stop"], quote_not_found: ["원문 확인 필요", "warn", "warn"],
+  unit_incompatible: ["단위 불일치", "danger", "stop"], no_source: ["출처 미확인", "warn", "warn"]};
 
 function ClaimBadge({c}: {c: Claim}) {
   const [open, setOpen] = useState(false);
   const p = c.page || c.source_page;
-  const link = p ? "[근거 p." + p + "]" : "[근거 없음]";
+  const link = p ? "근거 " + p + "쪽" : "근거 없음";
+  const label = c.status ? labels[c.status] : undefined;
   const bad = c.status === "mismatch" || c.status === "unit_incompatible";
-  return <span className={bad ? "text-xs text-danger" : "text-xs text-accent"}>{" "}
+  return <span className="claim">{" "}
     {c.source_doc && c.bbox && c.page && c.sha ?
-      <><button className="underline" onClick={() => setOpen(true)}>{link}</button>
-        {open && <Suspense fallback=" PDF 준비 중…"><PdfAnchorViewer docId={c.source_doc}
-          bbox={c.bbox} sha={c.sha} page={c.page} onClose={() => setOpen(false)}/></Suspense>}</> : link}
-    {c.status && " " + labels[c.status]}
-    {bad && <span> · 보고서 {c.value} {c.unit} / 원문 {c.original} {c.original_unit}</span>}
+      <><button type="button" onClick={() => setOpen(true)}>{link}</button>
+        {open && <Suspense fallback=" 원문을 여는 중입니다."><PdfAnchorViewer docId={c.source_doc}
+          bbox={c.bbox} sha={c.sha} page={c.page} onClose={() => setOpen(false)}/></Suspense>}</> : <span>{link}</span>}
+    {label && <Word tone={label[1]} shape={label[2]}>{label[0]}</Word>}
+    {bad && <span>보고서 {c.value} {c.unit}, 원문 {c.original} {c.original_unit}</span>}
   </span>;
 }
 
@@ -78,14 +82,11 @@ export function claimMarkup(claims: Claim[]) {
 }
 
 export function ClaimReport({projectId, artifactId, content}: {projectId: string; artifactId: string; content: string}) {
-  const [claims, setClaims] = useState<Claim[]>([]);
-  useEffect(() => {
-    const ctl = new AbortController();
-    const path = "/api/projects/" + encodeURIComponent(projectId) + "/artifacts/" + encodeURIComponent(artifactId) + "/claims";
-    fetch(path, {signal: ctl.signal}).then(r => r.ok ? r.json() : null)
-      .then(r => {if (!ctl.signal.aborted) setClaims(r?.claims || []);}).catch(() => undefined);
-    return () => ctl.abort();
-  }, [projectId, artifactId]);
-  const markup = useMemo(() => claimMarkup(claims), [claims]);
-  return <ReactMarkdown remarkPlugins={[remarkGfm]} {...markup}>{content}</ReactMarkdown>;
+  const {data, lost, load} = useLoad(() => api.claims(projectId, artifactId), [projectId, artifactId]);
+  const markup = useMemo(() => claimMarkup(data?.claims ?? []), [data]);
+  // 대조 결과를 못 읽으면 어긋난 수치가 없는 보고서처럼 보인다. 본문은 그대로 두고 맨 위에 알린다
+  return <>
+    {lost && <LoadFail flush word="원문 대조 결과를 불러오지 못했습니다" retry={load}>{lost}</LoadFail>}
+    <Markdown {...markup}>{content}</Markdown>
+  </>;
 }

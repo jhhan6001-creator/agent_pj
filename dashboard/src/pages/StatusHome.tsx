@@ -1,4 +1,5 @@
-// Platform 4.29.0: 정식 과제를 표로도 그림으로도 본다(과제 썸네일, 고른 보기는 이 브라우저에 기억). 갱신 칸에 마지막으로 고친 사람을 함께 보인다.
+// Platform 4.30.0 (ADR 050): 팀 보기의 KPI 카드 6장 · 가로 막대 → 수치 띠(StatStrip) 한 줄과 「정식 과제」 머리의 과제 눈금(StatusBreakdown).
+//   거르기를 누르면 남는 줄이 제자리로 미끄러진다(lib/flip.ts). 갱신 시각은 머리 한 곳에만 쓴다.
 // Platform 1.15.0: 상태 막대 → 표 거르기 — 고른 막대 · 단추 · 표 머리에 같은 Teal 선과 체크. 표 제목에 조건과 건수를 쓰고
 //   (화면 낭독기에는 한 번 알림), 거르기를 풀면 고르기 전 스크롤 위치와 누른 단추로 돌아간다. 거르기는 이미 받은 목록을
 //   같은 함수로 나눌 뿐 새 요청이 없어 이전 수치가 새 조건 값처럼 보일 일이 없다. 표 행은 자주 바뀌어 등장 애니메이션을 뺐다.
@@ -9,18 +10,19 @@
 // Platform 1.16.0: 헤어라인 직각 그리드 → 벤토(16px 구역 · 12px 카드 · gap-4/5). 첫 줄에 Engine 2.5 「오늘 할 일」을 더했다
 // (이력) v0.85 현황 홈 — 1px 헤어라인 직각 분할 그리드
 //  ┌ 헤더: 현황 홈 + 1줄 설명 ··················· [병목·지연 보고] [+ 새 아이디어방]
-//  ├ KPI 스트립 (클릭 → 우측 480px 인스펙터): 정식 과제 · 아이디어방 · 팀장 승인 대기 · 병목·지연 · AI 분석 작업 · 오늘 활동
-//  ├ 정식 과제 52px 테이블: 코드 · 과제명(+병목 인라인 태그) · 트랙 · 진행 세그먼트 · 상태
-//  ├ 아이디어방 52px 테이블 + [정식 프로젝트 발의]
+//  ├ KPI 스트립 (클릭 → 우측 480px 인스펙터): 정식 과제 · 아이디어방 · 승인 대기 · 병목·지연 · AI 분석 작업 · 오늘 활동
+//  ├ 정식 과제 52px 테이블: 과제명(+병목 인라인 태그) · 트랙 · 진행 단계 · 상태 (과제 코드는 과제 화면에서 본다)
+//  ├ 아이디어방 52px 테이블 + [정식 등록]
 //  └ AGENT RUNTIME TELEMETRY (24h) │ TEAM PULSE (Slack 7일 스파크바)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useModalPresence } from "../lib/motion";
-import { AlertTriangle, ArrowUpRight, Check, LayoutGrid, List, Plus, X } from "lucide-react";
+import { List, Send, X } from "lucide-react";
+import { IconBottleneck, IconIdea, IconImage, IconNewProject, IconOpen } from "../components/icons/AxIcons";
 import AttentionList from "../components/AttentionList";
+import StatStrip, { type Stat } from "../components/StatStrip";
 import StatusBreakdown from "../components/StatusBreakdown";
-import { attentionItems, countByStatus, projectStatus, statusMeta, type ProjStatus } from "../lib/homeSignals";
+import { attentionItems, countByStatus, missing, projectStatus, statusMeta, type HomeLost, type HomePart, type ProjStatus } from "../lib/homeSignals";
 import {
-  api, fmtAgo, type AgentTelemetry, type BnList, type BusEvent, type ExecEvent, type PendingAction, type Project, type ProjectSegments, type Pulse8,
+  api, dayWord, fmtClock, fmtAgo, type AgentTelemetry, type BnList, type BusEvent, type ExecEvent, type PendingAction, type Project, type ProjectSegments, type Pulse8,
 } from "../api/client";
 import ActionRadarWidget from "../components/ActionRadarWidget";
 import BottleneckModal from "../components/BottleneckModal";
@@ -32,79 +34,63 @@ import { ProjectThumb } from "../components/ProjectThumb";
 import PromoteModal from "../components/PromoteModal";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import TeamPulseMatrix from "../components/TeamPulseMatrix";
-import { PageHeader, clean, alertBorder } from "../components/ui";
+import { Empty, PageHeader, Word, clean } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { useProjects } from "../context/ProjectsContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileStatusHome, { type MobileHomeView } from "../components/MobileStatusHome";
-import { AnimatedNumber } from "../components/motion";
-import { EmptyNoPermission, EmptyTrackRail } from "../components/EmptyArt";
+import { AnimatedNumber, SkeletonRows } from "../components/motion";
 import { StatusMark, TrackLabel } from "../components/Glyphs";
 import OnboardingCard, { OnboardingReopen } from "../components/OnboardingCard";
 import LiveOffice from "../components/LiveOffice";
 import DecisionDeck from "../components/DecisionDeck";
 import { EngineGlyph } from "../components/AiSignals";
+import { OpticalPrism } from "../components/fx";
 import DailyBriefingCard from "../components/DailyBriefingCard";
 import MorningDesk from "../components/MorningDesk";
 import { SegTabs } from "../components/SegTabs";
-import { SpotlightCard } from "../components/fx/SpotlightCard";
-import { useDialogFocus } from "../hooks/useDialogFocus";
+import { SheetDialog, useSheet } from "../components/SheetDialog";
 import NewProjectKickoffModal from "../components/NewProjectKickoffModal";
 import { requestProjectTab } from "../lib/copilotBus";
 import { useDeskLayout } from "../lib/deskLayout";
+import { useFlip } from "../lib/flip";
 
-// 4.14.0 KPI 칸(계획안 10.2): 라벨 → 숫자(t6-kpi Pretendard, 늘 fg-strong) + 단위. 경고는 숫자 색이 아니라
-//   라벨 줄 아래 칩(「게이트 승인 2」 danger · 「최장 D+5」 warn)과 경계 색으로만 알린다
-function KpiCell({ label, value, unit = "건", onClick, sub, alert, alertText }: {
-  label: string; value: number | string; unit?: string; onClick?: () => void; sub?: string;
-  alert?: "danger" | "warn"; alertText?: string;
-}) {
+/** 4.30.0 「정식 과제」 머리: 제목과 이 화면의 가장 큰 숫자 하나. 누르면 오른쪽에 목록이 열린다 */
+function KpiCell({ label, value, onClick }: { label: string; value: number; onClick: () => void }) {
   return (
-    <SpotlightCard onClick={onClick} className={`min-h-[7.4rem] px-5 py-4 ${alertBorder(alert)}`}>
-      <div className="flex items-center gap-1 text-t5 text-fg-muted">
-        {label}{onClick && <ArrowUpRight className="ml-auto h-4 w-4 text-fg-subtle transition-colors group-hover:text-accent-icon" aria-hidden />}
-      </div>
-      {alert && alertText && <span className="chip mt-1.5" data-tone={alert}>{alertText}</span>}
-      <div className="mt-2 flex items-baseline gap-1">
-        <AnimatedNumber value={value} className="num text-t6-kpi text-fg-strong" />
-        <span className="text-t5 text-fg-muted">{unit}</span>
-      </div>
-      {sub && <div className="mt-1.5 truncate text-t5 text-fg-muted" title={sub}>{sub}</div>}
-    </SpotlightCard>
+    <div className="bench-lead">
+      <h2 id="proj-h" className="t-section">{label}</h2>
+      {value > 0 && <button type="button" className="bench-num" onClick={onClick} aria-label={`${label} ${value}건, 옆에 목록 열기`}>
+        <AnimatedNumber value={value} className="num text-fg-strong" />건<IconOpen className="stat-open h-4 w-4" />
+      </button>}
+    </div>
   );
 }
 
-function NewIdeaModal({ onClose: closeNow, onCreated, toast }: {
+function NewIdeaModal({ onClose, onCreated, toast }: {
   onClose: () => void; onCreated: (id: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
-  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
+  const sheet = useSheet(onClose);
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialogRef, { onEscape: onClose });
+  const [busy, setBusy] = useState(false);
   const save = async () => {
+    setBusy(true);
     try { const r = await api.newIdea(name.trim(), note.trim()); toast("아이디어방을 열었습니다.", "ok"); onCreated(r.project_id); }
-    catch (e: any) { toast(e.message, "err"); }
+    catch (e: any) { toast(e.message, "err"); setBusy(false); }
   };
   return (
-    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="새 아이디어방" data-state={presence} className="modal w-[520px] max-w-full overflow-hidden rounded-2xl border border-line bg-surface-raised">
-        <div className="flex h-14 items-center border-b border-line px-5">
-          <span className="t-card">새 아이디어방</span>
-          <button className="ml-auto rounded-lg p-1.5 text-fg-muted hover:bg-overlay/[0.06]" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
-        </div>
-        <div className="space-y-3 px-5 py-4">
-          <label className="block"><span className="label">이름</span>
-            <input autoFocus className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 실리콘 접착 신소재 검토" /></label>
-          <label className="block"><span className="label">첫 메모 (선택)</span>
-            <textarea className="input h-24" value={note} onChange={(e) => setNote(e.target.value)} placeholder="배경 · 떠오른 아이디어 · 참고 자료" /></label>
-          <div className="text-xs text-fg-muted">의견과 자료를 모아 제안서로 키웁니다.</div>
-        </div>
-        <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
-          <button className="btn-ghost" onClick={onClose}>취소</button>
-          <button className="btn-primary" disabled={!name.trim()} onClick={save}>열기</button>
-        </div>
+    <SheetDialog sheet={sheet} title="새 아이디어방" width={520} locked={busy} note="의견과 자료를 모아 제안서로 키웁니다" footer={<>
+      <button type="button" className="btn-ghost" disabled={busy} onClick={sheet.close}>취소</button>
+      <button type="button" className="btn-primary" disabled={!name.trim() || busy} onClick={() => void save()}>{busy ? "여는 중" : "열기"}</button>
+    </>}>
+      <div className="win-form">
+        <label className="wide"><span className="label">이름</span>
+          <input data-autofocus className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 실리콘 접착 신소재 검토" /></label>
+        <label className="wide"><span className="label">첫 메모<span>선택</span></span>
+          <textarea className="input h-28" value={note} onChange={(e) => setNote(e.target.value)} placeholder="배경, 떠오른 아이디어, 참고 자료" /></label>
       </div>
-    </div>
+    </SheetDialog>
   );
 }
 
@@ -134,6 +120,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   /** 1.24.0: 모바일 「오늘」 · 「과제」 화면 */ mobileView?: MobileHomeView; onMobileView?: (v: MobileHomeView | "urgent") => void;
 }) {
   const { can } = useAuth();
+  const { ready, lost: listLost } = useProjects();
   const mobile = useIsMobile();
   // 3.2.0: 첫 화면 [내 업무 데스크](기본) | [팀 전체 현황] — 마지막 선택을 기억한다
   const [homeTab, setHomeTabState] = useState<HomeTab>(() => readHomeTab());
@@ -162,33 +149,48 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const setInspect = useCallback((k: InspectKey | null) => { setInspectState(k); writeInspect(k); }, []);
+  const { ref: rowsRef, capture } = useFlip<HTMLTableSectionElement>(); // 4.30.0: 거를 때만 줄이 새 자리로 미끄러진다
   // 1.15.0: 거르기 전 위치(스크롤 · 누른 단추)를 기억했다가 풀 때 돌려준다
   const before = useRef<{ y: number; el: HTMLElement | null } | null>(null);
   const pickStatus = useCallback((k: ProjStatus | "", from?: HTMLElement | null) => {
+    const b = before.current;
     if (k) {
-      if (!before.current) before.current = { y: window.scrollY, el: from ?? null };
-      setStatusFilter(k);
+      // 4.30.0: 자리는 거르기 전 것, 단추는 마지막에 누른 것. 다른 상태로 갈아탄 뒤 풀면 초점이 처음 단추로 건너뛰었다
+      before.current = { y: b?.y ?? window.scrollY, el: from ?? b?.el ?? null };
+      capture(); setStatusFilter(k);
       return;
     }
-    const b = before.current;
+    const back = from ?? b?.el ?? document.querySelector<HTMLElement>("[data-pick][aria-pressed=true]"); // 끝의 것은 지난번에 거른 채 다시 들어왔을 때
     before.current = null;
-    setStatusFilter("");
-    if (b) requestAnimationFrame(() => {
-      window.scrollTo({ top: b.y });
-      if (b.el?.isConnected) b.el.focus({ preventScroll: true });
+    capture(); setStatusFilter("");
+    requestAnimationFrame(() => {
+      if (b) window.scrollTo({ top: b.y });
+      if (back?.isConnected) back.focus({ preventScroll: true });
     });
-  }, []);
-  const load = useCallback(() => {
-    Promise.allSettled([
-      api.segments().then(setSegments),
-      api.agentTelemetry(24).then(setTelemetry),
-      api.pendingActions().then(setPending),
+  }, [capture]);
+  // 4.30.0: 못 받은 자료를 「0건」이나 「없습니다」로 보이지 않게 이름과 이유를 들고 있는다. 한 번이라도 받은 자료는 다시 읽다 실패해도 보던 값을 둔다
+  const [lost, setLost] = useState<HomeLost>({});
+  const had = useRef(new Set<HomePart>());
+  const load = useCallback(async () => {
+    const asks: [HomePart, Promise<void> | null][] = [
+      ["segments", api.segments().then(setSegments)],
+      ["runs", api.agentTelemetry(24).then(setTelemetry)],
+      ["pending", api.pendingActions().then(setPending)],
       // 1.24.0: 모바일은 팀 활동 표를 보여 주지 않으므로 팀 활동 집계를 받지 않는다
-      can("view_team_pulse") && !mobile ? api.pulse(7).then(setPulse) : null,
-      can("view_milestones_meetings") ? api.bottlenecks().then(setBn) : null,
-    ]).then((r) => { if (r.some((x) => x.status === "fulfilled")) setUpdatedAt(new Date()); });
+      ["pulse", can("view_team_pulse") && !mobile ? api.pulse(7).then(setPulse) : null],
+      ["bn", can("view_milestones_meetings") ? api.bottlenecks().then(setBn) : null],
+    ];
+    const got = await Promise.allSettled(asks.map(([, ask]) => ask));
+    const why: HomeLost = {};
+    got.forEach((r, i) => {
+      const part = asks[i][0];
+      if (r.status === "fulfilled") had.current.add(part);
+      why[part] = r.status === "fulfilled" || had.current.has(part) ? "" : r.reason?.message || "서버가 답하지 않습니다.";
+    });
+    setLost(why);
+    if (got.some((r) => r.status === "fulfilled")) setUpdatedAt(new Date());
   }, [can, mobile]);
-  useEffect(() => { load(); }, [load, tick]);
+  useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => { const t = window.setInterval(load, 30000); return () => window.clearInterval(t); }, [load]);
 
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
@@ -203,14 +205,19 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNowMs(Date.now()), 30000); return () => window.clearInterval(t); }, []);
   const staleMin = updatedAt && nowMs - updatedAt.getTime() > 90000 ? Math.max(2, Math.round((nowMs - updatedAt.getTime()) / 60000)) : 0;
-  const stamp = updatedAt?.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  const stamp = fmtClock(updatedAt, true);
   const segOf = (pid: string) => segments.find((s) => s.project_id === pid);
   // 4.19.0: 진행 중 과제가 없는 새 사용자에게만 시작 안내를 위에 펼친다. 목록을 다 불러오기 전에는 판단하지 않는다
   const [layout] = useDeskLayout();
   const next = layout === "next";
-  const newcomer = !!updatedAt && active.length === 0;
+  const newcomer = ready && active.length === 0;
   const todayActs = (pulse?.members ?? []).reduce((n, m) => n + (m.today_count || 0), 0);
+  const gates = pending.filter((p) => p.kind === "gate").length;
   const runningN = telemetry?.running.length ?? projects.filter((p) => p.busy).length;
+
+  /** 수치 띠 한 칸. 아직 못 받은 값은 0이 아니라 빈칸이다 */
+  const figure = (part: HomePart, n: number, note?: string, tone?: "danger" | "warn"): Pick<Stat, "value" | "note" | "tone"> =>
+    lost[part] ? { value: "", note: "불러오지 못했습니다", tone: "warn" } : { value: updatedAt ? n : "", note: updatedAt ? note : undefined, tone };
 
   const start = async () => {
     if (!msg.trim()) return;
@@ -222,8 +229,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const modals = (
     <>
       <InspectorDrawer inspect={inspect} onClose={() => setInspect(null)} projects={projects} segments={segments}
-        pending={pending} telemetry={telemetry} progress={progress} toast={toast} bottlenecks={bn}
-        reload={() => { reload(); load(); }}
+        pending={pending} telemetry={telemetry} progress={progress} toast={toast} bottlenecks={bn} lost={lost}
+        reload={() => Promise.all([reload(), load()])}
         onOpen={(id) => { setInspect(null); onOpen(id); }} onPromote={(id) => setPromoteId(id)} />
       {promoteId && <PromoteModal projectId={promoteId} onClose={() => setPromoteId("")} toast={toast}
         onDone={() => { reload(); load(); setInspect(null); }} />}
@@ -253,7 +260,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         {/* 1.24.0: 라이브 오피스 · 팀 활동은 데스크톱에서만. 모바일은 오늘(현황) · 과제 두 화면 */}
         <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry}
           progress={progress} tick={tick} setInspect={setInspect} onOpen={onOpen} toast={toast}
-          refresh={async () => { reload(); load(); }} view={mobileView} onView={onMobileView}
+          lost={lost} refresh={async () => { await Promise.all([reload(), load()]); }} view={mobileView} onView={onMobileView}
           onNewIdea={can("create_ideas") ? () => setNewIdea(true) : undefined}
           top={mobileView === "today" ? <DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} /> : undefined} />
         {modals}
@@ -268,11 +275,12 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-7 pb-4 pt-5">
           <h1 className="page-t">현황 홈</h1>
           {homeTabs}
-          <span className="text-t5 text-fg-muted" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp?.slice(0, 5) ?? "확인 중"}</time> 갱신</span>
+          {staleMin >= 2 ? <span className="chip" data-tone="warn" role="status">갱신 지연 · {staleMin}분 전</span>
+            : <span className="text-t5 text-fg-muted" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp?.slice(0, 5) ?? "확인 중"}</time> 갱신</span>}
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {can("report_bottlenecks") && <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>}
-            {can("create_ideas") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>}
-            {can("run_commands") && <button className="btn-ghost" onClick={() => setKickoff(true)}><Plus className="h-4 w-4" />새 과제</button>}
+            {can("report_bottlenecks") && <button className="btn-ghost" onClick={() => setBnModal(true)}><IconBottleneck className="h-4 w-4" />병목·지연 보고</button>}
+            {can("create_ideas") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><IconIdea className="h-4 w-4" />새 아이디어방</button>}
+            {can("run_commands") && <button className="btn-ghost" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제</button>}
           </div>
         </header>
       ) : <PageHeader padded title="현황 홈"
@@ -280,28 +288,19 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           <span className="ml-2 text-t5 text-fg-subtle" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp ?? "확인 중"}</time> 갱신</span></>}
         right={<>
           {can("report_bottlenecks") && (
-            <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>
+            <button className="btn-ghost" onClick={() => setBnModal(true)}><IconBottleneck className="h-4 w-4" />병목·지연 보고</button>
           )}
           {can("create_ideas") && (
-            <button className="btn-ghost" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>
+            <button className="btn-ghost" onClick={() => setNewIdea(true)}><IconIdea className="h-4 w-4" />새 아이디어방</button>
           )}
           {can("run_commands") && (
-            <button className="btn-primary" onClick={() => setKickoff(true)}><Plus className="h-4 w-4" />새 과제</button>
+            <button className="btn-primary" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제</button>
           )}
         </>} />}
 
       <div className="page-wrap pt-1">
       {(!next || newcomer) && <OnboardingCard onNewIdea={can("create_ideas") ? () => setNewIdea(true) : undefined} />}
-      {(!next || homeTab === "team") && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {!next && homeTabs}
-        {homeTab === "team" && (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-t5 text-fg-muted" role="status">
-            <span>선행연구팀 · 정식 과제 <span className="num">{active.length}</span> · 아이디어방 <span className="num">{ideas.length}</span></span>
-            {staleMin >= 2 ? <span className="chip" data-tone="warn">갱신 지연 · {staleMin}분 전</span>
-              : <span><time className="num">{stamp ?? "확인 중"}</time> 갱신</span>}
-          </p>
-        )}
-      </div>}
+      {!next && homeTabs}
 
       {homeTab === "desk" ? (<>
         <MorningDesk tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} />
@@ -310,83 +309,67 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
       {/* 1.16.0 첫 벤토 줄: 팀 전체 「지금 확인할 항목」 + 나에게 온 「오늘 할 일」(Engine 2.5) */}
       <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <AttentionList items={attention} loaded={!!updatedAt} onOpen={onOpen} onBottlenecks={() => setInspect("bottlenecks")}
-          criteria={`기준: 팀장 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} />
-        <DailyBriefingCard tick={tick} onOpen={onOpen} toast={toast} onCaptured={() => { reload(); load(); }} />
+        <AttentionList items={attention} loaded={!!updatedAt} lost={missing(lost, ["pending", "bn"])} retry={load}
+          onOpen={(id, tab) => { if (tab) requestProjectTab(id, tab); onOpen(id); }} onBottlenecks={() => setInspect("bottlenecks")}
+          criteria={`기준: 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} />
+        <DailyBriefingCard tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} onCaptured={() => { reload(); load(); }} />
       </div>
 
-      <h2 className="sr-only">진행 현황</h2>
-      <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-6">
-        <KpiCell label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")}
-          sub={segments.some((s) => s.rejections) ? `보완 필요 ${segments.reduce((n, s) => n + s.rejections, 0)}` : undefined} />
-        <KpiCell label="아이디어방" value={ideas.length} unit="개" onClick={() => setInspect("idea_rooms")} />
-        <KpiCell label="팀장 승인 대기" value={pending.length} onClick={() => setInspect("pending_actions")}
-          alert={pending.some((p) => p.kind === "gate") ? "danger" : undefined}
-          alertText={`게이트 승인 ${pending.filter((p) => p.kind === "gate").length}`} />
-        {can("view_milestones_meetings") && (
-          <KpiCell label="병목·지연" value={bn?.summary.open ?? 0} onClick={() => setInspect("bottlenecks")}
-            alert={bn?.summary.alert ? "danger" : bn?.summary.open ? "warn" : undefined}
-            alertText={bn?.summary.open ? `최장 D+${bn.summary.max_days}` : undefined}
-            sub={bn?.summary.escalated ? `팀장 개입 ${bn.summary.escalated}` : undefined} />
-        )}
-        <KpiCell label="AI 분석 작업" value={runningN} onClick={() => setInspect("agent_runs")} />
-        <KpiCell label="오늘 활동" value={todayActs} sub="Slack · 대시보드" />
-      </div>
+      <StatStrip label="팀 현황 수치" items={[
+        { key: "pending", label: "승인 · 보완", unit: "건", onClick: () => setInspect("pending_actions"),
+          ...figure("pending", pending.length, gates ? `승인 대기 ${gates}` : undefined, "danger") },
+        ...(can("view_milestones_meetings") ? [{ key: "bn", label: "병목 · 지연", unit: "건", onClick: () => setInspect("bottlenecks"),
+          ...figure("bn", bn?.summary.open ?? 0, bn?.summary.open ? `최장 ${dayWord(`D+${bn.summary.max_days}`, true)}${bn.summary.escalated ? ` · 팀장 개입 ${bn.summary.escalated}` : ""}` : undefined,
+            bn?.summary.alert ? "danger" : "warn") }] : []),
+        { key: "runs", label: "진행 중인 AI 작업", unit: "건", onClick: () => setInspect("agent_runs"), ...figure("runs", runningN) },
+        { key: "ideas", label: "아이디어방", value: ready ? ideas.length : "", unit: "개", onClick: () => setInspect("idea_rooms") },
+        ...(can("view_team_pulse") ? [{ key: "acts", label: "오늘 팀 활동", unit: "건", ...figure("pulse", todayActs, "Slack · 대시보드") }] : []),
+      ]} />
 
-      <section className="panel overflow-hidden" aria-labelledby="proj-h">
-        <div className="sec-h">
-          <h2 id="proj-h" className="t-section">정식 과제</h2>
-          <span className="chip num font-normal" role="status">
-            {statusFilter ? <><span className="text-fg-strong">{statusMeta(statusFilter).label}</span> {shown.length}건 / 전체 {active.length}건</>
-              : <>{shown.length}건{trackFilter ? ` / 전체 ${active.length}건` : ""}</>}
-          </span>
-          {statusFilter && (
-            <button aria-pressed="true" className="pick btn-ghost ml-2 py-1 text-sm font-normal" onClick={() => pickStatus("")}>
-              <Check className="h-3.5 w-3.5 text-accent-icon" aria-hidden />{statusMeta(statusFilter).label}만 보는 중 · 전체 보기<X className="h-3.5 w-3.5" aria-hidden />
-            </button>
-          )}
-          <div className="ml-auto flex items-center gap-2">
-          {tracks.length > 1 && (
-            <select className="input h-9 w-44 py-0 text-xs font-normal normal-case tracking-normal" value={trackFilter}
-              onChange={(e) => setTrackFilter(e.target.value)} aria-label="트랙 필터">
-              <option value="">필터: 전체 트랙</option>
-              {tracks.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          )}
-          <SegTabs<ProjectView> label="정식 과제 보기" size="sm" value={projectView} onChange={setProjectView}
-            items={[{ id: "list", label: <><List className="h-4 w-4" aria-hidden />목록</> }, { id: "grid", label: <><LayoutGrid className="h-4 w-4" aria-hidden />그림</> }]} />
+      {/* 목록이 아직 없을 때: 기다리는 동안은 회색 줄, 못 받았으면 화면 맨 위 줄이 이미 말하고 있다 */}
+      {!ready && !listLost && <div className="panel overflow-hidden"><SkeletonRows rows={4} cols={[2.7, 18, 8, 6]} /></div>}
+      {ready && <section className="panel overflow-hidden" aria-labelledby="proj-h">
+        <div className="bench-head">
+          <div className="bench-grid">
+            <KpiCell label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")} />
+            {active.length > 0 && <StatusBreakdown rows={statusRows} projects={byTrack} loaded={segments.length > 0 || !!updatedAt} filter={statusFilter} onFilter={pickStatus} onOpen={onOpen} />}
+            <div className="bench-tools">
+              {/* 상태만 골랐을 때는 눈금 아래의 체크와 건수가 이미 같은 말을 한다. 트랙까지 고르면 남은 줄 수를 적는다 */}
+              <span className={trackFilter ? "num text-sm text-fg-muted" : "sr-only"} role="status">
+                {statusFilter && `${statusMeta(statusFilter).label} `}{shown.length}건 / 전체 {active.length}건</span>
+              {statusFilter && <button type="button" className="btn-ghost" onClick={() => pickStatus("")}>전체 보기<X className="h-4 w-4" aria-hidden /></button>}
+              {tracks.length > 1 && (
+                <select className="input h-9 w-44 py-0 text-sm" value={trackFilter} onChange={(e) => { capture(); setTrackFilter(e.target.value); }} aria-label="트랙 필터">
+                  <option value="">전체 트랙</option>
+                  {tracks.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              )}
+              <SegTabs<ProjectView> label="정식 과제 보기" size="sm" value={projectView} onChange={setProjectView}
+                items={[{ id: "list", label: <><List className="h-4 w-4" strokeWidth={1.75} aria-hidden />목록</> }, { id: "grid", label: <><IconImage className="h-4 w-4" />그림</> }]} />
+            </div>
           </div>
         </div>
-        {active.length > 0 && (
-          <div className="border-b border-line">
-            <p className="px-5 pt-3 text-xs text-fg-muted">상태별 과제 수 · 현재 기준{trackFilter ? ` · ${trackFilter} 트랙` : ""} · 상태 이름이나 막대를 누르면 아래 표가 걸러집니다</p>
-            <StatusBreakdown rows={statusRows} total={byTrack.length} loaded={segments.length > 0 || !!updatedAt}
-              filter={statusFilter} onFilter={pickStatus} />
-          </div>
-        )}
         {shown.length === 0 ? (
-          <div className="px-6 py-8 text-center text-sm text-fg-muted">
-            {active.length === 0 ? <><div className="mb-3"><EmptyTrackRail /></div>정식 과제가 없습니다. 아이디어방에서 발의하세요.</>
-              : <>조건에 맞는 과제가 없습니다. <button className="underline underline-offset-2 hover:text-fg" onClick={() => { pickStatus(""); setTrackFilter(""); }}>필터 풀기</button></>}
-          </div>
+          active.length === 0
+            ? <Empty art="track" title="아직 정식 과제가 없습니다" action={can("run_commands") && <button type="button" className="btn-ghost" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제 만들기</button>}>아이디어방에서 의견을 모아 정식 과제로 등록하거나, 최종 산출물을 정하고 바로 시작하세요.</Empty>
+            : <Empty art="search" compact action={<button type="button" className="btn-ghost" onClick={() => { pickStatus(""); setTrackFilter(""); }}>전체 과제 보기</button>}>조건에 맞는 과제가 없습니다.</Empty>
         ) : projectView === "grid" ? <ProjectGallery projects={shown} onOpen={onOpen} toast={toast} /> : (
           <table className="w-full table-fixed text-sm">
             <thead className="thead-band">
               <tr className="h-11 border-b border-line text-left">
-                <th className="eyebrow w-32 px-5 max-xl:hidden">코드</th><th className="eyebrow px-4">과제명</th>
-                <th className="eyebrow w-44 px-4 max-xl:w-36 2xl:w-48">트랙</th><th className="eyebrow w-[270px] px-4 max-xl:w-[200px] 2xl:w-[340px]">진행 세그먼트</th>
-                <th className="eyebrow w-36 px-4 2xl:w-40">상태</th><th className="eyebrow th-num w-32 px-5 max-xl:hidden">마지막 수정</th>
+                <th className="eyebrow px-5">과제명</th>
+                <th className="eyebrow w-44 px-4 max-xl:w-36 2xl:w-48">트랙</th><th className="eyebrow w-[270px] px-4 max-xl:w-[200px] 2xl:w-[340px]">진행 단계</th>
+                <th className="eyebrow w-36 px-4 2xl:w-40">상태</th><th className="eyebrow th-num w-36 px-5 max-xl:hidden">마지막 수정</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody ref={rowsRef} className="divide-y divide-line">
               {shown.map((p) => {
                 const s = segOf(p.project_id);
                 const cur = s?.segments[s.current_index];
                 const st = statusMeta(projectStatus(p));
                 return (
-                  <tr key={p.project_id} className="trow cursor-pointer" onClick={() => onOpen(p.project_id)}>
-                    <td className="mono truncate px-5 text-fg-subtle max-xl:hidden">{p.project_code || "-"}</td>
-                    <td className="px-4" title={clean(p.latest_intent)}>
+                  <tr key={p.project_id} data-flip={p.project_id} className="trow cursor-pointer" onClick={() => onOpen(p.project_id)}>
+                    <td className="px-5" title={clean(p.latest_intent)}>
                       {/* 1.6.1 (R3): 병목 태그가 과제명을 밀어내 "L…"처럼 잘리던 문제 → 과제명 아래 줄로 내린다 */}
                       <div className="flex min-w-0 items-center gap-3 py-1.5">
                       <ProjectThumb id={p.project_id} size={40} />
@@ -394,9 +377,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                         <button className="line-clamp-2 max-w-full break-keep text-left text-t3 font-semibold text-fg-strong hover:underline hover:underline-offset-4"
                           onClick={(e) => { e.stopPropagation(); onOpen(p.project_id); }}>{p.project_name}</button>
                         {p.bottleneck_tag && (
-                          <button className="chip max-w-full truncate" data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
+                          <button className="word max-w-full py-[3px] text-left hover:underline hover:underline-offset-4" data-wrap data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
                             onClick={(e) => { e.stopPropagation(); setInspect("bottlenecks"); }} title="병목·지연 목록 보기">
-                            {p.bottleneck_tag}
+                            <StatusMark shape={p.bottleneck_alert === "red" ? "stop" : "warn"} /><span className="min-w-0">{dayWord(p.bottleneck_tag, true)}</span>
                           </button>
                         )}
                       </div>
@@ -404,17 +387,13 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                     </td>
                     <td className="px-4 text-fg-secondary"><TrackLabel type={p.track_type} name={p.track_name} /></td>
                     <td className="px-4">
-                      <SegmentedTrackBar segments={s?.segments ?? []} pct={s?.progress_pct}
-                        note={cur ? `(${s && s.rejections ? `보완 필요 ${s.rejections}` : cur.label})` : undefined} />
+                      <SegmentedTrackBar segments={s?.segments ?? []} pct={s?.progress_pct} note={cur?.label} />
                     </td>
                     <td className="px-4">
-                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${st.text}`}>
-                        {p.busy ? <EngineGlyph size={14} /> : <StatusMark shape={st.shape} className={st.mark} />}
-                        {st.label}
-                      </span>
+                      {p.busy ? <Word tone="run"><EngineGlyph size={14} />{st.label}</Word> : <Word tone={st.tone} shape={st.shape}>{st.label}{s?.rejections ? <span className="num">{s.rejections}건</span> : null}</Word>}
                     </td>
                     <td className="td-num px-5 text-fg-subtle max-xl:hidden">
-                      <span className="inline-flex items-center gap-2"><LastEditor project={p} /><span className="mono">{fmtAgo(p.last_change?.at || p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</span></span>
+                      <span className="inline-flex items-center gap-2"><LastEditor project={p} /><span className="num whitespace-nowrap">{fmtAgo(p.last_change?.at || p.latest_run_updated_at || p.updated_at)}</span></span>
                     </td>
                   </tr>
                 );
@@ -422,11 +401,11 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
             </tbody>
           </table>
         )}
-      </section>
+      </section>}
 
       {ideas.length > 0 && (
         <section className="panel overflow-hidden">
-          <div className="sec-h"><h2 className="t-section">아이디어방</h2> <span className="chip num font-normal">{ideas.length}개</span></div>
+          <div className="sec-h"><h2 className="t-section">아이디어방</h2><span className="sec-n num">{ideas.length}개</span></div>
           <div className="divide-y divide-line">
             {ideas.map((p) => (
               <div key={p.project_id} className="drow hover-row">
@@ -435,9 +414,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                 <span className="w-64 shrink-0 truncate text-xs text-fg-muted">
                   {p.has_brief ? `개요서 · 추천 ${p.track_name}` : "자유 논의 중"}{p.channel_name ? ` · ${p.channel_name}` : ""}
                 </span>
-                <span className="inline-flex w-24 shrink-0 items-center justify-end gap-2 text-fg-subtle"><LastEditor project={p} /><span className="mono td-num">{fmtAgo(p.last_change?.at || p.updated_at).replace(" 전", "")}</span></span>
+                <span className="inline-flex w-28 shrink-0 items-center justify-end gap-2 text-fg-subtle"><LastEditor project={p} /><span className="num whitespace-nowrap text-sm">{fmtAgo(p.last_change?.at || p.updated_at)}</span></span>
                 {can("approve_gates") && (
-                  <button className="btn-ghost shrink-0 px-2.5 py-1 text-xs" onClick={() => setPromoteId(p.project_id)} aria-label={`${p.project_name} 정식 프로젝트 발의`}>발의</button>
+                  <button className="btn-ghost shrink-0" onClick={() => setPromoteId(p.project_id)} aria-label={`정식 등록: ${p.project_name}`} title="정식 프로젝트 등록">정식 등록</button>
                 )}
               </div>
             ))}
@@ -447,11 +426,11 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
       <div className="grid gap-5 xl:grid-cols-2">
         <div className="panel overflow-hidden">
-          <AgentTelemetryPanel data={telemetry} onRow={() => setInspect("agent_runs")} />
+          <AgentTelemetryPanel data={telemetry} lost={lost.runs} retry={load} onRow={() => setInspect("agent_runs")} />
         </div>
         <div className="panel overflow-hidden">
-          {can("view_team_pulse") ? <TeamPulseMatrix pulse={pulse} onMember={(m) => setInspect(`member:${m.key}`)} />
-            : <div className="px-6 py-8 text-center text-xs text-fg-muted"><div className="mb-3"><EmptyNoPermission /></div>팀원 활동 보기 권한이 없습니다.</div>}
+          {can("view_team_pulse") ? <TeamPulseMatrix pulse={pulse} lost={lost.pulse} retry={load} onMember={(m) => setInspect(`member:${m.key}`)} />
+            : <Empty art="locked">팀원 활동 보기 권한이 없습니다. 팀장에게 요청하세요.</Empty>}
         </div>
       </div>
 
@@ -460,18 +439,17 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
       </div>
 
       {can("view_milestones_meetings") && (
-        <div className="panel overflow-hidden [&_.card]:rounded-none [&_.card]:border-0 [&_.card]:shadow-none">
-          <ActionRadarWidget projectId="" projects={projects} tick={tick} toast={toast} />
-        </div>
+        <ActionRadarWidget projects={projects} tick={tick} toast={toast} />
       )}
 
       {can("run_commands") && (
-        <div className="panel flex min-h-[3.8rem] items-center gap-3 px-5 py-3">
-          <span className="eyebrow shrink-0">웹 지시</span>
-          <input className="input h-9 flex-1 py-0" placeholder="Slack 없이 새 과제 지시 (예: 저출력 RF 리프팅 디바이스 시제품 제안서 만들어줘)"
-            value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") start(); }} aria-label="웹 지시" />
-          <button className="btn-primary h-9 py-0" disabled={!msg.trim()} onClick={start}>지시</button>
-        </div>
+        // 4.30.0: 데스크의 한 줄 명령과 같은 막대. 산출물을 만드는 일이라 표시는 프리즘이다
+        <form className="optical-bar flex h-12 items-center gap-2.5 pl-3.5 pr-1.5" onSubmit={(e) => { e.preventDefault(); void start(); }}>
+          <OpticalPrism size={19} className="shrink-0 text-accent-icon" />
+          <input className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg-strong outline-none placeholder:text-fg-subtle" value={msg} onChange={(e) => setMsg(e.target.value)}
+            aria-label="한 줄로 새 과제 시작하기" placeholder="한 줄로 새 과제 시작하기 (예: 저출력 RF 리프팅 디바이스 시제품 제안서 만들어줘)" />
+          <button className="optical-push inline-flex h-9 w-9 shrink-0 items-center justify-center" disabled={!msg.trim()} aria-label="새 과제로 지시 보내기" title="새 과제로 지시 보내기"><Send className="h-4 w-4" aria-hidden /></button>
+        </form>
       )}
 
       </>)}

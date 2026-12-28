@@ -194,12 +194,16 @@ def xform_from_choice(d: dict[str, Any]) -> Xform:
 
 
 # ---------------------------------------------------------------- 판정
+def _mm(v: float) -> str:
+    return f"{round(v, 3):g} mm"
+
+
 def _judge_max(value: float, limit: Optional[float]) -> tuple[str, str]:
     if limit is None:
         return UNDET, "허용 편차 기준이 등록되지 않았습니다."
     if abs(value - limit) < EPS_MM:
         return UNDET, "기준값과 계산 허용오차 안에서 같아 판정을 보류합니다."
-    return (FAIL, f"허용 {limit:g} mm 를 {value - limit:.3f} mm 넘습니다.") if value > limit else (PASS, f"여유 {limit - value:.3f} mm")
+    return (FAIL, f"허용 {limit:g} mm를 {_mm(value - limit)} 넘습니다.") if value > limit else (PASS, f"여유 {_mm(limit - value)}")
 
 
 def clearance_verdict(nominal: float, rules: Rules) -> dict[str, Any]:
@@ -208,7 +212,7 @@ def clearance_verdict(nominal: float, rules: Rules) -> dict[str, Any]:
         return {**out, "status": UNDET, "detail": "최소 간격 기준이 등록되지 않았습니다."}
     lim = rules.min_edge_clearance_mm
     if nominal < lim - EPS_MM:
-        return {**out, "status": FAIL, "shortfall_mm": round(lim - nominal, 4), "detail": f"명목 간격부터 {lim - nominal:.3f} mm 부족합니다."}
+        return {**out, "status": FAIL, "shortfall_mm": round(lim - nominal, 4), "detail": f"명목 간격부터 {_mm(lim - nominal)} 부족합니다."}
     tols = [t for t in (rules.assembly_tol_mm, rules.housing_tol_mm) if t is not None]
     if len(tols) < 2:
         return {**out, "status": UNDET, "detail": "조립 · 하우징 공차가 모두 등록되어야 최악 조건을 판정합니다."}
@@ -218,8 +222,8 @@ def clearance_verdict(nominal: float, rules: Rules) -> dict[str, Any]:
         return {**out, "status": UNDET, "detail": "최악 간격이 기준과 계산 허용오차 안에서 같아 판정을 보류합니다."}
     if worst < lim:
         return {**out, "status": FAIL, "shortfall_mm": round(lim - worst, 4),
-                "detail": f"명목은 기준을 넘지만 공차 끝에서 {lim - worst:.3f} mm 부족합니다."}
-    return {**out, "status": PASS, "margin_mm": round(worst - lim, 4), "detail": f"공차 끝에서도 {worst - lim:.3f} mm 남습니다."}
+                "detail": f"명목은 기준을 넘지만 공차 끝에서 {_mm(lim - worst)} 부족합니다."}
+    return {**out, "status": PASS, "margin_mm": round(worst - lim, 4), "detail": f"공차 끝에서도 {_mm(worst - lim)} 남습니다."}
 
 
 def _pt(p: tuple[float, float]) -> list[float]:
@@ -235,7 +239,7 @@ def check(pcb: Drawing, housing: Drawing, rules: Rules, chosen: Optional[dict[st
 
     for name, dw in (("PCB", pcb), ("하우징", housing)):
         for ch in dw.open_chains:
-            add("source", f"{name} 열린 윤곽({ch['layer']})", UNDET, f"끝점 사이 {ch.get('gap_mm', ch['gap']):.3f} mm. 임의로 잇지 않았습니다.",
+            add("source", f"{name} 열린 윤곽({ch['layer']})", UNDET, f"끝점 사이 {_mm(ch.get('gap_mm', ch['gap']))}. 임의로 잇지 않았습니다.",
                 at=ch.get("start_mm"), side=name)
         if dw.branch_points:
             add("source", f"{name} 갈림점 {len(dw.branch_points)}곳", UNDET, "한 점에 선이 셋 이상 모여 윤곽을 정할 수 없습니다.",
@@ -270,7 +274,7 @@ def check(pcb: Drawing, housing: Drawing, rules: Rules, chosen: Optional[dict[st
                  "residual_mm": round(rms, 6) if math.isfinite(rms) else None, "candidates": al.get("candidates", [])}
     if not math.isfinite(rms) or rms > rules.align_residual_max_mm:
         add("alignment", "기준 맞추기", UNDET,
-            f"정렬 잔차가 허용 {rules.align_residual_max_mm:g} mm 를 넘거나 기준 홀이 부족합니다. 기준점을 다시 확인해 주세요.")
+            f"정렬 잔차가 허용 {rules.align_residual_max_mm:g} mm를 넘거나 기준 홀이 부족합니다. 기준점을 다시 확인해 주세요.")
         alignment["status"] = "review"
     else:
         add("alignment", "기준 맞추기", PASS, f"기준 홀 {alignment['reference_holes']}개 · 잔차 {rms:.4f} mm"
@@ -296,7 +300,7 @@ def check(pcb: Drawing, housing: Drawing, rules: Rules, chosen: Optional[dict[st
     # 기판을 담는 윤곽: 기판 안쪽 점을 품고 기판 넓이의 절반 이상인 것 중 가장 작은 것(보스 · 홀은 제외)
     cav = [lp for lp in hb.loops if abs(lp.area()) >= 0.5 * abs(outline.area()) and lp.contains(inner)]
     if not cav:
-        add("outline", "PCB 외곽 수납", UNDET, "PCB 를 둘러싸는 하우징 윤곽을 찾지 못했습니다.")
+        add("outline", "PCB 외곽 수납", UNDET, "PCB를 둘러싸는 하우징 윤곽을 찾지 못했습니다.")
     else:
         cavity = min(cav, key=lambda lp: abs(lp.area()))
         d, a, b = set_distance(outline.prims, cavity.prims)

@@ -7,31 +7,21 @@
 //  내 PC에서 실행 승인을 기다리면 제목 · 막대가 호박색으로 바뀌고 무엇을 눌러야 하는지 적는다.
 // 1.23.0: 출처 표시에서 PC 이름을 뺀다(「내 AI · GPT」 + 제공자 로고). 출처 색은 상태와 따로 유지하고,
 //  상태는 제목·막대·「대기」 표시로만 알린다. 움직이는 효과는 아래 막대 하나뿐이며 대기 중에는 멈춘다.
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Check } from "lucide-react";
 import type { BusEvent } from "../api/client";
-import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
+import { engineFor, personalFor, stepText, useAiActivity } from "../lib/aiActivity";
+import { spanText } from "../lib/dates";
 import { ENGINE_INK, EngineGlyph, PERSONAL_INK, PersonalGlyph, providerName } from "./AiSignals";
 import { ProviderMark, providerKey } from "./ProviderMark";
 import { useOffscreenPause } from "../hooks/useOffscreenPause";
-
-/** 진행 메시지에서 이모지 · [태그] 를 걷어 사람이 읽는 문장만 남긴다 (순수 함수) */
-export function cleanStep(msg = ""): string {
-  return msg
-    .replace(/^[\p{Extended_Pictographic}️‍\s]+/u, "")
-    .replace(/^\[[^\]]{1,24}\]\s*/, "")
-    .replace(/\*/g, "")
-    .replace(/\.{3}$|…$/, "")
-    .trim();
-}
+import { useSecond } from "../hooks/useSecond";
 
 /** 출처 한 줄 (순수 함수) — PC 이름 없이 「내 AI · GPT」 / 「홍길동님의 개인 AI」 / 「AX 코어 엔진 · 분석 담당」 */
 export function sourceLabel({ personal, who = "", provider = "", agent = "" }: { personal: boolean; who?: string; provider?: string; agent?: string }): string {
   if (personal) return who ? `${who}님의 개인 AI` : `내 AI${provider ? ` · ${providerName(provider)}` : ""}`;
   return `AX 코어 엔진${agent ? ` · ${agent} 담당` : ""}`;
 }
-
-const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 export default function AiWorking({ projectId, title, events, since, hint, source = "engine", who = "", asker = "", className = "" }: {
   projectId: string; title: string; events: BusEvent[]; since: number; hint?: string;
@@ -46,19 +36,17 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
   const personal = !!mine || source === "personal";
   const queued = mine?.state === "queued";
   const wait = mine?.state === "approval" || queued;
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+  const now = useSecond();
   const steps = useMemo(() => {
     const out: string[] = [];
     for (const e of events) {
       if (e.project_id !== projectId || e.type !== "progress") continue;
       if (e.created_at && Date.parse(e.created_at) < since - 2000) continue;
-      const s = cleanStep(e.message);
+      const s = stepText(e.message);
       if (s && out[out.length - 1] !== s) out.push(s);
     }
     return out.slice(-4);
   }, [events, projectId, since]);
-  const elapsed = Math.max(0, Math.round((now - since) / 1000));
   const current = steps[steps.length - 1];
   // 출처: 누구의 AI인지와 어떤 모델인지만. 기기(PC) 이름은 화면에 드러내지 않는다.
   const srcLabel = sourceLabel({ personal, who, provider: mine?.provider, agent: eng?.agent });
@@ -70,13 +58,12 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
   // PC가 이미 실행 중이면 「승인하세요」 안내는 지난 말이므로 뺀다
   const tidy = (t: string) => (mine && !wait ? t.replace(/\s*·\s*PC 알림에서 실행을 승인하세요/, "") : t);
   return (
-    <div role="status" aria-live="polite"
-      className={`ai-working border border-line bg-surface ${className}`}>
+    <div className={`ai-working border border-line bg-surface ${className}`}>
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center" aria-hidden>
           {personal ? <PersonalGlyph size={28} state={mine?.state ?? "running"} /> : <EngineGlyph size={28} agentColor={eng?.color} />}
         </span>
-        <div className="min-w-0 flex-1">
+        <div role="status" className="min-w-0 flex-1">{/* 경과 시간은 1초마다 바뀌어 읽는 구역 밖에 둔다 */}
           <div className="ai-src max-w-full" style={{ color: personal ? PERSONAL_INK : ENGINE_INK }}>
             {logo && <ProviderMark provider={logo} size={14} />}
             <span className="truncate">{srcLabel}</span>
@@ -84,9 +71,9 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
             {wait && <span className="shrink-0 rounded border border-warn-icon/40 bg-warn-led/10 px-1.5 text-meta font-semibold text-warn">대기</span>}
           </div>
           <div className={`truncate text-sm font-semibold ${wait ? "text-warn" : "text-fg-strong"}`}>{shown}</div>
-          <div className={`text-xs ${wait ? "text-warn/90" : "truncate text-fg-muted"}`}>{tidy(sub)}</div>
+          <div className={`break-keep text-xs ${wait ? "text-warn/90" : "line-clamp-2 text-fg-muted"}`}>{tidy(sub)}</div>
         </div>
-        <span className="mono shrink-0 text-xs tabular-nums text-fg-muted" aria-label={`${elapsed}초 경과`}>{mmss(elapsed)}</span>
+        <span className="num shrink-0 text-t5 text-fg-muted">{spanText((now - since) / 1000)}</span>
       </div>
       {steps.length > 1 && (
         <ol className="space-y-1 border-t border-line px-4 py-2 text-xs">

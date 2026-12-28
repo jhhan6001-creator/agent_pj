@@ -267,11 +267,11 @@ class Drawing:
 # ---------------------------------------------------------------- 읽기
 def parse(text: str) -> Drawing:
     if text.startswith("AutoCAD Binary DXF"):
-        raise DxfError("이진 DXF 는 아직 읽지 못합니다. ASCII DXF 로 다시 저장해 올려 주세요.")
+        raise DxfError("이진 DXF는 아직 읽지 못합니다. ASCII DXF로 다시 저장해 올려 주세요.")
     pairs = _pairs(text)
     sec = _sections(pairs)
     if "ENTITIES" not in sec:
-        raise DxfError("DXF 의 ENTITIES 구역을 찾지 못했습니다.")
+        raise DxfError("DXF의 ENTITIES 구역을 찾지 못했습니다.")
     units: Optional[int] = None
     head = sec.get("HEADER", [])
     for i, (c, v) in enumerate(head):

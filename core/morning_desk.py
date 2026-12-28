@@ -14,6 +14,7 @@ from __future__ import annotations
 import time
 from typing import Any, Callable, Optional
 
+from .gates import gate_words
 from .plan_architect import DISCIPLINE_LABELS, MILESTONE_MARK, current_stage, plan_is_agreed
 
 FOCUS_LIMIT = 5
@@ -165,12 +166,14 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
         for g in briefing.get("pending_gates", []):
             if not visible(g["project_id"]):
                 continue
-            focus.append({"id": f"gate:{g['project_id']}", "kind": "gate", "title": f"{g['project_name']} 판단 대기",
+            w = gate_words(g["gate_kind"])  # 4.30.0: 무엇을 · 왜 · 그다음을 적는다(승인과 답을 가른다)
+            focus.append({"id": f"gate:{g['project_id']}", "kind": "gate",
+                          "title": f"{g['project_name']} · {w['what']} {w['word']}",
                           "project_id": g["project_id"], "project_name": g["project_name"], "due_date": "",
-                          "d_label": "승인 대기", "why": "팀장 판단이 있어야 다음 단계로 넘어갑니다",
-                          "handoff": {"text": "승인하면 → 과제 다음 단계 자동 진행", "to_stage": "", "to_name": "",
+                          "d_label": w["word"], "why": w["why"],
+                          "handoff": {"text": f"{w['lead']} → {w['then']}", "to_stage": "", "to_name": "",
                                       "final": False},
-                          "actions": [{"kind": "open", "label": "검토하러 가기", "prompt": ""}],
+                          "actions": [{"kind": "open", "label": w["act"], "prompt": ""}],
                           "ref": {"gate_kind": g["gate_kind"]}})
 
     # ---- 4-b. 3.5.0 협조 요청: 내 차례인 요청(수락 · 조율 답) + 내가 맡기로 한 협업(진행 중)
@@ -218,13 +221,15 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
         for b in briefing.get("bottlenecks", []):
             if b.get("project_id") and not visible(b["project_id"]):
                 continue
+            why = ("팀장 개입이 필요합니다" if b["status"] == "escalated" else
+                   "해소 예정일이 지났습니다" if b.get("alert") == "red" else "열린 병목")
             focus.append({"id": f"bn:{b['id']}", "kind": "bottleneck", "title": b["title"], "project_id": b["project_id"],
                           "project_name": b["project_name"], "due_date": b.get("expected_resolve_date", ""),
-                          "d_label": f"병목 {b['d_label']}", "why": "팀장 개입" if b["status"] == "escalated" else "열린 병목",
+                          "d_label": f"병목 {b['d_label']}", "why": why,
                           "handoff": None,
                           "actions": [{"kind": "mail", "label": "메일 초안",
                                        "prompt": f"병목 '{b['title']}' 상대에게 진행 확인 메일 초안을 써줘"}],
-                          "ref": {"bottleneck_id": b["id"]}})
+                          "ref": {"bottleneck_id": b["id"], "alert": b.get("alert", "")}})
 
     def sort_key(c: dict[str, Any]) -> tuple[int, int, str]:
         return (_RANK.get(c["kind"], 9), 0 if c["due_date"] else 1, c["due_date"] or "9999")

@@ -204,7 +204,7 @@ class DesignStore:
         fmt = sniff(data)
         if not fmt:
             raise ValueError("DXF 또는 STEP 파일만 올릴 수 있습니다. 파일 내용에서 형식을 확인하지 못했습니다. "
-                             "Gerber · KiCad · 원본 CAD 는 외곽 DXF 나 STEP 으로 내보내 올려 주세요.")
+                             "Gerber · KiCad · 원본 CAD는 외곽 DXF나 STEP으로 내보내 올려 주세요.")
         board = (board or "").strip()[:80] or "기본 보드"
         revision = (revision or "").strip()[:40]
         sha = hashlib.sha256(data).hexdigest()
@@ -340,7 +340,7 @@ class DesignStore:
         blocked = []
         for f, name in ((pcb, "PCB"), (mech, "하우징")):
             if f["format"] != "dxf":
-                blocked.append(f"{name} 파일이 {FORMATS.get(f['format'], f['format'])}이라 평면 검사를 하지 않았습니다. 외곽 DXF 를 함께 올려 주세요.")
+                blocked.append(f"{name} 파일이 {FORMATS.get(f['format'], f['format'])}이라 평면 검사를 하지 않았습니다. 외곽 DXF를 함께 올려 주세요.")
             elif f["units_code"] is None:
                 blocked.append(f"{name} 도면의 단위가 파일에 없습니다. mm · inch 중 하나를 골라 주세요.")
         if blocked:

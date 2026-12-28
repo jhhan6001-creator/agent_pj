@@ -31,7 +31,10 @@
   box-shadow: var(--shadow-studio-card);
 }
 
-:root:not([data-theme="dark"]) .panel {
+/* 4.30.0 (ADR 050): 구역 판은 클래스 이름(.panel · .card)과 상관없이 한 모양이다(테두리 · 바탕 · 모서리 16px). 판 안에 든 .card 만 평평한 안쪽 칸으로 남는다 */
+:root:not([data-theme="dark"]) :is(.panel, .card:where(:not(:is(.panel, .card, .light-studio, .glass, .glass-thin, .glass-thick) *))) {
+  border-image: none;
+  border-radius: var(--radius-section);
   background-image: var(--metal-surface);
   border-color: rgb(var(--c-line-strong) / 0.85);
   box-shadow: var(--glass-rim-highlight), var(--shadow-e1);
@@ -49,7 +52,7 @@
 .brand-nameplate {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   padding: 6px 4px;
 }
@@ -66,8 +69,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
   border-radius: var(--radius-control);
   border: 1px solid rgb(var(--c-accent-strong) / 0.55);
@@ -77,7 +80,7 @@
 }
 .brand-nameplate-title {
   display: block;
-  font-size: 1.3333rem;
+  font-size: 1.1333rem;
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.01em;
@@ -85,34 +88,9 @@
   white-space: nowrap;
 }
 
-.brand-nameplate-sub {
-  display: block;
-  font-size: 0.8667rem;
-  font-weight: 500;
-  line-height: 1.35;
-  color: rgb(var(--c-fg-muted));
-  white-space: nowrap;
-}
-
-.brand-groove {
-  height: 1px;
-  width: 100%;
-  margin-top: 4px;
-  background-color: rgb(var(--c-line-strong));
-  box-shadow: 0 1px 0 0 rgb(var(--c-surface) / 0.85);
-}
-
 /* ════════════════════════════════════════════════════════════════════════════
    3. 물리 키캡 버튼 · 작은 버튼 · 동심원 아이콘 소켓 (Emil 비대칭 피드백)
    ════════════════════════════════════════════════════════════════════════════ */
-:root:not([data-theme="dark"]) .btn-primary:where(:not(.no-9slice))::before,
-:root:not([data-theme="dark"]) .btn-ghost:where(:not(.no-9slice))::before {
-  display: none;
-}
-:root:not([data-theme="dark"]) .btn-primary.no-9slice::after {
-  display: none;
-}
-
 :root:not([data-theme="dark"]) .btn-primary:not(:disabled) {
   border: 1px solid rgb(var(--c-accent-strong) / 0.85);
   background-color: rgb(var(--c-accent-solid));
@@ -130,7 +108,7 @@
 :root:not([data-theme="dark"]) .btn-primary:not(:disabled):active {
   background-image: var(--metal-btn-primary-press);
   box-shadow: var(--shadow-keycap-primary-press);
-  transform: translateY(1px) scale(0.97);
+  transform: translateY(1px); /* 금속 키처럼 내려앉는다. 줄어들지 않아 가장자리를 눌러도 클릭 면적이 그대로다 */
   transition-duration: var(--dur-press-in);
 }
 
@@ -151,7 +129,7 @@
 :root:not([data-theme="dark"]) .btn-ghost:not(:disabled):active {
   background-image: var(--metal-btn-secondary-press);
   box-shadow: var(--shadow-keycap-secondary-press);
-  transform: translateY(1px) scale(0.97);
+  transform: translateY(1px);
   transition-duration: var(--dur-press-in);
 }
 
@@ -163,7 +141,7 @@
 }
 :root:not([data-theme="dark"]) .btn-danger:not(:disabled):active {
   box-shadow: var(--shadow-micro-btn-press);
-  transform: translateY(1px) scale(0.97);
+  transform: translateY(1px);
   transition-duration: var(--dur-press-in);
 }
 
@@ -185,7 +163,7 @@
 :root:not([data-theme="dark"]) a.chip:not([data-tone]):active {
   background-image: var(--metal-chip-press);
   box-shadow: var(--shadow-micro-btn-press);
-  transform: translateY(1px) scale(0.96);
+  transform: translateY(1px);
   transition-duration: var(--dur-press-in);
 }
 
@@ -213,7 +191,7 @@
 .btn-icon-metal:not(:disabled):active {
   background-image: var(--metal-btn-secondary-press);
   box-shadow: var(--shadow-micro-btn-press);
-  transform: translateY(1px) scale(0.94);
+  transform: translateY(1px);
   transition-duration: var(--dur-press-in);
 }
 
@@ -282,7 +260,7 @@
 /* 4-1. 3층 광학 텔레메트리 쓸기 바 (.light-sweep) */
 :root:not([data-theme="dark"]) .light-sweep {
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-round);
   background-color: rgb(var(--c-well));
   background-image: var(--bar-track-ticks);
   box-shadow: var(--shadow-well-recessed);
@@ -315,31 +293,6 @@
   to { transform: translateX(232%); }
 }
 
-/* 4-2. 멀티-트랙 세그먼트 바 (SegmentedTrackBar): 유리 반사 + 진행 중 칸 메탈 광택 */
-:root:not([data-theme="dark"]) .seg-cell {
-  position: relative;
-  overflow: hidden;
-  border-radius: 3px;
-  box-shadow: inset 0 1px 0 0 rgb(var(--c-surface) / 0.35), inset 0 -1px 0 0 rgb(var(--c-overlay) / 0.14);
-}
-:root:not([data-theme="dark"]) .seg-cell[data-status="todo"] {
-  background-color: rgb(var(--c-well));
-  box-shadow: var(--shadow-code-etch);
-}
-:root:not([data-theme="dark"]) .seg-cell[data-status="in_progress"]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image: var(--bar-seg-sheen);
-  transform: translateX(-120%);
-  animation: seg-metal-sheen var(--dur-seg-sheen) var(--ease-in-out) infinite; /* design-lint-disable-line L11: 진행 중 단계 칸 전용 금속 광택 스윕 */
-}
-@keyframes seg-metal-sheen {
-  0% { transform: translateX(-120%); }
-  55%, 100% { transform: translateX(130%); }
-}
-
 /* 4-3. 유리관 용량 미터 (.meter): 25% 눈금 + 액체 금속 채움 + 선단 광점 */
 :root:not([data-theme="dark"]) .meter {
   height: 8px;
@@ -358,7 +311,7 @@
   top: 0;
   bottom: 0;
   width: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-round);
   background-color: rgb(var(--c-surface) / 0.78);
 }
 :root:not([data-theme="dark"]) .meter[data-level="high"] > i {
@@ -404,15 +357,12 @@
 /* ════════════════════════════════════════════════════════════════════════════
    6. 오프스크린 · 모션 감소 · 강제 색 모드 · 고대비 보호
    ════════════════════════════════════════════════════════════════════════════ */
-[data-offscreen] .seg-cell::after,
-html[data-hidden] .seg-cell::after,
 [data-offscreen] .light-sweep::after,
 html[data-hidden] .light-sweep::after {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .seg-cell::after,
   .light-sweep::after,
   .btn-primary,
   .btn-ghost,
@@ -431,12 +381,10 @@ html[data-hidden] .light-sweep::after {
   .btn-icon-metal,
   .badge-role-metal,
   .light-sweep,
-  .meter,
-  .seg-cell {
+  .meter {
     background-image: none;
     box-shadow: none;
   }
-  .seg-cell[data-status="in_progress"]::after,
   .light-sweep::before,
   .meter > i::after {
     display: none;

@@ -27,7 +27,6 @@ export interface OfficePalette {
   sofaTop: string; sofaSide: string; sofaFront: string;
   zoneLabel: string;
   stateGlow: { working: string; review: string; research: string };
-  researchMark: string;
   selectRing: string; doneRing: string; nameIdle: string; nameActive: string;
 }
 
@@ -61,7 +60,6 @@ const dark: OfficePalette = {
   sofaTop: "#3A4A5A", sofaSide: "#24303B", sofaFront: "#2C3A47",
   zoneLabel: "#8A8A93",
   stateGlow: { working: "#FDE68A", review: "#01B2BA", research: "#60A5FA" },
-  researchMark: "#60A5FA",
   selectRing: "#01B2BA", doneRing: "#73B956", nameIdle: "#71717A", nameActive: "#D4D4D8",
 };
 
@@ -96,7 +94,6 @@ const light: OfficePalette = {
   sofaTop: "#B7C6D6", sofaSide: "#9FB1C4", sofaFront: "#AABACC",
   zoneLabel: "#5F6B78",
   stateGlow: { working: "#FFFFFF", review: "#CDF2F4", research: "#DCE8FB" },
-  researchMark: "#265BC5",
   selectRing: "#0C959C", doneRing: "#559338", nameIdle: "#5F6B78", nameActive: "#1E2A35",
 };
 

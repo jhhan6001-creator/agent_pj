@@ -1,0 +1,265 @@
+{
+ "_comment": "확정 전 과제 계획(AI 초안)에 의견이 달린 상태. 만든 방법: 합성 자료",
+ "routes": [
+  {
+   "path": "^/api/projects/P-SYN-001/plan$",
+   "body": {
+    "plan": {
+     "plan_id": "plan_r",
+     "project_id": "P-SYN-001",
+     "version": 1,
+     "status": "reviewing",
+     "deliverable_kind": "tangible",
+     "final_deliverable": "검증 보고서와 시제품 1대",
+     "definition_of_done": "온도 상한 안에서 연속 10분 사용",
+     "summary": "기준 고객사의 온도 조건을 먼저 확정한 뒤 회로와 펌웨어를 함께 진행하고, 1월 셋째 주에 시제품을 검증합니다.",
+     "locked_by": "",
+     "locked_at": "",
+     "created_at": "2026-12-22T00:37:17.324972+00:00",
+     "updated_at": "2026-12-21T00:10:00+00:00",
+     "origin": "ai",
+     "stages": [
+      {
+       "stage_id": "st_r1",
+       "plan_id": "plan_r",
+       "project_id": "P-SYN-001",
+       "seq": 1,
+       "title": "요구 조건과 안전 한계 정리",
+       "goal": "피부 표면 온도 상한과 1회 사용 시간을 먼저 정합니다.",
+       "stage_deliverable": "요구 조건표",
+       "handoff_criteria": "온도 상한 · 출력 범위 · 사용 시간 3가지 확정",
+       "owner_discipline": "planner",
+       "discipline_label": "기획",
+       "owner_email": "jiho.choi@example.test",
+       "owner_name": "최지호",
+       "due_date": "2026-12-24",
+       "status": "todo",
+       "status_label": "대기",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-21T00:10:00+00:00",
+       "updated_at": "2026-12-21T00:10:00+00:00",
+       "is_current": false
+      },
+      {
+       "stage_id": "st_r2",
+       "plan_id": "plan_r",
+       "project_id": "P-SYN-001",
+       "seq": 2,
+       "title": "구동 방식 비교",
+       "goal": "정전류 스위칭과 선형 방식을 효율 · 발열 · 부품 수로 비교합니다.",
+       "stage_deliverable": "비교표와 추천안",
+       "handoff_criteria": "팀 합의로 한 가지 선택",
+       "owner_discipline": "hw",
+       "discipline_label": "회로",
+       "owner_email": "sumin.lee@example.test",
+       "owner_name": "이수민",
+       "due_date": "2026-12-30",
+       "status": "todo",
+       "status_label": "대기",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-21T00:10:00+00:00",
+       "updated_at": "2026-12-21T00:10:00+00:00",
+       "is_current": false
+      },
+      {
+       "stage_id": "st_r3",
+       "plan_id": "plan_r",
+       "project_id": "P-SYN-001",
+       "seq": 3,
+       "title": "드라이버 회로 설계와 1차 보드 제작",
+       "goal": "",
+       "stage_deliverable": "회로도 · 부품표 · 1차 보드",
+       "handoff_criteria": "",
+       "owner_discipline": "hw",
+       "discipline_label": "회로",
+       "owner_email": "sumin.lee@example.test",
+       "owner_name": "이수민",
+       "due_date": "2027-01-09",
+       "status": "todo",
+       "status_label": "대기",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-21T00:10:00+00:00",
+       "updated_at": "2026-12-21T00:10:00+00:00",
+       "is_current": false
+      },
+      {
+       "stage_id": "st_r4",
+       "plan_id": "plan_r",
+       "project_id": "P-SYN-001",
+       "seq": 4,
+       "title": "펌웨어 보호 동작 구현",
+       "goal": "과전류 · 과열 때 출력을 끄고 원인을 남깁니다.",
+       "stage_deliverable": "시험용 펌웨어",
+       "handoff_criteria": "보호 동작 시험 3종 통과",
+       "owner_discipline": "fw",
+       "discipline_label": "펌웨어",
+       "owner_email": "seojun.park@example.test",
+       "owner_name": "박서준",
+       "due_date": "2027-01-16",
+       "status": "todo",
+       "status_label": "대기",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-21T00:10:00+00:00",
+       "updated_at": "2026-12-21T00:10:00+00:00",
+       "is_current": false
+      },
+      {
+       "stage_id": "st_r5",
+       "plan_id": "plan_r",
+       "project_id": "P-SYN-001",
+       "seq": 5,
+       "title": "시제품 검증",
+       "goal": "",
+       "stage_deliverable": "",
+       "handoff_criteria": "",
+       "owner_discipline": "",
+       "discipline_label": "",
+       "owner_email": "",
+       "owner_name": "",
+       "due_date": "",
+       "status": "todo",
+       "status_label": "대기",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-21T00:10:00+00:00",
+       "updated_at": "2026-12-21T00:10:00+00:00",
+       "is_current": false
+      }
+     ],
+     "comments": [
+      {
+       "id": "cm_1",
+       "stage_id": "st_r1",
+       "parent_id": "",
+       "author_email": "doyun.kim@example.test",
+       "author_name": "김도윤",
+       "author_role": "lead",
+       "body": "온도 상한은 42도로 두고, 근거 문서를 요구 조건표에 함께 붙여 주세요.",
+       "resolved": false,
+       "created_at": "2026-12-20T23:40:00+00:00",
+       "reactions": {},
+       "read_by": [
+        {
+         "email": "jiho.choi@example.test",
+         "name": "최지호",
+         "at": "2026-12-21T00:20:00+00:00"
+        }
+       ],
+       "unread_names": [
+        "이수민",
+        "박서준"
+       ]
+      },
+      {
+       "id": "cm_2",
+       "stage_id": "st_r1",
+       "parent_id": "cm_1",
+       "author_email": "jiho.choi@example.test",
+       "author_name": "최지호",
+       "author_role": "member",
+       "body": "근거 문서 두 건을 찾아 두었습니다. 오늘 안에 붙이겠습니다.",
+       "resolved": false,
+       "created_at": "2026-12-20T23:52:00+00:00",
+       "reactions": {
+        "👍": [
+         {
+          "email": "doyun.kim@example.test",
+          "name": "김도윤"
+         }
+        ]
+       },
+       "read_by": [
+        {
+         "email": "doyun.kim@example.test",
+         "name": "김도윤",
+         "at": "2026-12-21T00:20:00+00:00"
+        }
+       ],
+       "unread_names": []
+      },
+      {
+       "id": "cm_3",
+       "stage_id": "st_r3",
+       "parent_id": "",
+       "author_email": "sumin.lee@example.test",
+       "author_name": "이수민",
+       "author_role": "member",
+       "body": "1차 보드 전에 열해석이 먼저 필요합니다. 단계를 나누거나 기한을 3일 늘려 주세요.",
+       "resolved": false,
+       "created_at": "2026-12-20T23:58:00+00:00",
+       "reactions": {},
+       "read_by": [],
+       "unread_names": []
+      },
+      {
+       "id": "cm_4",
+       "stage_id": "st_r1",
+       "parent_id": "",
+       "author_email": "seojun.park@example.test",
+       "author_name": "박서준",
+       "author_role": "member",
+       "body": "사용 시간을 정하는 기준도 필요합니다.",
+       "resolved": true,
+       "created_at": "2026-12-19T05:00:00+00:00",
+       "reactions": {},
+       "read_by": [
+        {
+         "email": "doyun.kim@example.test",
+         "name": "김도윤",
+         "at": "2026-12-21T00:20:00+00:00"
+        }
+       ],
+       "unread_names": []
+      },
+      {
+       "id": "cm_5",
+       "stage_id": "",
+       "parent_id": "",
+       "author_email": "seojun.park@example.test",
+       "author_name": "박서준",
+       "author_role": "member",
+       "body": "시제품 검증 담당과 기한이 비어 있습니다.",
+       "resolved": false,
+       "created_at": "2026-12-20T23:59:00+00:00",
+       "reactions": {},
+       "read_by": [],
+       "unread_names": []
+      }
+     ],
+     "revisions": [],
+     "status_label": "협의 중",
+     "origin_label": "AI 맞춤 초안",
+     "kind_label": "유형 산출물",
+     "locked_by_name": "",
+     "open_comments": 3,
+     "agreed": false
+    },
+    "gps": {
+     "plan_id": "plan_r",
+     "version": 1,
+     "status": "reviewing",
+     "status_label": "협의 중",
+     "agreed": false,
+     "deliverable_kind": "tangible",
+     "kind_label": "유형 산출물",
+     "final_deliverable": "검증 보고서와 시제품 1대",
+     "definition_of_done": "",
+     "total": 5,
+     "done": 0,
+     "position": 1,
+     "all_done": false,
+     "current": null,
+     "next": null,
+     "updated_at": "2026-12-22T00:37:17.325361+00:00"
+    },
+    "me": "doyun.kim@example.test",
+    "unread_ids": [
+     "cm_3",
+     "cm_5"
+    ],
+    "ai_running": false,
+    "can_edit": true,
+    "can_lock": true
+   }
+  }
+ ]
+}

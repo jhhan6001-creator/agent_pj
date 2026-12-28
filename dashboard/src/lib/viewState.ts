@@ -80,6 +80,8 @@ export function arriveNav(oldUrl = ""): NavKind | null {
 }
 
 let stop: (() => void) | undefined;
+/** 화면을 옮겨 자리를 잡는 중인지 */
+export const settling = () => !!stop;
 /** 화면이 그려진 뒤 자리를 잡는다. 사람이 먼저 스크롤하거나 초점을 옮기면 그만둔다 */
 export function settle(how: NavKind) {
   stop?.();

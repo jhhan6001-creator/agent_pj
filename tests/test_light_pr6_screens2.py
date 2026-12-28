@@ -17,16 +17,18 @@ def read(rel: str) -> str:
 
 # ① 달력 빗금 예외: 감싸개 속성 + 빗금 규칙 앞 사유 주석
 def test_calendar_stripes_exception():
+    # 4.30.0 (ADR 050): 병목 빗금을 걷었다. 「색만으로 말하지 않는다」는 규칙은 그대로이고, 무늬 대신 모양(▲ ■)과 글자(「7일째」)가 맡는다.
+    #  빗금이 사라졌으므로 빗금 예외 표시도 화면에서 함께 없어야 한다
     page = read("pages/ScheduleCalendarPage.tsx")
-    assert 'data-impeccable-ignore="repeating-stripes-gradient"' in page
+    assert "repeating-stripes-gradient" not in page
     css = read("index.css")
-    note = "/* taste roster 「conflicts by texture and text」: 병목은 색이 아니라 무늬와 글자로 */"
+    note = "/* taste roster 「conflicts by texture and text」: 병목은 색이 아니라 모양(▲ ■)과 글자(7일째)로"
     assert note in css
     assert css.index(note) < css.index(".fc .ev-bottleneck {")
     # 10.4: 왼쪽 3px 띠 · 오늘 번짐 막대 · 등장 애니메이션(M-12) 없음, 오늘 날짜는 accent-solid 원
     fc = css[css.index("4.15.0 10.4 FullCalendar"):]
     fc = fc[: fc.index("/* 1.0.3")]
-    assert "border-left-width: 3px" not in fc
+    assert "border-left-width: 3px" not in fc and "repeating-linear-gradient" not in fc
     assert ".fc-daygrid-day-frame::before" not in fc
     assert "rise 320ms" not in fc and ".fc .fc-event:hover" not in fc
     assert "background: rgb(var(--c-accent-solid)); color: rgb(var(--c-fg-on-accent))" in fc
@@ -65,7 +67,7 @@ def test_admin_console_three_levels():
     assert "<SubNav" in console and "<SegTabs" not in console
     assert "(팀장 전용)" not in console and "locked: true" in console
     sub = read("components/SubNav.tsx")
-    assert "<Lock" in sub and "팀장 전용" in sub
+    assert "<IconLock" in sub and "팀장 전용" in sub  # 4.30.0: AX 아이콘
     mon = read("components/AdminMonitor.tsx")
     assert "<SegTabs" in mon  # 관제 보기 · 기간은 분할 선택 유지
     assert "<ChartTable" in mon and "마지막 갱신" in read("components/AdminMonitor.tsx")
@@ -82,20 +84,23 @@ def test_cost_panel_chart_vars():
 
 # ⑥ T-21 흐름도 고른 단계 연결선
 def test_t21_flow_selected_edge():
-    flow = read("pages/LivePipeline.tsx")
-    assert 'stroke: "var(--chart-team)", strokeWidth: 2' in flow
-    assert "<Background" not in flow and "colorMode={theme}" in flow
-    # 10.11: 단계 띠 · 실패 노드 넓힘 · 「다음」 · 모바일 다음 단계
-    assert "완료 {g.done} / {g.total}" in flow and 'w-[280px]' in flow and "이 단계부터 재시도" in flow
-    assert "다음: " in flow and "다음 단계" in flow
+    # 4.30.0(ADR 050): 캔버스 대신 빛길. 고른 단계의 이웃한 길만 진해지고 나머지는 물러난다
+    flow, stage, css = read("pages/LivePipeline.tsx"), read("components/run/RunStage.tsx"), read("styles/instruments.css")
+    assert 'className="flow-near" data-lit={p.lit || undefined}' in stage and ".flow-near[data-lit] { stroke: var(--chart-team); }" in css
+    assert ".flow-stage[data-look] .flow-lines > path:not(.flow-near) { opacity: 0.4; }" in css
+    assert "<Background" not in flow and "ReactFlow" not in flow
+    # 10.11: 멈춘 까닭 옆의 재시도 · 휴대폰은 목록 안에서 펼치고 「다음 단계」로 넘어간다
+    assert "이 단계부터 재시도" in flow and "다음 단계" in flow
 
 
 # 10.5 긴급 · 단기업무
 def test_urgent_one_header_and_groups():
     panel = read("components/UrgentTaskPanel.tsx")
     assert "단기 · 긴급 분배 보드" not in panel
+    groups = read("lib/urgent.ts")  # 4.30.0(ADR 050): 기한 순서로 묶는 셈은 화면 밖 순수 함수로 옮겼다
     for g in ('"지난 기한"', '"이번 주"', '"기한 없음"'):
-        assert g in panel, g
+        assert g in groups, g
+    assert "bands(" in panel and 'from "../lib/urgent"' in panel
     for hexv in ("#0A0D12", "#080A0E", "#0B0D12", "#1B1014", "#101218"):
         assert hexv not in panel
     assert "opacity-75" not in panel and "transition-all" not in panel
@@ -108,7 +113,8 @@ def test_urgent_one_header_and_groups():
 def test_research_tabs_and_grade_counts():
     page = read("pages/ResearchDbPage.tsx")
     assert "<PageTabs" in page and "<Kpi" not in page
-    assert 'label="근거 등급"' in page and "sticky top-0" in page
+    # 4.30.0(ADR 050): 등급 셈과 거르기는 근거 눈금(EvidenceBench)이 함께 한다
+    assert "<EvidenceBench" in page and 'aria-label="근거 등급"' in read("components/EvidenceBench.tsx") and "sticky top-0" in page
     ws = read("components/Workspace.tsx")
     assert '"opacity-60"' not in ws and "출처 미확인" in ws
 
@@ -117,7 +123,8 @@ def test_research_tabs_and_grade_counts():
 def test_idea_room_stepper_and_light():
     idea = read("components/IdeaRoomPanel.tsx")
     assert "bg-ink-900" not in idea and "bg-overlay/[0.08]" not in idea
-    assert 'aria-current={i === cur ? "step" : undefined}' in idea
+    # 4.30.0(ADR 050): 진행 단계는 과제 계기판과 같은 레일(CourseView)이 그린다
+    assert "<CourseView" in idea and 'aria-current={i === at ? "step" : undefined}' in read("components/CourseView.tsx")
     assert "light-edge" in idea and 'data-source="personal"' in idea
     assert "glass-thin" in idea and "새 의견 {unread.length}개 보기" in idea
     assert 'label="아이디어방 보기"' in idea and "<SegTabs" in idea
@@ -128,8 +135,12 @@ def test_my_ai_connection_layers():
     page = read("pages/MyAiConnectionPage.tsx")
     assert "<PageTabs" in page and "<SubNav" in page
     assert "shadow-[inset_0_-2px_0_#01B2BA]" not in page
-    assert "AX 작업은 지금" in page and "다음: " in page
-    assert "다시 연결" in page and "bg-warn-tint" in page
+    # 4.30.0: 지금 실행 경로 한 문장은 휴대폰 시트와 함께 쓰려고 ConnectRoute.tsx 로 옮겼다
+    route = read("components/ConnectRoute.tsx")
+    assert "AX 작업은 지금" in route and "다음: " in route and "<RouteNow" in page and "<RouteNow" in read("components/AiQuickSheet.tsx")
+    # 4.30.0: 만료는 위쪽 띠 대신 그 구독의 줄에서 알린다(호박 ▲ + 다시 로그인 필요, 줄이 스스로 펼쳐진다)
+    assert 'if (p.status === "expired") return ["warn", "다시 로그인 필요"];' in page
+    assert 'const open = h.live || (want ?? p.status === "expired");' in page and "다시 연결" in page
     assert "이 PC에서 AX 작업이 멈춥니다" in page
     assert "mono mr-2 inline-flex h-6 w-6" not in page  # 단계 번호 원은 모노 테두리 원이 아님
 
@@ -156,7 +167,8 @@ def test_deferred_from_pr5():
 
 # 10.14 로그인 카드
 def test_login_card_studio():
-    auth = read("context/AuthContext.tsx")
-    assert "auth-card light-studio" in auth
+    # 4.30.0 (ADR 050): 카드 그림은 AccountGate 가 맡고, AuthContext 는 계정 상태만 판정한다
+    gate, auth = read("components/AccountGate.tsx"), read("context/AuthContext.tsx")
+    assert "auth-card light-studio" in gate and "<AccountGate" in auth
     light = read("styles/light.css")
     assert re.search(r'\.auth-bg \{[^}]*background-image: none', light)

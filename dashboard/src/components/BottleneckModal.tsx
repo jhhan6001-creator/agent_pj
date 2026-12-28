@@ -1,12 +1,13 @@
 // v0.85 병목·지연 사유 보고 및 해소 모달
 //  - 보고: 자연어 한 줄 붙여넣기 → [자동 채우기] (분류 · 관련 부서·업체 · 해소 예정일) → 확인 후 등록
 //  - 해소: 해소 메모 입력 → [병목 해소 처리]  /  [팀장 개입 요청]
-import { useEffect, useRef, useState } from "react";
-import { Wand2, X } from "lucide-react";
-import { api, type BnCategory, type Bottleneck, type Project, projectLabel } from "../api/client";
-import { StatusMark } from "./Glyphs";
-import { useDialogFocus } from "../hooks/useDialogFocus";
-import { useModalPresence } from "../lib/motion";
+//  4.30.0: 일정 등록 창과 같은 틀. 무엇이 막혔는지부터 적고, 나머지 칸은 한 줄 붙여넣기로도 채운다
+import { useState, type ChangeEvent } from "react";
+import { IconBring } from "./icons/AxIcons";
+import { dateText } from "../lib/when";
+import { api, pickLabel, dayWord, type BnCategory, type Bottleneck, type Project } from "../api/client";
+import { SheetDialog, useSheet } from "./SheetDialog";
+import { Dots, Word } from "./ui";
 
 export const BN_CATEGORIES: { id: BnCategory; label: string; hint: string }[] = [
   { id: "cross_team", label: "타 부서 협조", hint: "예: 기구개발팀 도면 전달 지연" },
@@ -18,31 +19,24 @@ export const BN_CATEGORIES: { id: BnCategory; label: string; hint: string }[] = 
 
 const today = () => new Date().toLocaleDateString("sv-SE");
 
-export default function BottleneckModal({ projects, initial, onClose: closeNow, onSaved, toast }: {
+export default function BottleneckModal({ projects, initial, onClose, onSaved, toast }: {
   projects: Project[];
   initial?: Partial<Bottleneck> & { mode?: "create" | "resolve" };
   onClose: () => void;
   onSaved: (b: Bottleneck) => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
-  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
+  const sheet = useSheet(onClose);
   const resolving = initial?.mode === "resolve" && initial.id;
   const editing = !!initial?.id && !resolving;
   const [raw, setRaw] = useState("");
   const [busy, setBusy] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialogRef);
   const [note, setNote] = useState("");
   const [f, setF] = useState({
     project_id: initial?.project_id ?? "", title: initial?.title ?? "", category: (initial?.category ?? "cross_team") as BnCategory,
     counterparty: initial?.counterparty ?? "", impact_summary: initial?.impact_summary ?? "",
     expected_resolve_date: initial?.expected_resolve_date ?? "", reported_at: (initial?.reported_date ?? initial?.reported_at ?? today()).slice(0, 10),
   });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const autofill = async () => {
     if (!raw.trim()) return;
@@ -74,77 +68,59 @@ export default function BottleneckModal({ projects, initial, onClose: closeNow, 
   };
   const active = projects.filter((p) => p.lifecycle_stage !== "ARCHIVED");
 
+  const set = (k: keyof typeof f) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return (
-    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="병목·지연 보고" data-state={presence} className="modal w-[600px] max-w-full border border-line-inspect bg-surface">
-        <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
-          <div>
-            <div className="text-base font-semibold text-fg-strong">{resolving ? "병목 해소 처리" : editing ? "병목·지연 수정" : "병목·지연 보고"}</div>
-            <div className="text-xs text-fg-muted">{resolving ? initial?.title : "타 부서 협조 · 외주 회신 · 부품 수급 지연처럼 일정이 밀리는 이유를 남깁니다."}</div>
+    <SheetDialog sheet={sheet} title={resolving ? "병목 해소" : editing ? "병목 · 지연 수정" : "병목 · 지연 보고"} width={600} locked={busy}
+      note={!resolving && !editing ? "Slack 과제 채널에서 「@봇 병목 보고: …」로도 등록할 수 있습니다" : undefined} footer={<>
+        {resolving && initial?.status !== "escalated" && <button type="button" className="btn-quiet md:mr-auto" disabled={busy} onClick={escalate}>팀장 개입 요청</button>}
+        <button type="button" className="btn-ghost" disabled={busy} onClick={sheet.close}>취소</button>
+        {resolving
+          ? <button type="button" className="btn-primary" disabled={busy} onClick={resolve}>해소로 표시</button>
+          : <button type="button" className="btn-primary" disabled={busy || !f.title.trim() || !f.project_id} onClick={save}>{busy ? "저장 중" : editing ? "저장" : "등록"}</button>}
+      </>}>
+      {resolving ? (
+        <div className="win-form">
+          <div className="wide">
+            <b className="text-t3 text-fg-strong">{initial?.title}</b>
+            <div className="mt-1 text-sm text-fg-muted"><Dots items={[initial?.d_label && <Word tone={initial.status === "escalated" || initial.overdue ? "danger" : "warn"}>{dayWord(initial.d_label, true)}</Word>, initial?.category_label, initial?.counterparty,
+              initial?.expected_resolve_date && `해소 예정 ${dateText(initial.expected_resolve_date)}`]} /></div>
           </div>
-          <button className="ml-auto rounded-md p-1 text-fg-muted hover:bg-surface-subtle" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
+          <label className="wide"><span className="label">해소 메모<span>선택</span></span>
+            <textarea data-autofocus className="input h-24" value={note} onChange={(e) => setNote(e.target.value)} placeholder="예: 12/16 도면 수령, 조립 재개" /></label>
         </div>
-        {resolving ? (
-          <div className="space-y-3 px-5 py-4">
-            <div className="text-sm text-fg-secondary">
-              {initial?.category_label} · {initial?.counterparty || "관련 부서 미지정"} · <span className="mono">{initial?.d_label}</span>
-              {initial?.expected_resolve_date && <> · 해소 예정 <span className="mono">{initial.expected_resolve_date}</span></>}
-            </div>
-            <label className="block"><span className="label">해소 메모 (선택)</span>
-              <textarea autoFocus className="input h-24" value={note} onChange={(e) => setNote(e.target.value)} placeholder="예: 12/16 도면 수령, 조립 재개" /></label>
-          </div>
-        ) : (
-          <div className="space-y-3 px-5 py-4">
-            {!editing && (
-              <div>
-                <span className="label">한 줄로 붙여넣기 (선택) → 자동 채우기</span>
-                <div className="flex gap-2">
-                  <input className="input" value={raw} onChange={(e) => setRaw(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") autofill(); }}
-                    placeholder="예: 기구개발팀 도면 전달 지연으로 목업 조립이 다음 주 화요일까지 밀릴 예정" />
-                  <button className="btn-ghost shrink-0" disabled={!raw.trim()} onClick={autofill}><Wand2 className="h-4 w-4" />자동 채우기</button>
-                </div>
+      ) : (
+        <div className="win-form">
+          {!editing && (
+            <div className="wide">
+              <label className="label" htmlFor="bn-raw">받은 글로 채우기<span>선택</span></label>
+              <div className="flex gap-2">
+                <input id="bn-raw" className="input" value={raw} onChange={(e) => setRaw(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void autofill(); }}
+                  placeholder="예: 기구개발팀 도면 전달 지연으로 목업 조립이 다음 주 화요일까지 밀릴 예정" />
+                <button type="button" className="btn-ghost shrink-0" disabled={!raw.trim()} onClick={() => void autofill()}><IconBring className="h-4 w-4" />채우기</button>
               </div>
-            )}
-            <div className="grid grid-cols-2 gap-3">
-              <label className="col-span-2 block"><span className="label">과제</span>
-                <select className="input" value={f.project_id} onChange={(e) => setF({ ...f, project_id: e.target.value })}>
-                  <option value="">과제 선택</option>
-                  {active.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
-                </select></label>
-              <label className="col-span-2 block"><span className="label">무엇이 막혔나요</span>
-                <input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="예: 타팀 기구설계 도면 전달 지연" /></label>
-              <label className="block"><span className="label">분류</span>
-                <select className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value as BnCategory })}>
-                  {BN_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                </select></label>
-              <label className="block"><span className="label">관련 부서·업체</span>
-                <input className="input" value={f.counterparty} onChange={(e) => setF({ ...f, counterparty: e.target.value })} placeholder="예: 기구개발팀 / OO전자" /></label>
-              <label className="block"><span className="label">최초 보고일 (D+N 기준)</span>
-                <input type="date" className="input" value={f.reported_at} disabled={editing} onChange={(e) => setF({ ...f, reported_at: e.target.value })} /></label>
-              <label className="block"><span className="label">해소 예정일</span>
-                <input type="date" className="input" value={f.expected_resolve_date} onChange={(e) => setF({ ...f, expected_resolve_date: e.target.value })} /></label>
-              <label className="col-span-2 block"><span className="label">영향 범위</span>
-                <input className="input" value={f.impact_summary} onChange={(e) => setF({ ...f, impact_summary: e.target.value })} placeholder="예: 1차 프로토타입 조립 일정 5일 순연 예상" /></label>
             </div>
-            <div className="text-xs text-fg-muted">{BN_CATEGORIES.find((c) => c.id === f.category)?.hint} · Slack 과제 채널에서 <span className="mono text-fg-secondary">@봇 병목 보고: …</span> 로도 등록할 수 있습니다.</div>
-          </div>
-        )}
-        <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
-          {resolving && initial?.status !== "escalated" && <button className="btn-danger mr-auto" disabled={busy} onClick={escalate}>팀장 개입 요청</button>}
-          <button className="btn-ghost" onClick={onClose}>취소</button>
-          {resolving
-            ? <button className="btn-primary" disabled={busy} onClick={resolve}>병목 해소 처리</button>
-            : <button className="btn-primary" disabled={busy || !f.title.trim() || !f.project_id} onClick={save}>{editing ? "저장" : "등록"}</button>}
+          )}
+          <label className="wide"><span className="label">무엇이 막혔나요</span>
+            <input className="input" value={f.title} onChange={set("title")} placeholder="예: 타팀 기구설계 도면 전달 지연" /></label>
+          <label className="wide"><span className="label">과제</span>
+            <select className="input" value={f.project_id} onChange={set("project_id")}>
+              <option value="">과제 선택</option>
+              {active.map((p) => <option key={p.project_id} value={p.project_id}>{pickLabel(p, projects)}</option>)}
+            </select></label>
+          <label><span className="label">분류</span>
+            <select className="input" value={f.category} onChange={set("category")}>
+              {BN_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select></label>
+          <label><span className="label">관련 부서 · 업체</span>
+            <input className="input" value={f.counterparty} onChange={set("counterparty")} placeholder="예: 기구개발팀, OO전자" /></label>
+          <label><span className="label">처음 보고한 날</span>
+            <input type="date" className="input" value={f.reported_at} disabled={editing} onChange={set("reported_at")} /></label>
+          <label><span className="label">해소 예정일</span>
+            <input type="date" className="input" value={f.expected_resolve_date} onChange={set("expected_resolve_date")} /></label>
+          <label className="wide"><span className="label">영향 범위</span>
+            <input className="input" value={f.impact_summary} onChange={set("impact_summary")} placeholder="예: 1차 프로토타입 조립 일정 5일 순연 예상" /></label>
         </div>
-      </div>
-    </div>
+      )}
+    </SheetDialog>
   );
-}
-
-/** 상태 점 6px (앰버 = 진행 중 3일 이상 · 레드 = 팀장 개입 필요 / 예정일 초과) */
-// 1.6.1 (R6): 색만이 아니라 모양으로도 — ■ 팀장 개입·예정일 초과 · ▲ 3일 이상 · ○ 막 보고됨
-export function BnDot({ alert }: { alert: string }) {
-  if (alert === "red") return <StatusMark shape="stop" className="text-danger" title="팀장 개입 필요 또는 예정일 초과" />;
-  if (alert === "amber") return <StatusMark shape="warn" className="text-warn" title="3일 이상 지연" />;
-  return <StatusMark shape="idle" className="text-fg-subtle" title="보고됨" />;
 }

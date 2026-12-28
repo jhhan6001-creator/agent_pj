@@ -1,22 +1,21 @@
 // Platform 4.20.0 · 새 계획 미리보기: 입력 원문 확인 → 실행 위치 · 비용 확인 → 계획만 새로 세우기 → 확인한 계획으로 실행
 //  손상된 계획은 이어 쓰지 않는다. 이전에 통과한 결과를 새 계획의 완료로 넣지도 않는다.
-import { useEffect, useRef, useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { api, type PlanPreview, type RunHealth, type RunRoute } from "../api/client";
-import { useDialogFocus } from "../hooks/useDialogFocus";
-import { useModalPresence } from "../lib/motion";
+import AiPulseBanner from "./AiPulseBanner";
+import { SheetDialog, useSheet } from "./SheetDialog";
+import { Word } from "./ui";
 
-export default function PlanPreviewDialog({ projectId, health, sourceNote, onClose: closeNow, onStarted, toast }: {
+export default function PlanPreviewDialog({ projectId, health, sourceNote, onClose, onStarted, toast }: {
   projectId: string; health: RunHealth; sourceNote: string; onClose: () => void; onStarted: () => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
-  const { state: presence, close: onClose } = useModalPresence(closeNow);
-  const box = useRef<HTMLDivElement>(null);
-  useDialogFocus(box, { onEscape: onClose });
+  const sheet = useSheet(onClose);
   const [text, setText] = useState(health.request?.text ?? "");
   const [p, setP] = useState<PlanPreview | null>(null);
   const [route, setRoute] = useState<RunRoute | undefined>(health.route);
   const [busy, setBusy] = useState(false);
+  const [since, setSince] = useState(0);
   const [err, setErr] = useState("");
   const running = p?.status === "running";
 
@@ -35,6 +34,7 @@ export default function PlanPreviewDialog({ projectId, health, sourceNote, onClo
     try {
       const r = await api.previewPlan(projectId, health.run_id, text.trim());
       setRoute(r.route);
+      setSince(Date.now());
       setP({ preview_id: r.preview_id, run_id: health.run_id, status: "running", message: "" });
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
@@ -45,70 +45,53 @@ export default function PlanPreviewDialog({ projectId, health, sourceNote, onClo
       await api.runPlanPreview(projectId, p.preview_id);
       toast("확인한 새 계획으로 실행을 시작했습니다.", "ok");
       onStarted();
-      onClose();
+      sheet.close();
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   const steps = p?.steps ?? [];
 
+  const ready = p?.status === "ready";
   return (
-    <div className="scrim fixed inset-0 z-modal flex items-end justify-center bg-scrim/70 md:items-center md:p-6" data-state={presence}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="plan-preview-h" data-state={presence}
-        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line-strong bg-surface shadow-e4 md:max-w-2xl md:rounded-2xl">
-        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <h2 id="plan-preview-h" className="min-w-0 flex-1 text-t3 text-fg-strong">새 계획 미리보기</h2>
-          <button type="button" className="press inline-flex h-9 w-9 items-center justify-center rounded-lg hover:bg-surface-hover pointer-coarse-44" aria-label="닫기" onClick={onClose}><X className="h-4 w-4" aria-hidden /></button>
-        </div>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 text-sm">
-          {p?.status === "ready" ? (
-            <>
-              {p.summary && <p className="break-keep text-t4 font-semibold text-fg-strong">{p.summary}</p>}
-              {steps.length ? (
-                <ol className="divide-y divide-line">
-                  {steps.map((s, i) => (
-                    <li key={s.task_id} className="py-2.5">
-                      <p className="font-semibold text-fg-strong"><span className="num">{i + 1}</span>. {s.label}
-                        {s.after.length > 0 && <span className="font-normal text-fg-muted"> · {s.after.join(", ")} 다음</span>}</p>
-                      <p className="mt-0.5 whitespace-pre-wrap break-words text-fg-secondary">{s.instruction}</p>
-                    </li>
-                  ))}
-                </ol>
-              ) : <p className="whitespace-pre-wrap break-words">{p.answer || "실행할 단계가 없는 계획입니다."}</p>}
-              <p className="break-keep text-fg-muted">실행하면 모든 단계를 새로 시작합니다. 이전에 통과한 결과는 세부 산출물에 그대로 남습니다.</p>
-            </>
-          ) : (
-            <>
-              <label className="block">
-                <span className="label">입력 원문</span>
-                <textarea className="input min-h-[9rem]" value={text} disabled={running} data-autofocus onChange={(e) => setText(e.target.value)} />
-                <span className="mt-1 block break-keep text-t5 text-fg-muted">{sourceNote}</span>
-              </label>
-              {p?.status === "failed" && <p role="alert" className="break-keep text-danger">새 계획을 만들지 못했습니다. {p.message}</p>}
-              {running && <p role="status" className="flex items-center gap-2 text-fg-secondary"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />계획을 세우는 중입니다. 직군 작업은 아직 시작하지 않습니다.</p>}
-            </>
-          )}
-          {route && (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-line pt-3">
-              <dt className="text-fg-muted">실행 위치</dt><dd>{route.where}</dd>
-              <dt className="text-fg-muted">비용</dt><dd className="break-keep">{route.billing}</dd>
-            </dl>
-          )}
-          {err && <p role="alert" className="break-keep text-danger">{err}</p>}
-        </div>
-        <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
-          {p?.status === "ready" ? (
-            <>
-              <button type="button" className="btn-ghost" disabled={busy} onClick={() => { setP(null); setErr(""); }}>원문 고치기</button>
-              {steps.length > 0 && <button type="button" className="btn-primary" disabled={busy} onClick={run}>이 계획으로 실행</button>}
-            </>
-          ) : (
-            <>
-              <button type="button" className="btn-ghost" onClick={onClose}>닫기</button>
-              <button type="button" className="btn-primary" disabled={busy || running || !text.trim()} onClick={make}>계획만 새로 만들기</button>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    <SheetDialog sheet={sheet} title="새 계획 미리보기" width={680} locked={busy}
+      note={ready && steps.length > 0 ? "모든 단계를 새로 시작합니다. 이전에 통과한 결과는 세부 산출물에 그대로 남습니다" : undefined} footer={ready ? <>
+        <button type="button" className="btn-ghost" disabled={busy} onClick={() => { setP(null); setErr(""); }}>원문 고치기</button>
+        {steps.length > 0 && <button type="button" className="btn-primary" disabled={busy} onClick={() => void run()}>이 계획으로 실행</button>}
+      </> : <>
+        <button type="button" className="btn-ghost" disabled={busy} onClick={sheet.close}>닫기</button>
+        <button type="button" className="btn-primary" disabled={busy || running || !text.trim()} onClick={() => void make()}>계획만 새로 만들기</button>
+      </>}>
+      {ready ? (
+        <>
+          {p?.summary && <p className="win-say win-top"><b>{p.summary}</b></p>}
+          {steps.length ? (
+            <div className="trail plan-course"><section aria-label="새 계획의 단계"><ol>
+              {steps.map((s, i) => (
+                <li key={s.task_id} className="stop"><span className="trail-dot" aria-hidden /><div className="trail-row">
+                  <p className="plan-name"><span className="plan-seq num">{i + 1}</span><span className="trail-title">{s.label}</span>
+                    {!!s.after?.length && <span className="plan-sub">{s.after.join(", ")} 다음</span>}</p>
+                  <p className="plan-sub whitespace-pre-wrap break-words">{s.instruction}</p></div></li>
+              ))}
+            </ol></section></div>
+          ) : <p className="win-say win-top whitespace-pre-wrap break-words">{p?.answer || "실행할 단계가 없는 계획입니다."}</p>}
+        </>
+      ) : (
+        <>
+          {running && <AiPulseBanner className="plan-ai" since={since} title="계획을 세우고 있습니다" detail="직군 작업은 아직 시작하지 않습니다." />}
+          <div className="win-form">
+            <label className="wide"><span className="label">입력 원문</span>
+              <textarea className="input min-h-[9rem]" value={text} disabled={running} data-autofocus onChange={(e) => setText(e.target.value)} />
+              <span className="win-say mt-1.5 block">{sourceNote}</span></label>
+            {p?.status === "failed" && <p role="alert" className="wide"><Word tone="danger" shape="stop">새 계획을 만들지 못했습니다</Word> {p.message}</p>}
+          </div>
+        </>
+      )}
+      {(route || err) && <div className="win-foot">
+        {route && <dl className="facts">
+          <div><dt>실행 위치</dt><dd>{route.where}</dd></div>
+          <div><dt>비용</dt><dd>{route.billing}</dd></div>
+        </dl>}
+        {err && <p role="alert"><Word tone="danger" shape="stop">{err}</Word></p>}
+      </div>}
+    </SheetDialog>
   );
 }

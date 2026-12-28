@@ -69,11 +69,15 @@ def parse_library(text: str) -> tuple[list[dict[str, Any]], list[str]]:
 
 
 # ---------------------------------------------------------------- 요구 정격
+NEED_KO = {"vin_min_V": "입력 최저 전압", "vin_max_V": "입력 최고 전압", "led_count": "LED 직렬 수", "vf_max_V": "LED Vf 최대", "i_led_A": "목표 전류"}
+TOPOLOGY_KO = {"buck": "강압", "boost": "승압", "buck_boost": "승강압"}
+
+
 def requirement_from(body: dict[str, Any]) -> dict[str, Any]:
     need = ("vin_min_V", "vin_max_V", "led_count", "vf_max_V", "i_led_A")
     req = {k: _num(body.get(k)) for k in (*need, "vf_min_V", "fsw_kHz", "vref_V", "max_height_mm", "i_rms_A",
                                          "ripple_ratio", "isat_margin", "resistor_derating", "headroom_V", "current_tol_pct")}
-    missing = [k for k in need if req[k] is None or req[k] <= 0]
+    missing = [NEED_KO[k] for k in need if req[k] is None or req[k] <= 0]
     if missing:
         raise ValueError(f"필수 조건이 비었습니다: {', '.join(missing)}")
     if req["vin_min_V"] > req["vin_max_V"]:
@@ -92,15 +96,15 @@ def topology(req: dict[str, Any]) -> dict[str, Any]:
     vs_max = req["led_count"] * req["vf_max_V"]
     vs_min = req["led_count"] * (req["vf_min_V"] or req["vf_max_V"])
     head = req["headroom_V"]
-    rows = [{"item": "LED 직렬열 최대 전압", "value": f"{req['led_count']} × {req['vf_max_V']:g} = {vs_max:.2f} V"},
+    rows = [{"item": "LED 직렬 최대 전압", "value": f"{req['led_count']} × {req['vf_max_V']:g} = {vs_max:g} V"},
             {"item": "입력 범위", "value": f"{req['vin_min_V']:g} ~ {req['vin_max_V']:g} V"},
             {"item": "제어 여유", "value": f"{head:g} V"}]
     if req["vin_min_V"] >= vs_max + head:
-        kind, why = "buck", f"입력 최저 {req['vin_min_V']:g} V 가 직렬열 최대 {vs_max:.2f} V + 여유 {head:g} V 이상"
+        kind, why = "buck", f"입력 최저 {req['vin_min_V']:g} V가 LED 직렬 최대 {vs_max:g} V에 제어 여유 {head:g} V를 더한 값 이상입니다."
     elif req["vin_max_V"] < vs_min:
-        kind, why = "boost", f"입력 최고 {req['vin_max_V']:g} V 가 직렬열 최소 {vs_min:.2f} V 보다 낮음"
+        kind, why = "boost", f"입력 최고 {req['vin_max_V']:g} V가 LED 직렬 최소 {vs_min:g} V보다 낮습니다."
     else:
-        kind, why = "buck_boost", "입력 범위와 직렬열 전압이 겹침 — 승강압 또는 LED 배열 변경을 비교"
+        kind, why = "buck_boost", "입력 범위와 LED 직렬 전압에 겹침이 있거나 제어 여유가 모자랍니다. 승강압이나 LED 배열 변경을 비교해 주세요."
     return {"kind": kind, "label": {"buck": "강압(Buck)", "boost": "승압(Boost)", "buck_boost": "승강압 또는 배열 변경"}[kind],
             "reason": why, "rows": rows, "v_string_max": vs_max, "v_string_min": vs_min}
 
@@ -109,7 +113,7 @@ def ratings(req: dict[str, Any], topo: dict[str, Any], vref: Optional[float]) ->
     """최악 조건 요구 정격. 강압만 인덕터 값을 계산한다(다른 방식은 미구현으로 남긴다)."""
     i = req["i_led_A"]
     irms = req["i_rms_A"] or i  # 정전류 강압은 LED 전류가 거의 직류
-    out: dict[str, Any] = {"notes": []}
+    out: dict[str, Any] = {"notes": [], "why": {}}  # why: 계산하지 못한 부품과 그 까닭
     if vref:
         r = vref / i
         p = irms * irms * r
@@ -117,10 +121,10 @@ def ratings(req: dict[str, Any], topo: dict[str, Any], vref: Optional[float]) ->
                                  "formula": f"R = Vref / I = {vref:g} / {i:g} = {r * 1000:.1f} mΩ, P = I² R = {p * 1000:.1f} mW, "
                                             f"정격 ≥ P / 감액 {req['resistor_derating']:g}"}
     else:
-        out["notes"].append("구동 IC 의 기준 전압(Vref)이 없어 감지 저항 값을 계산하지 않았습니다.")
+        out["why"]["sense_resistor"] = "구동 IC의 기준 전압(Vref)이 없어 감지 저항 값을 계산하지 않았습니다."
     if topo["kind"] == "buck":
         if not req["fsw_kHz"]:
-            out["notes"].append("스위칭 주파수가 없어 인덕턴스를 계산하지 않았습니다.")
+            out["why"]["inductor"] = "스위칭 주파수가 없어 인덕턴스를 계산하지 않았습니다."
         else:
             f = req["fsw_kHz"] * 1e3
             vout, vin = topo["v_string_max"], req["vin_max_V"]
@@ -132,19 +136,22 @@ def ratings(req: dict[str, Any], topo: dict[str, Any], vref: Optional[float]) ->
                                "formula": f"L = (Vin_max − Vout) · Vout / (Vin_max · f · ΔI) = {L * 1e6:.1f} µH, "
                                           f"Ipk = I + ΔI/2 = {ipk:.3f} A, Isat ≥ Ipk × (1 + {req['isat_margin']:g})"}
     else:
-        out["notes"].append(f"{topo['label']} 방식의 인덕터 계산은 아직 넣지 않았습니다. 해당 구동 IC 데이터시트 계산식을 따르세요.")
+        out["why"]["inductor"] = f"{topo['label']} 방식의 인덕터 계산은 아직 넣지 않았습니다. 해당 구동 IC 데이터시트의 계산식을 따라 주세요."
+    out["notes"] = list(out["why"].values())
     return out
 
 
 # ---------------------------------------------------------------- 거르기 · 정렬
 def _check(name: str, value: Optional[float], op: str, limit: Optional[float], unit: str) -> dict[str, Any]:
+    """검사 하나. 표에는 값(text)과 요구(need)를 따로, 사유 문장에는 detail 을 쓴다."""
     if limit is None:
         return {"name": name, "status": "na"}
+    need = f"{limit:.3g}{unit} {'이상' if op == '>=' else '이하'}"
     if value is None:
-        return {"name": name, "status": "need_data", "detail": f"{name} 값이 표에 없음"}
+        return {"name": name, "status": "need_data", "need": need, "detail": f"{name} 값이 표에 없음"}
     ok = value >= limit if op == ">=" else value <= limit
     sym = "≥" if op == ">=" else "≤"
-    return {"name": name, "status": "pass" if ok else "fail", "value": value, "limit": limit,
+    return {"name": name, "status": "pass" if ok else "fail", "value": value, "limit": limit, "text": f"{value:g}{unit}", "need": need,
             "detail": f"{name} {value:g}{unit} (요구 {sym} {limit:.3g}{unit})"}
 
 
@@ -155,6 +162,7 @@ def screen(part: dict[str, Any], role: str, need: dict[str, Any], req: dict[str,
     if req["footprints"]:
         ok = part["footprint"] in req["footprints"]
         checks.append({"name": "풋프린트", "status": "pass" if ok else ("need_data" if not part["footprint"] else "fail"),
+                       "text": part["footprint"], "need": ", ".join(req["footprints"]),
                        "detail": f"{part['footprint'] or '미기재'} (허용 {', '.join(req['footprints'])})"})
     if role == "inductor":
         L = need.get("inductance_uH")
@@ -162,7 +170,8 @@ def screen(part: dict[str, Any], role: str, need: dict[str, Any], req: dict[str,
             lo, hi = L * 0.8, L * 1.5  # 계산값보다 작으면 리플이 커지고, 너무 크면 응답이 느려진다
             v = part["inductance_uH"]
             st = "need_data" if v is None else ("pass" if lo <= v <= hi else "fail")
-            checks.append({"name": "인덕턴스", "status": st, "value": v, "detail": f"인덕턴스 {v if v is not None else '미기재'} µH (허용 {lo:.1f} ~ {hi:.1f} µH)"})
+            checks.append({"name": "인덕턴스", "status": st, "value": v, "text": "" if v is None else f"{v:g} µH", "need": f"{lo:.1f} ~ {hi:.1f} µH",
+                           "detail": f"인덕턴스 {v if v is not None else '미기재'} µH (허용 {lo:.1f} ~ {hi:.1f} µH)"})
         checks += [_check("포화 전류", part["isat_A"], ">=", need.get("isat_min_A"), " A"),
                    _check("실효 전류", part["irms_A"], ">=", need.get("irms_min_A"), " A"),
                    _check("높이", part["height_mm"], "<=", need.get("max_height_mm"), " mm")]
@@ -173,16 +182,20 @@ def screen(part: dict[str, Any], role: str, need: dict[str, Any], req: dict[str,
             tol = req["current_tol_pct"]  # 표준값 저항을 쓰면 LED 전류가 R/R_part 만큼 달라진다
             err = None if v is None else (R / v - 1) * 100
             st = "need_data" if v is None else ("pass" if abs(err) <= tol else "fail")
-            checks.append({"name": "저항값", "status": st, "value": v,
+            checks.append({"name": "저항값", "status": st, "value": v, "text": "" if v is None else f"{v:g} mΩ",
+                           "need": f"{round(R, 1):g} mΩ, 전류 ±{tol:g}%", "note": "" if err is None else f"전류 오차 {err:+.1f}%",
                            "detail": f"저항 {v if v is not None else '미기재'} mΩ (계산 {R:.1f} mΩ, LED 전류 오차 "
                                      f"{'-' if err is None else f'{err:+.1f}%'} / 허용 ±{tol:g}%)"})
         checks += [_check("정격 전력", part["power_W"], ">=", need.get("power_rating_min_W"), " W"),
                    _check("높이", part["height_mm"], "<=", req["max_height_mm"], " mm")]
     elif role == "driver_ic":
+        want, have = TOPOLOGY_KO.get(topo_kind, topo_kind), TOPOLOGY_KO.get(part["topology"], part["topology"])
         if part["topology"] and part["topology"] != topo_kind:
-            checks.append({"name": "구동 방식", "status": "fail", "detail": f"{part['topology']} (필요 {topo_kind})"})
+            checks.append({"name": "구동 방식", "status": "fail", "text": have, "need": want, "detail": f"구동 방식 {have} (필요 {want})"})
         elif not part["topology"]:
-            checks.append({"name": "구동 방식", "status": "need_data", "detail": "구동 방식이 표에 없음"})
+            checks.append({"name": "구동 방식", "status": "need_data", "need": want, "detail": "구동 방식이 표에 없음"})
+        else:
+            checks.append({"name": "구동 방식", "status": "pass", "text": have, "need": want, "detail": f"구동 방식 {have}"})
         checks += [_check("입력 최고 전압", part["vin_max_V"], ">=", req["vin_max_V"], " V"),
                    _check("입력 최저 전압", part["vin_min_V"], "<=", req["vin_min_V"], " V"),
                    _check("출력 전류", part["iout_max_A"], ">=", req["i_led_A"], " A"),
@@ -244,7 +257,7 @@ def recommend(library: list[dict[str, Any]], body: dict[str, Any]) -> dict[str, 
     for role in ("inductor", "sense_resistor"):
         if role not in need:
             roles[role] = {"recommended": None, "alternatives": [], "excluded": [], "need_data": [], "empty": True,
-                           "detail": "요구 정격을 계산하지 못해 고르지 않았습니다."}
+                           "detail": need["why"].get(role) or "요구 정격을 계산하지 못해 고르지 않았습니다."}
             continue
         scr = [screen(p, role, need[role], req, topo["kind"]) for p in library if p["category"] == role]
         roles[role] = _role(scr, need[role], current.get(role))
@@ -254,7 +267,7 @@ def recommend(library: list[dict[str, Any]], body: dict[str, Any]) -> dict[str, 
             "library": {"rows": len(library), "approved": approved,
                         "note": "사내 승인 부품이 아직 없습니다. 후보는 미승인 상태로만 보입니다." if not approved else ""},
             "caveats": ["단순 직류 · 최악 조건 근사입니다. 코어 손실 · 온도별 곡선은 포함하지 않았습니다.",
-                        "제조사 적용식이 다르면 해당 데이터시트를 따릅니다. 검토자가 채택하기 전까지 승인 BOM 은 바뀌지 않습니다."]}
+                        "제조사 적용식이 다르면 해당 데이터시트를 따릅니다. 검토자가 채택하기 전까지 승인 BOM은 바뀌지 않습니다."]}
 
 
 def _role(scr: list[dict[str, Any]], need: Optional[dict[str, Any]], cur: Optional[dict[str, Any]]) -> dict[str, Any]:

@@ -36,7 +36,12 @@ def test_static_meta_and_manifest():
     assert m["background_color"] == m["theme_color"] == "#F5F8FA"
     gen = (ROOT / "scripts" / "brand" / "build_brand_assets.mjs").read_text(encoding="utf-8")
     assert 'const BG = "#F5F8FA";' in gen and 'const BG_DARK = "#09090B";' in gen
-    assert 'fill="#F5F8FA"' in (DASH / "public" / "favicon.svg").read_text(encoding="utf-8")
+    # 4.30.0 (ADR 050): 브라우저 탭은 16px 에서도 읽히는 AX 판(청록)으로 바뀌었다. 밝은 바탕 확인은 홈 화면 아이콘 · 시작 화면 · 미리보기 그림의 실제 화소로 한다
+    assert 'fill="#097C82"' in (DASH / "public" / "favicon.svg").read_text(encoding="utf-8")
+    from PIL import Image
+    for name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "og-image.png", "splash/splash-1170x2532.png"):
+        with Image.open(DASH / "public" / name) as im:
+            assert im.convert("RGB").getpixel((2, 2)) == (0xF5, 0xF8, 0xFA), name
 
 
 # ③ 옛 Tailwind 이름 없음(T-25)

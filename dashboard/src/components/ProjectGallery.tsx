@@ -1,11 +1,11 @@
 // 4.29.0 과제를 그림으로 보기 (ADR 049): 모든 과제를 같은 크기의 정사각형 그림으로 나란히 놓는다. 그림은 과제 썸네일이고 어느 화면에서나 같다
-import { ImagePlus } from "lucide-react";
 import { fmtAgo, type Project } from "../api/client";
 import { projectStatus, statusMeta } from "../lib/homeSignals";
 import { EngineGlyph } from "./AiSignals";
-import { StatusMark } from "./Glyphs";
+import { IconImage } from "./icons/AxIcons";
 import { LastEditor } from "./ProjectPeople";
 import { ProjectThumb, ThumbButton } from "./ProjectThumb";
+import { Word } from "./ui";
 
 export default function ProjectGallery({ projects, onOpen, toast }: {
   projects: Project[]; onOpen: (id: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
@@ -21,8 +21,7 @@ export default function ProjectGallery({ projects, onOpen, toast }: {
               <span className="flex w-full flex-1 flex-col gap-1.5 px-3.5 py-3">
                 <span className="line-clamp-2 break-keep text-t3 font-semibold text-fg-strong">{p.project_name}</span>
                 <span className="mt-auto flex items-center gap-1.5 text-t5">
-                  {p.busy ? <EngineGlyph size={14} /> : <StatusMark shape={st.shape} className={st.mark} />}
-                  <span className={`min-w-0 flex-1 truncate ${st.text}`}>{st.label}</span>
+                  <Word tone={st.tone} shape={p.busy ? undefined : st.shape} className="mr-auto min-w-0">{p.busy && <EngineGlyph size={14} />}{st.label}</Word>
                   <LastEditor project={p} />
                   <span className="num shrink-0 text-fg-muted">{fmtAgo(p.last_change?.at ?? p.updated_at)}</span>
                 </span>
@@ -32,7 +31,7 @@ export default function ProjectGallery({ projects, onOpen, toast }: {
             <ThumbButton id={p.project_id} toast={toast}
               className={`absolute right-2.5 top-2.5 grid h-9 w-9 place-items-center rounded-full border border-line-strong bg-surface text-fg-secondary shadow-e1 transition-opacity duration-hover hover:text-fg-strong focus-visible:opacity-100 ${
                 p.thumb ? "opacity-0 group-hover:opacity-100" : ""}`}>
-              <ImagePlus className="h-4 w-4" aria-hidden />
+              <IconImage className="h-4 w-4" aria-hidden />
             </ThumbButton>
           </li>
         );

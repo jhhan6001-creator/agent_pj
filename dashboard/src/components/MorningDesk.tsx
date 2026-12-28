@@ -6,7 +6,11 @@
 //  모바일(<768px)은 한 줄 순서: 협조 요청 → 첫 패널(+ 오늘 먼저 볼 일) → 집중 TASK → GPS → 작업함. 제목은 두 줄까지(line-clamp-2 break-keep).
 //  메일 버튼은 초안 모달까지만 연다(자동 발송 없음). 「단계 완료 · 다음 전환」은 한 번 더 눌러 확인해야 실행된다.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Check, CheckCircle2, Flag, Loader2, MapPin, Search, Send } from "lucide-react";
+import { Check, Loader2, Send } from "lucide-react";
+import { IconApprove, IconCopy, IconNext, IconResearch, IconStage, IconToday } from "./icons/AxIcons";
+import ActionButton from "./ActionButton";
+import { copyText } from "../lib/clipboard";
+import { useAuth } from "../context/AuthContext";
 import { api, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
 import CollabCard from "./CollabCard";
 import { askCopilot, flashHighlight, openCopilot, requestProjectTab, useCopilotStatus } from "../lib/copilotBus";
@@ -15,10 +19,13 @@ import BackgroundJobTray from "./BackgroundJobTray";
 import { BorderBeam, OpticalAperture, SpotlightCard } from "./fx";
 import { Disclosure } from "./motion";
 import { SegTabs } from "./SegTabs";
-import { Led } from "./ui";
-import { ProjectTag, ProjectThumb } from "./ProjectThumb";
-import { DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
+import { Empty, Led } from "./ui";
+import { NotFresh, Retry } from "./LoadState";
+import { ProjectTagFor, ProjectThumb } from "./ProjectThumb";
+import { briefText, DESK_ICON, deskState, deskTitle, deskWhy, handoffTarget, overdueLabel } from "../lib/deskKinds";
 import { useDeskLayout } from "../lib/deskLayout";
+import { gateLead, gateTab } from "../lib/gate";
+import { taskIcon } from "../lib/workIcons";
 import DeskNow from "./DeskNow";
 
 type Tone = "info" | "ok" | "err";
@@ -35,8 +42,9 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   /** 4.19.0: 할 일이 없을 때 「참여 과제 보기」 (모바일은 과제 탭, 없으면 아래 과제 구역으로) */ onProjects?: () => void;
   toast: (t: string, tone?: Tone) => void;
 }) {
+  const { can } = useAuth();
   const [desk, setDesk] = useState<Desk | null>(null);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState<{ text: string; denied: boolean } | null>(null);
   const [text, setText] = useState("");
   const [weekly, setWeekly] = useState(false);
   const [armed, setArmed] = useState(""); // 「단계 완료 · 다음 전환」 두 번째 누름 대기 중인 카드
@@ -44,12 +52,10 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   const jobs = useBgJobs();
   const running = jobs.filter((j) => j.status === "running").length;
 
-  const load = useCallback(() => {
-    api.morningDesk()
-      .then((d) => { setDesk(d); setErr(""); setBgJobs(d.jobs); })
-      .catch((e) => setErr(e.message || "내 업무 데스크를 불러오지 못했습니다."));
-  }, []);
-  useEffect(() => { load(); }, [load, tick]);
+  const load = useCallback(() => api.morningDesk()
+    .then((d) => { setDesk(d); setErr(null); setBgJobs(d.jobs); })
+    .catch((e) => setErr({ text: e.message || "잠시 뒤 다시 불러와 주세요.", denied: e?.status === 403 })), []);
+  useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => { const t = window.setInterval(load, 60000); return () => window.clearInterval(t); }, [load]);
 
   const [layout] = useDeskLayout();
@@ -73,7 +79,11 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     if (a.kind === "open") {
       if (card.kind === "urgent") onUrgent?.();
       else if (card.kind === "collab_ask" || card.kind === "collab") openPlan(card.project_id);
-      else if (card.project_id) onOpen(card.project_id);
+      else if (card.project_id) {
+        // 승인할 것은 목표와 견줘 보는 탭에서, 물은 것은 과제 대화에서 답한다(과제 계기판의 다음 행동과 같은 자리)
+        if (card.kind === "gate") requestProjectTab(card.project_id, gateTab(card.ref?.gate_kind, can("view_artifacts")));
+        onOpen(card.project_id);
+      }
       return;
     }
     askCopilot(a.prompt);
@@ -90,12 +100,14 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   if (!desk) {
     return (
-      <section aria-label="내 업무 데스크" className="panel px-5 py-6 text-sm text-fg-muted" role="status">
+      <section aria-label="내 업무 데스크" className="panel" role="status">
         {err ? (
-          <span className="flex flex-wrap items-center gap-3"><span>{err}</span>
-            <button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button></span>
+          <Empty art={err.denied ? "locked" : "offline"} title={err.denied ? "내 업무 데스크를 볼 권한이 없습니다" : "내 업무 데스크를 불러오지 못했습니다"}
+            action={<Retry go={load} />}>
+            {err.denied ? "팀장에게 권한을 요청한 뒤 다시 불러오세요." : err.text}
+          </Empty>
         ) : (
-          <div className="space-y-3" aria-busy="true">
+          <div className="space-y-3 px-5 py-6" aria-busy="true">
             <span className="skel block h-5 w-44" />
             <span className="skel block h-10 w-full" />
             <span className="skel block h-10 w-3/4" />
@@ -120,6 +132,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     } else if (item.kind === "urgent") onUrgent?.();
     else askCopilot(item.title + " 일정 확인해 줘");
   };
+  const behind = err ? (err.denied ? "내 업무 데스크를 볼 권한이 없습니다." : err.text) : ""; // 보던 데스크는 그대로인데 새로 읽지 못한 까닭
   const name = desk.user?.name || "";
   const greeting = greetingFor(new Date().getHours());
   const jobsRunning = Math.max(running, desk.jobs_running || 0);
@@ -128,14 +141,15 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     { label: "진행 과제", value: desk.projects_total },
     { label: "AI 작업", value: jobsRunning },
   ];
-  const summary = brief?.items?.[0]?.reason || "";
+  const first = brief?.items?.[0];
+  const summary = first ? briefText(first.kind, first.reason) : "";
   const pad = mobile ? "p-4" : "p-6";
 
   // ---------------------------------------------------------------- 한 줄 명령 (두 배치가 함께 쓴다)
   const commandBar = copilot.open ? (
     // 4.19.0: 대화가 열려 있으면 입력 줄을 두 곳에 두지 않는다
     <button type="button" className="optical-bar mt-4 flex h-12 w-full items-center gap-2.5 pl-3.5 pr-3 text-left text-sm font-semibold text-accent-strong" data-desk="commands" onClick={openCopilot}>
-      <OpticalAperture size={19} state="idle" className="text-accent-icon" /><span className="flex-1">열린 대화로 이동</span><ArrowRight className="h-4 w-4" aria-hidden />
+      <OpticalAperture size={19} state="idle" className="text-accent-icon" /><span className="flex-1">열린 대화로 이동</span><IconNext className="h-4 w-4" aria-hidden />
     </button>
   ) : (
       <form onSubmit={submit} className="optical-bar mt-4 flex h-12 items-center gap-2.5 pl-3.5 pr-1.5" data-desk="commands">
@@ -151,11 +165,14 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   );
   const chips = desk.commands.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {desk.commands.slice(0, 3).map((c) => (
+          {desk.commands.slice(0, 3).map((c) => {
+            const Icon = taskIcon(c.id);
+            return (
             <button key={c.id} type="button" onClick={() => askCopilot(c.prompt)} className="chip press min-h-[36px] text-fg-secondary hover:text-fg-strong">
-              <OpticalAperture size={14} className="text-accent-icon" />{c.label}
+              <Icon className="h-4 w-4 text-accent-icon" />{c.label}
             </button>
-          ))}
+            );
+          })}
         </div>
       );
 
@@ -166,6 +183,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
         {name ? `${name}님, ` : ""}{greeting}
       </h1>
       {summary && <p className="mt-1 line-clamp-2 break-keep text-t4 text-fg-secondary">{summary}</p>}
+      {behind && <p className="mt-1"><NotFresh lost={behind} /></p>}
       <dl className="mt-4 flex divide-x divide-line" data-desk="pills">
         {stats.map((p) => (
           <div key={p.label} className="min-w-0 px-4 first:pl-0 last:pr-0">
@@ -183,40 +201,46 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
       <Disclosure className="border-t border-line pt-2 text-xs text-fg-muted" summary="일일·주간 업무 초안">
         <SegTabs size="sm" className="mt-2" label="업무 초안 기간" value={weekly ? "week" : "today"}
           onChange={(v) => setWeekly(v === "week")} items={[{ id: "today", label: "오늘 할 일" }, { id: "week", label: "최근 7일" }]} />
-        <pre className="my-2 whitespace-pre-wrap break-words rounded-lg bg-surface-subtle p-3 font-sans text-t4 leading-relaxed text-fg">{weekly ? brief.weekly : brief.draft}</pre>
-        <button className="btn-ghost" onClick={async () => {
-          try { await navigator.clipboard.writeText(weekly ? brief.weekly : brief.draft); toast("초안을 복사했습니다.", "ok"); }
-          catch { toast("초안 내용을 선택해 복사해 주세요.", "info"); }
-        }}>초안 복사</button>
+        <pre className="raw my-2" data-prose tabIndex={0} aria-label="업무 초안 본문">{weekly ? brief.weekly : brief.draft}</pre>
+        <ActionButton done="복사됨" icon={<IconCopy className="h-4 w-4" />} onAction={async () => {
+          const ok = await copyText(weekly ? brief.weekly : brief.draft);
+          if (!ok) toast("초안 내용을 선택해 복사해 주세요.", "info");
+          return ok;
+        }}>초안 복사</ActionButton>
       </Disclosure>
   ) : null;
 
   // ---------------------------------------------------------------- 오늘 먼저 볼 일 (서버 순위 그대로)
   const briefPanel = brief ? (
-    <section className={`panel ${mobile ? "p-4" : "p-5"}`} aria-labelledby="desk-brief-h" data-desk="brief">
-      <div className="mb-1 flex items-baseline justify-between gap-2">
-        <h2 id="desk-brief-h" className="text-t3 text-fg-strong">{desk.is_lead ? "팀 판단과 오늘의 우선순위" : "오늘 먼저 볼 일"}</h2>
-        <span className="num text-t5 text-fg-muted">{brief.total}건</span>
+    <section className="panel overflow-hidden" aria-labelledby="desk-brief-h" data-desk="brief">
+      <div className="sec-h">
+        <h2 id="desk-brief-h">{desk.is_lead ? "팀 판단과 오늘의 우선순위" : "오늘 먼저 볼 일"}</h2>
+        <span className="sec-n num">{brief.total}건</span>
       </div>
-      {!brief.total && <p className="py-2 text-sm text-fg-muted">현재 표시할 우선 업무가 없습니다.</p>}
+      <div className="px-5 max-md:px-4">
+      {!brief.total && <p className="py-4 text-sm text-fg-muted">현재 표시할 우선 업무가 없습니다.</p>}
       <ul className="divide-y divide-line">
-        {brief.items.map((item) => (
+        {brief.items.map((item) => {
+          const why = briefText(item.kind, item.reason);
+          return (
           <li key={item.key} className="flex items-start gap-2 py-3">
             <button className="group flex min-w-0 flex-1 items-start gap-2 text-left" onClick={() => respond(item, "executed")}
               title={item.project_id ? "과제로 이동" : undefined}>
               <span className="mt-1.5 w-2 shrink-0">{item.level === 0 && <Led tone="danger" label="급함" />}</span>
               <span className="min-w-0 flex-1">
-                <ProjectTag id={item.project_id || ""} name={item.project_name || "공통"} className="text-t5 text-fg-muted" />
-                <span className="block truncate text-t4 font-semibold text-fg-strong group-hover:text-accent-strong">{item.title}</span>
-                {item.reason && <span className="mt-0.5 line-clamp-2 break-words text-t4-sub text-fg-secondary">{item.reason}</span>}
+                <span className="flex min-h-5 text-t5 text-fg-muted"><ProjectTagFor id={item.project_id || ""} name={item.project_name || "공통"} title={item.title} /></span>
+                <span className="mt-0.5 line-clamp-2 break-keep text-t4 font-semibold text-fg-strong group-hover:text-accent-strong">{item.title}</span>
+                {why && <span className="mt-0.5 line-clamp-2 break-words text-t4-sub text-fg-secondary">{why}</span>}
               </span>
             </button>
-            <button className="shrink-0 rounded-md px-2 py-1 text-xs text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label={item.title + " 오늘 숨기기"}
+            <button className="shrink-0 rounded-md px-2 py-1 text-xs text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label={`오늘 숨김: ${item.title}`}
               onClick={() => respond(item, "dismissed")}>오늘 숨김</button>
           </li>
-        ))}
+          );
+        })}
       </ul>
-      {drafts}
+      {drafts && <div className="pb-3">{drafts}</div>}
+      </div>
     </section>
   ) : null;
 
@@ -225,30 +249,30 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   // ---------------------------------------------------------------- 오늘의 집중 TASK
   const focus = (
-    <section className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="focus" aria-labelledby="desk-focus-h">
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="desk-focus-h" className="text-t3 text-fg-strong">오늘의 집중 TASK</h2>
-        <span className="num text-t5 text-fg-muted">
+    <section className="panel overflow-hidden" data-desk="focus" aria-labelledby="desk-focus-h">
+      <div className="sec-h">
+        <h2 id="desk-focus-h">오늘의 집중 TASK</h2>
+        <span className="sec-n num">
           {desk.focus_total > desk.focus.length ? `${desk.focus_total}건 중 먼저 볼 ${desk.focus.length}건` : `${desk.focus.length}건`}
         </span>
       </div>
       {desk.focus.length === 0 ? (
-        <div className="mt-2 rounded-xl bg-surface-subtle px-4 py-5" data-desk="focus-empty">
+        <div className="px-5 py-5 max-md:px-4" data-desk="focus-empty">
           <p className="flex items-center gap-2 font-semibold text-fg-strong">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-accent-icon" aria-hidden />오늘의 집중 TASK를 모두 확인했습니다
+            <IconApprove className="h-5 w-5 shrink-0 text-accent-icon" aria-hidden />오늘의 집중 TASK를 모두 확인했습니다
           </p>
           <p className="mt-1 text-sm text-fg-muted">지금 내 담당 단계 · 마감 · 병목이 없습니다. 남은 시간은 AI와 함께 다음 일을 준비해 보세요.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="btn-ghost" onClick={() => askCopilot("이번 주 내 과제 진행을 점검하고 미리 준비할 일을 정리해줘")}>
-              <OpticalAperture size={16} className="text-accent-icon" />이번 주 미리 준비할 일
+              <IconToday className="h-4 w-4" />이번 주 미리 준비할 일
             </button>
             <button type="button" className="btn-ghost" onClick={() => askCopilot("내 분야 최신 기술 동향을 빠르게 조사해줘")}>
-              <Search className="h-4 w-4" aria-hidden />최신 기술 동향 조사
+              <IconResearch className="h-4 w-4" aria-hidden />최신 기술 동향 조사
             </button>
           </div>
         </div>
       ) : (
-        <ol className="divide-y divide-line">
+        <ol className="divide-y divide-line px-5 max-md:px-4">
           {desk.focus.map((c) => <FocusCard key={c.id} c={c} armed={armed === c.id} busy={busy === c.id}
             onProject={() => openPlan(c.project_id)} onRun={(a) => run(c, a)} onDisarm={() => setArmed("")} />)}
         </ol>
@@ -258,17 +282,17 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   // ---------------------------------------------------------------- 참여 과제 GPS + AI 작업함
   const gps = (
-    <section className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="projects" aria-labelledby="desk-gps-h">
-      <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 id="desk-gps-h" className="text-t3 text-fg-strong">참여 과제 GPS</h2>
+    <section className="panel overflow-hidden" data-desk="projects" aria-labelledby="desk-gps-h">
+      <div className="sec-h">
+        <h2 id="desk-gps-h">참여 과제 GPS</h2>
         {desk.projects_total > desk.projects.length && (
-          <span className="num text-t5 text-fg-muted">{desk.projects_total}개 중 {desk.projects.length}개</span>
+          <span className="sec-n num">{desk.projects_total}개 중 {desk.projects.length}개</span>
         )}
       </div>
       {desk.projects.length === 0 ? (
-        <p className="text-sm text-fg-muted">담당 단계나 담당 과제가 아직 없습니다.</p>
+        <p className="px-5 py-4 text-sm text-fg-muted max-md:px-4">담당 단계나 담당 과제가 아직 없습니다.</p>
       ) : (
-        <div className="space-y-2.5">
+        <div className="divide-y divide-line">
           {desk.projects.map((p) => <GpsCard key={p.project_id} p={p} onOpen={() => openPlan(p.project_id)} />)}
         </div>
       )}
@@ -277,7 +301,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   const tray = (
     <div className="relative overflow-hidden rounded-2xl" data-desk="jobs-wrap">
-      <BackgroundJobTray onOpen={onOpen} mobile={mobile} />
+      <BackgroundJobTray onOpen={onOpen} />
       {jobsRunning > 0 && <BorderBeam />}
     </div>
   );
@@ -286,30 +310,32 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   const me = (desk.user?.email || "").toLowerCase();
   const waiting = desk.collab_waiting ?? [];
   const collabBox = collabs.length + waiting.length > 0 ? (
-    <section className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="collabs" aria-labelledby="desk-collab-h">
-      <div className="mb-1 flex flex-wrap items-center gap-2">
-        <h2 id="desk-collab-h" className="text-t3 text-fg-strong">내 답이 필요한 협조 요청</h2>
-        <span className="chip num" data-tone="accent">{collabs.length}</span>
-        <span className="ml-auto text-t5 text-fg-muted">합의되면 일정 · 할 일에 등록</span>
+    <section className="panel overflow-hidden" data-desk="collabs" aria-labelledby="desk-collab-h">
+      <div className="sec-h">
+        <h2 id="desk-collab-h">내 답이 필요한 협조 요청</h2>
+        <span className="sec-n num">{collabs.length}건</span>
+        <span className="sec-note ml-auto">합의되면 일정 · 할 일에 등록</span>
       </div>
+      <div className="px-5 max-md:px-4">
       <ul className="divide-y divide-line">
         {collabs.map((c) => (
-          <CollabCard key={c.id} c={c} me={me} showProject row onOpenProject={() => openPlan(c.project_id)}
+          <CollabCard key={c.id} c={c} me={me} showProject onOpenProject={() => openPlan(c.project_id)}
             onChanged={() => load()} toast={toast} />
         ))}
       </ul>
       {waiting.length > 0 && (
-        <div className="border-t border-line pt-2 text-sm">
+        <div className="border-t border-line pb-3 pt-2 text-sm">
           <h3 className="text-t5 font-semibold text-fg-muted">상대 답변 대기 <span className="num">{waiting.length}</span></h3>
           {waiting.map((c) => <p key={c.id} className="break-keep py-1"><span className="text-fg-strong">{c.title}</span> <span className="text-fg-muted">{c.turn_text}</span></p>)}
         </div>
       )}
+      </div>
     </section>
   ) : null;
 
   if (layout === "next") {
     return (
-      <DeskNow desk={desk} err={err} mobile={mobile} me={me} armed={armed} busy={busy} running={jobsRunning}
+      <DeskNow desk={desk} err={behind} mobile={mobile} me={me} armed={armed} busy={busy} running={jobsRunning}
         onRun={run} onDisarm={() => setArmed("")} onPlan={openPlan} onBrief={respond} reload={load} toast={toast} onProjects={onProjects}
         command={<>{commandBar}{chips}</>} drafts={drafts} gps={desk.projects.length ? gps : null} tray={jobs.length ? tray : null} />
     );
@@ -337,9 +363,11 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
   c: DeskFocusCard; armed: boolean; busy: boolean; onProject: () => void; onRun: (a: DeskAction) => void; onDisarm: () => void;
 }) {
-  const k = DESK_KIND[c.kind] ?? DESK_KIND.stage;
+  const gate = c.ref?.gate_kind, k = deskState(c.kind, c.d_label, c.ref?.alert, gate);
   const ai = c.actions.filter((a) => a.kind !== "handoff");
   const handoff = c.actions.find((a) => a.kind === "handoff");
+  // 칩이 이미 말한 것(승인 대기 · 2일 지남 · 병목)은 오른쪽 날짜와 이유 줄에서 되풀이하지 않는다
+  const why = deskWhy(c.why);
   return (
     <li data-hl={c.id} className="py-4">
       {/* 1줄: 종류 칩 · 과제 · D-day */}
@@ -347,27 +375,27 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
         <span className="chip shrink-0" data-tone={k.tone}>{k.label}</span>
         {c.project_id ? (
           <button type="button" className="min-w-0 truncate text-fg-muted underline-offset-2 hover:text-fg hover:underline" onClick={onProject}
-            title="과제 계획으로 이동">
-            <ProjectTag id={c.project_id} name={c.project_name} />
+            title="과제 계획으로 이동" aria-label={`${c.project_name} 과제 계획으로 이동`}>
+            <ProjectTagFor id={c.project_id} name={c.project_name} title={c.title} />
           </button>
-        ) : <span className="min-w-0 truncate text-fg-muted">{c.project_name}</span>}
-        <span className={`num ml-auto shrink-0 ${overdueLabel(c.d_label) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{c.d_label}</span>
+        ) : c.kind !== "urgent" && <span className="min-w-0 truncate text-fg-muted">{c.project_name}</span>}
+        {k.day && <span className={`num ml-auto shrink-0 ${overdueLabel(c.d_label) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{k.day}</span>}
       </div>
       {/* 2줄: 제목 · 3줄: 이유 */}
-      <p className="mt-1.5 line-clamp-2 break-keep text-t3 text-fg-strong">{c.title}</p>
-      {c.why && <p className="mt-0.5 line-clamp-2 break-keep text-t4-sub text-fg-muted">{c.why}</p>}
+      <p className="mt-1.5 line-clamp-2 break-keep text-t3 text-fg-strong">{deskTitle(c.title)}</p>
+      {why && <p className="mt-0.5 line-clamp-2 break-keep text-t4-sub text-fg-muted">{why}</p>}
       {/* 4줄: 완료 시 → 다음 단계 */}
       {c.handoff && (
         <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-accent-soft px-2.5 py-1 text-xs text-accent" data-handoff>
-          <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{c.kind === "gate" ? "승인 시" : "완료 시"} → {handoffTarget(c.handoff.text)}</span>
+          <IconNext className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span className="line-clamp-2 break-keep">{c.kind === "gate" ? gateLead(gate) : "완료 시"} {handoffTarget(c.handoff.text)}</span>
         </p>
       )}
       {/* 5줄: AI 버튼 + 단계 완료 · 다음 전환(두 번 눌러 확인) */}
       {c.actions.length > 0 && (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           {ai.map((a) => {
-            const Icon = DESK_ICON[a.kind] ?? OpticalAperture;
+            const Icon = DESK_ICON[a.kind] ?? taskIcon(a.kind);
             return (
               <button key={a.kind + a.label} type="button" className="btn-ghost" onClick={() => onRun(a)}
                 title={a.kind === "open" ? "과제로 이동" : "코파일럿에 맡기기"}>
@@ -395,37 +423,37 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
   const mine = stages.filter((s) => s.mine).map((s) => s.seq);
   const pct = p.has_plan && p.total ? Math.round(((p.done || 0) / p.total) * 100) : 0;
   return (
-    <SpotlightCard onClick={onOpen} className="px-4 py-3">
+    <SpotlightCard row onClick={onOpen} className="px-5 py-4 max-md:px-4">
       <div className="flex w-full items-start gap-3">
       <ProjectThumb id={p.project_id} size={48} className="mt-0.5" />
-      <div data-gps-card={p.project_id} className="flex min-w-0 flex-1 flex-col gap-2 text-left">
+      <div data-gps-card={p.project_id} className="flex min-w-0 flex-1 flex-col gap-1.5 text-left">
         <span className="flex w-full items-baseline justify-between gap-2">
           <span className="min-w-0 line-clamp-2 break-keep text-t4 font-semibold text-fg-strong">{p.project_name}</span>
           {p.has_plan && <span className="num shrink-0 text-sm font-semibold text-fg-strong">{pct}%</span>}
         </span>
         {p.has_plan ? (
           <>
-            <span className="flex min-w-0 items-center gap-1.5 text-t4-sub text-fg-secondary">
-              <Flag className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />
-              <span className="truncate">최종 산출물 · {p.final_deliverable || "미기재"}</span>
-            </span>
-            {/* 9.18 단계 막대: 완료 · 현재(12px, 막힘이면 빗금) · 남은 칸, 내 단계는 칸 위 점 */}
-            <span className="seg-wrap w-full pt-1.5" role="img" aria-label={`단계 ${p.total}개 중 ${p.done}개 완료${cur ? `, 현재 ${cur.seq}단계` : ""}${mine.length ? `, 내 단계 ${mine.join(" · ")}` : ""}`}>
+            {/* 과제 계기판의 작은 모습(instruments.css 7절): 지나온 길 · 지금 자리의 광점, 진한 점은 내 담당 단계 */}
+            <span className="seg-wrap w-full" role="img" aria-label={`단계 ${p.total}개 중 ${p.done}개 완료${cur ? `, 현재 ${cur.seq}단계` : ""}${mine.length ? `, 내 단계 ${mine.join(" · ")}` : ""}`}>
               {stages.map((s) => (
-                <span key={s.stage_id} title={`${s.seq}단계 · ${s.title}${s.mine ? " (내 단계)" : ""}`} className="seg-cell relative"
-                  data-status={s.status === "done" ? "done" : s.status === "blocked" ? "conflict" : s.is_current ? "in_progress" : "todo"}
-                  data-current={s.is_current || undefined}>
-                  {s.mine && <span aria-hidden className="absolute -top-2 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-fg-strong" />}
-                </span>
+                <span key={s.stage_id} title={`${s.seq}단계 · ${s.title}${s.mine ? " (내 단계)" : ""}`} className="seg-cell"
+                  data-status={s.status === "done" ? "done" : s.status === "blocked" ? "blocked" : s.is_current ? "in_progress" : "todo"}
+                  data-current={s.is_current || undefined} data-mine={s.mine || undefined} />
               ))}
             </span>
-            <span className="flex min-w-0 items-center gap-1.5 text-t5 text-fg-muted">
-              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="truncate">
-                {cur ? `${cur.seq}단계 · ${cur.title}${cur.mine ? " · 내 담당" : ""}` : "전체 단계 완료"}
-                {!p.agreed && " · 계획 협의 중"}
+            <span className="flex min-w-0 items-baseline justify-between gap-3 text-t4-sub">
+              <span className="min-w-0 break-keep text-fg">
+                {cur ? <><span className="num text-fg-muted">{cur.seq}단계</span> {cur.title}</> : "전체 단계 완료"}
+                {!p.agreed && <span className="text-fg-muted"> · 계획 협의 중</span>}
               </span>
+              {mine.length > 0 && <span className="shrink-0 text-t5 text-fg-muted">{cur?.mine ? <span className="font-semibold text-accent">내 담당</span> : <>내 단계 <span className="num">{mine.join(" · ")}</span></>}</span>}
             </span>
+            {p.final_deliverable && (
+              <span className="flex min-w-0 items-start gap-1.5 text-t5 text-fg-muted">
+                <IconStage className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /><span className="sr-only">최종 산출물</span>
+                <span className="line-clamp-2 min-w-0 break-keep">{p.final_deliverable}</span>
+              </span>
+            )}
           </>
         ) : (
           <span className="text-sm text-fg-muted">트랙 단계로 진행 중 · {p.lifecycle_stage === "IDEA" ? "아이디어방" : "정식 과제"}</span>

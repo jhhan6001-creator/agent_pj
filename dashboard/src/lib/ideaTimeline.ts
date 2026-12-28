@@ -1,6 +1,6 @@
 // Platform 1.23.0: 아이디어 발전 과정(시간순 팀 기록)
 //  서버가 준 시각만 쓴다 — 의견 작성(created_at), AI 정리 완료(digested_at), 제안서 요청(created_at), 초안 완성·실패(finished_at).
-//  · 발의 · 정식 과제 전환 시각은 API에 없으므로 만들지 않는다.
+//  · 정식 과제로 바뀐 시각은 API에 없으므로 만들지 않는다.
 //  · 제안서 요청에 담긴 의견은 「요청에 보냄」으로만 적는다(초안이 실제로 그 의견을 반영했는지는 알 수 없다).
 //  · 같은 데이터를 다시 불러와도 항목 키가 같아 중복되지 않는다.
 //  순수 함수만 둔다(node --experimental-strip-types 로 바로 시험할 수 있게 type import 만 사용).
@@ -66,12 +66,4 @@ export function buildIdeaTimeline(room: { notes: IdeaNote[]; drafts: IdeaDraft[]
   }
   const order: Record<TimelineKind, number> = { note: 0, digest: 1, request: 2, draft: 3, "draft-error": 3 };
   return [...out.values()].sort((x, y) => time(x.at) - time(y.at) || order[x.kind] - order[y.kind] || x.key.localeCompare(y.key));
-}
-
-/** 「12.16 09:26」 형식(사용자 기기 시간대) */
-export function stamp(at: string): string {
-  const d = new Date(at);
-  if (Number.isNaN(d.getTime())) return "";
-  const p = (x: number) => String(x).padStart(2, "0");
-  return `${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }

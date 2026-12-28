@@ -451,7 +451,7 @@ def test_copilot_chat_registers_watch_directive_and_injects_profile(api):
     assert detect_watch_directive("회의 일정 알려줘") is None
     res = c.post("/api/copilot/chat", headers=KIM_H,
                  json={"message": "앞으로 칫솔 기구 방수 건 올라오면 알려줘", "view_context": {"route": "home"}})
-    assert "상시 관심 지시로 등록해 두었어요" in res.text
+    assert "내 관심 지시로 등록했습니다" in res.text  # 4.30.0 (ADR 050): 화면의 말투(합니다)와 「내 관심 · 지시사항」 이름에 맞춤
     assert [d["raw_text"] for d in e.proactive_store.list_directives(KIM)] == ["앞으로 칫솔 기구 방수 건 올라오면 알려줘"]
     ctx = CopilotCtx(email=KIM, role="member", display_name="김연구", discipline="", can=lambda _p: True,
                      visible=visible_public, projects=[])

@@ -320,6 +320,7 @@ class DailyAssistant:
                     "project_name": proj_names.get(bn["project_id"], bn["project_id"]),
                     "d_label": bn.get("d_label", "D+0"),
                     "status": bn["status"],
+                    "alert": bn.get("alert", ""),
                     "expected_resolve_date": bn.get("expected_resolve_date", ""),
                 })
 

@@ -25,6 +25,12 @@ export function focusPageTitle(): void {
   el.focus({ preventScroll: true });
 }
 
+/** 제자리에서 펼친 입력 칸의 첫 칸으로. 휴대폰은 가상 키보드가 화면을 덮으므로 사람이 칸을 누를 때 연다 */
+export function focusFirstField(box: HTMLElement | null): void {
+  if (window.matchMedia("(pointer: coarse)").matches) return;
+  box?.querySelector<HTMLElement>("textarea, select, input:not([type=file])")?.focus({ preventScroll: true });
+}
+
 export function useDialogFocus(ref: RefObject<HTMLElement | null>, opts: { enabled?: boolean; onEscape?: () => void; trap?: boolean; fallback?: string } = {}) {
   const { enabled = true, trap = true } = opts;
   const escRef = useRef(opts.onEscape);

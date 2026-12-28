@@ -60,7 +60,8 @@ def test_engineering_studio_sandboxed():
     st = read("components/EngineeringStudio.tsx")
     assert 'sandbox="allow-scripts allow-downloads"' in st
     assert "allow-same-origin" not in st
-    assert "TransformWrapper" in st
+    # 4.30.0: 확대 · 이동 칸은 회로 탭과 함께 쓰는 SheetStage 한 곳에 있다
+    assert "<SheetStage" in st and "TransformWrapper" in read("components/SheetStage.tsx")
     studio = read("pages/ArtifactStudio.tsx")
     assert "<EngineeringStudio" in studio and "isLabSheet" in studio
 

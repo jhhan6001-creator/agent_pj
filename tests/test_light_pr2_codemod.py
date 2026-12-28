@@ -66,13 +66,16 @@ def test_pr2_hand_fixes():
     shell = (src / "layouts" / "AppShell.tsx").read_text(encoding="utf-8")
     assert "border-r border-line bg-sidebar" in shell and "theme(colors." not in shell
     gc = (src / "components" / "GlobalCopilot.tsx").read_text(encoding="utf-8")
-    assert "bg-warn-tint px-1 text-meta font-bold text-warn ring-1 ring-inset ring-warn-icon/30" in gc
+    # 4.30.0 (ADR 050): 제안 개수는 경고가 아니라 새로 온 것이라 호박 대신 청록 배지. PC · 휴대폰이 스타일 한 곳(.corner-n)을 함께 쓴다
+    badge = next(ln for ln in (src / "styles" / "instruments.css").read_text(encoding="utf-8").split("\n") if ln.startswith(".corner-n {"))
+    assert "corner-n" in gc and "color: rgb(var(--c-accent-strong))" in badge and "background-color: rgb(var(--c-accent-soft))" in badge
     assert "text-zinc-950" not in gc
     studio = (src / "pages" / "ArtifactStudio.tsx").read_text(encoding="utf-8")
-    assert "text-black" not in studio and "bg-warn-tint px-1 text-meta text-warn" in studio
-    for rel in ("components/AiQuickSheet.tsx", "components/SessionExpiredBanner.tsx"):
-        t = (src / rel).read_text(encoding="utf-8")
-        assert "bg-[#1A0B0E]" not in t and "bg-danger-tint" in t, rel
+    # 4.30.0 (ADR 050): 달라진 장은 주의할 일이 아니라 바뀐 자리라 청록(변경점 검토의 표시와 같은 색)
+    assert "text-black" not in studio and "bg-accent-soft px-1 text-meta text-accent-strong" in studio
+    # 4.30.0 (ADR 050): 휴대폰 시트의 로그인 만료는 붉은 바탕 대신 다른 알림과 같은 줄(■ 로그인 만료 · 다시 로그인)로 바뀌었다
+    banner = (src / "components" / "SessionExpiredBanner.tsx").read_text(encoding="utf-8")
+    assert "bg-[#1A0B0E]" not in banner and "bg-danger-tint" in banner
     raw = re.compile(r"\b(?:bg|border|text|ring|accent)-(?:rose|amber|emerald|orange|indigo|zinc|ink)-\d+")
     for p in _src_files():
         if "components/office" in p.as_posix():
@@ -96,8 +99,12 @@ def test_dark_state_text_final_values():
 
 
 def test_status_pill_tone_survives_codemod():
-    """StatusPill 이 클래스 문자열로 상태 색을 고르던 정규식이 새 이름을 본다(옛 색 이름 판별 금지)."""
+    """단계 상태의 색을 클래스 문자열로 판별하지 않는다(옛 색 이름 판별 금지)."""
     ui = (DASH / "src" / "components" / "ui.tsx").read_text(encoding="utf-8")
-    # 4.12.3(PR-3)부터는 클래스 문자열 대신 STATUS_META 의 tone 필드로 고른다
-    assert 'm.tone === "danger" ? "stop"' in ui and 'm.tone === "warn" ? "warn"' in ui and 'm.tone === "ok" ? "ok"' in ui
-    assert "/rose/.test" not in ui and "/emerald/.test" not in ui
+    # 4.30.0(ADR 050): StatusPill 은 지웠다. 멈춤 · 보완 · 작업 중의 표시와 색은 lib/bench 의 say 한 곳에서 고른다
+    say = (DASH / "src" / "lib" / "bench.ts").read_text(encoding="utf-8")
+    assert 'tone: "danger", shape: "stop"' in say and 'tone: "warn", shape: "warn"' in say and 'tone: "run", shape: "run"' in say
+    run = (DASH / "src" / "lib" / "runView.ts").read_text(encoding="utf-8")
+    assert 'case "failed": return say.stop(' in run and 'case "rejected": return say.care(' in run and "say.live(" in run
+    for src in (ui, say, run):
+        assert "/rose/.test" not in src and "/emerald/.test" not in src

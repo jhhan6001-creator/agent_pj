@@ -176,9 +176,6 @@ export interface AnnualRow {
 }
 export interface AnnualPlan { year: number; today: string; rows: AnnualRow[]; summary: { total: number; active: number; done: number; delayed: number }; people?: Record<string, string>; can_edit?: boolean }
 
-// v0.61: 실패·중단·비용 차단된 실행은 [이 단계부터 재시도] 가능
-export const RETRYABLE_RUN = ["error", "cancelled", "blocked", "interrupted", "failed"];
-
 export interface ExecEvent {
   type: "execution";
   id: number;
@@ -243,6 +240,9 @@ export interface RunInfo {
   started_at: string;
   finished_at: string | null;
   plan?: any;
+  /** 4.29.0: 이 실행을 시킨 사람 */
+  requested_by?: string;
+  requested_name?: string;
 }
 
 export interface FlowNodeData {
@@ -277,6 +277,8 @@ export interface DiffRow {
   target_label: string;
   status: "OK" | "WARNING" | "CONFLICT";
   note: string;
+  /** 추정 ÷ 목표. 둘 다 수로 읽힐 때만 온다(4.30.0) */
+  ratio?: number | null;
 }
 
 export interface SpecDiff {
@@ -361,10 +363,12 @@ export interface FwRun { id: string; board: string; source_id: string; status: "
     target: { status: string; code?: string; verification_badge?: string; flash_bytes?: number; ram_bytes?: number; flash_delta_bytes?: number | null;
       ram_delta_bytes?: number | null; memory_fits?: boolean; log_tail?: string; files?: Record<string, { name: string; sha256: string; bytes: number }> };
     bench: { status: string }; bundle?: { name: string; entries: string[] }; error?: string } }
-export interface FwHome { boards: FwBoard[]; sources: FwSource[]; runs: FwRun[]; parts: string[]; functions: string[]; tools: Record<string, string> }
-// Platform 4.24.0: 회로 모듈 부품 추천
+export interface FwHome { boards: FwBoard[]; sources: FwSource[]; runs: FwRun[]; parts: string[]; functions: string[]; tools: Record<string, string>;
+  part_memory?: Record<string, { flash_kb: number | null; ram_kb: number | null }> }
+// Platform 4.24.0: 회로 모듈 부품 추천. 4.30.0: 표에 적을 값(text) · 요구(need) · 덧붙일 말(note)이 따로 온다
+export interface PartCheck { name: string; status: "pass" | "fail" | "need_data"; detail: string; text?: string; need?: string; note?: string }
 export interface PartPick { mpn: string; manufacturer: string; approval: string; approval_label: string; status: "fit" | "excluded" | "need_data";
-  reasons: string[]; checks: { name: string; status: string; detail: string }[]; loss_W: number | null; footprint: string; height_mm: number | null;
+  reasons: string[]; checks: PartCheck[]; loss_W: number | null; footprint: string; height_mm: number | null;
   supply: { price_krw: number | null; price_qty: number | null; stock: number | null; lead_weeks: number | null; checked_at: string };
   evidence: { datasheet: string; page: number | null } }
 export interface PartRole { recommended: PartPick | null; alternatives: PartPick[]; excluded: PartPick[]; need_data: PartPick[]; empty: boolean;
@@ -472,7 +476,7 @@ export interface ConnectStatus {
     accounts?: Partial<Record<LocalProvider, Pick<ConnectAccount,"account"|"plan"|"logged_in"|"checked_at"> & {
       installed?: boolean | null; usage?: {group: string; window:"5h"|"weekly"; remaining:number; resets_at:string; observed_at?:string}[];
     }>>;
-    ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean; /** 4.27.0: 한 번에 설치하는 공급자 목록 */ batch?: LocalProvider[] } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number;
+    ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean; /** 4.27.0: 한 번에 설치하는 공급자 목록 */ batch?: LocalProvider[]; /** 실패한 까닭 */ failure?: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number;
     /** 1.17.0: 이 기기에 로그인된 구독 · 마지막으로 AX 작업을 마친 시각(초, 없으면 0) */
     logins?: Partial<Record<LocalProvider, boolean>>; last_used?: number }[];
   /** Platform 1.8.0: 사용자가 누른 응답 확인 결과 (공급자별 마지막 1건) */
@@ -507,14 +511,14 @@ export interface BriefingItem {
   id: number | string; item_type: string; title: string; project_id: string; project_name: string; due_date: string;
   d_label: string; delta_days: number | null; status: string; owner_discipline: string; notes: string; source: string;
 }
-export interface BriefingAction { priority: "P0_OVERDUE" | "P1_TODAY" | "P1_GATE" | "P2_BOTTLENECK" | "P3_UPCOMING" | string; label: string; project: string; ref_id: string | number }
+export interface BriefingAction { priority: "P0_URGENT" | "P0_OVERDUE" | "P1_TODAY" | "P1_GATE" | "P2_BOTTLENECK" | "P3_UPCOMING" | string; label: string; project: string; ref_id: string | number }
 export interface DailyBriefing {
   date: string;
   user: { email: string; name: string; discipline: string; role: string };
-  counts: { overdue: number; due_today: number; upcoming_7d: number; unscheduled: number; bottlenecks: number; pending_gates: number };
+  counts: { urgent_tasks?: number; overdue: number; due_today: number; upcoming_7d: number; unscheduled: number; bottlenecks: number; pending_gates: number };
   priority_actions: BriefingAction[];
   overdue: BriefingItem[]; due_today: BriefingItem[]; upcoming: BriefingItem[]; unscheduled: BriefingItem[];
-  bottlenecks: { id: number; title: string; project_id: string; project_name: string; d_label: string; status: string; expected_resolve_date: string }[];
+  bottlenecks: { id: number; title: string; project_id: string; project_name: string; d_label: string; status: string; alert?: string; expected_resolve_date: string }[];
   pending_gates: { project_id: string; project_name: string; gate_kind: string }[];
   briefing_markdown?: string;
 }
@@ -820,6 +824,11 @@ export interface Library {
 }
 export interface ShareResult {
   token: string; url: string; title: string; expires_at: string; artifact_ids: string[]; removed_sensitive_lines: number;
+}
+/** 보고서 문장 하나와 그 원문: 수치를 원문과 견준 결과(status)는 ClaimBadge 가 그린다 */
+export interface Claim {
+  text: string; page?: number; source_page?: number; status?: string; source_doc?: string; sha?: string; bbox?: number[];
+  value?: string; unit?: string; original?: string; original_unit?: string;
 }
 export interface ShareRow {
   token: string; url: string; title: string; artifact_ids: string[]; project_id: string; created_by: string;
@@ -1183,7 +1192,7 @@ export interface UrgentAiRec {
 }
 export interface BriefItem {
   key: string; kind: string; project_id: string; project_name: string; title: string;
-  reason: string; level: number; tab: string; highlight: string;
+  reason: string; level: number; tab: string; highlight: string; alert?: string; gate_kind?: string;
 }
 export interface MorningDesk {
   assistant_brief?: {items: BriefItem[]; draft: string; weekly: string; total: number};
@@ -1194,13 +1203,8 @@ export interface MorningDesk {
 }
 
 export const DISCIPLINE_LABEL: Record<string, string> = { lead: "팀장", planner: "기획", hw: "회로", fw: "펌웨어", me: "기구" };
-export const DISCIPLINE_COLOR: Record<string, string> = {
-  // v0.7: 직군 색 배지 대신 단색 (Anti-Slop)
-  lead: "border-line-control text-fg", planner: "border-line-strong text-fg-secondary", hw: "border-line-strong text-fg-secondary",
-  fw: "border-line-strong text-fg-secondary", me: "border-line-strong text-fg-secondary",
-};
 
-export const SESSION_EXPIRED = "로그인 세션이 만료되었거나 연결이 끊겼습니다. 새로고침(F5) 후 다시 시도하세요.";
+export const SESSION_EXPIRED = "로그인 세션이 만료되었거나 연결이 끊겼습니다. 화면을 새로 고친 뒤 다시 시도하세요.";
 
 // v0.6: 팀장이 이 PC 에서 '팀원 화면 미리보기'를 켜면 X-Dev-Role 헤더를 붙인다 (서버는 이 PC 직접 접속일 때만 인정)
 export const DEV_ROLE_KEY = "rdax.devRole";
@@ -1250,6 +1254,14 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** 목록을 받는 조회. 꼭 있어야 할 칸(need)이 빠진 답은 실패로 넘긴다. 칸 이름을 적지 않으면 답 자체가 목록이어야 한다.
+ *  서버와 화면의 판이 잠깐 어긋난 사이에 모양이 다른 답이 와도 그리다 멈추지 않고, 화면마다 있는 「불러오지 못했습니다」가 받는다 (4.30.0) */
+async function load<T>(url: string, ...need: (keyof T & string)[]): Promise<T> {
+  const d = await req<T>("GET", url);
+  if (need.length ? !!d && need.every((k) => d[k] != null) : Array.isArray(d)) return d;
+  throw new Error("서버 답을 읽지 못했습니다. 화면을 새로 고친 뒤 다시 시도하세요.");
+}
+
 const enc = encodeURIComponent;
 
 // v0.62: 관리자 화면 [테스트 항목 포함] 토글 (이 브라우저에만 저장). 기본은 테스트/목업 데이터 숨김.
@@ -1286,35 +1298,35 @@ async function sendFile<T>(url: string, file: Blob, name: string): Promise<T> {
 
 export const api = {
   // ---- 4.29.0 과제 썸네일 · 변경 이력 · 지금 누가
-  thumb: (projectId: string) => req<ThumbState>("GET", `/api/projects/${enc(projectId)}/thumb`),
+  thumb: (projectId: string) => load<ThumbState>(`/api/projects/${enc(projectId)}/thumb`, "past"),
   uploadThumb: (projectId: string, image: Blob) => sendFile<{ thumb: ThumbImage | null }>(`/api/projects/${enc(projectId)}/thumb`, image, "thumb.jpg"),
   /** 전에 쓰던 그림으로 (빈 값 = 기본 그림) */
   restoreThumb: (projectId: string, sha: string) => req<{ thumb: ThumbImage | null }>("POST", `/api/projects/${enc(projectId)}/thumb/use`, { sha }),
   changes: (q: ChangeQuery) => {
     const p = new URLSearchParams();
     Object.entries(q).forEach(([k, v]) => { if (v) p.set(k, String(v)); });
-    return req<ChangePage>("GET", `/api/changes?${p}`);
+    return load<ChangePage>(`/api/changes?${p}`, "items");
   },
   change: (id: number) => req<ChangeRow>("GET", `/api/changes/${id}`),
-  earlierChanges: (projectId: string) => req<{ items: EarlierRow[] }>("GET", `/api/projects/${enc(projectId)}/changes/earlier`),
-  teamNow: (viewing: string) => req<{ people: TeamNowPerson[]; everyone: boolean }>("GET", `/api/team/now?viewing=${enc(viewing)}`),
+  earlierChanges: (projectId: string) => load<{ items: EarlierRow[] }>(`/api/projects/${enc(projectId)}/changes/earlier`, "items"),
+  teamNow: (viewing: string) => load<{ people: TeamNowPerson[]; everyone: boolean }>(`/api/team/now?viewing=${enc(viewing)}`, "people"),
   refinement: (project: string, artifact: string) =>
-    req<RefinementLog>("GET", `/api/projects/${enc(project)}/artifacts/${enc(artifact)}/refinement`),
+    load<RefinementLog>(`/api/projects/${enc(project)}/artifacts/${enc(artifact)}/refinement`, "rounds"),
   health: () => req<Health>("GET", "/api/health"),
   // ---- 1.16.0 · Engine 2.5 / 2.6 화면 연결
-  dailyBriefing: () => req<DailyBriefing>("GET", "/api/me/daily-briefing"),
+  dailyBriefing: () => load<DailyBriefing>("/api/me/daily-briefing", "counts", "priority_actions"),
   captureIntent: (text: string, project_id = "") => req<IntentCapture>("POST", "/api/me/intent/capture", { text, project_id }),
-  monitorUsers: () => req<MonitorUsers>("GET", "/api/admin/monitor/users"),
+  monitorUsers: () => load<MonitorUsers>("/api/admin/monitor/users", "users", "summary", "access_policy"),
   designateAdmin: (email: string, is_admin: boolean) =>
     req<{ ok: boolean }>("POST", `/api/admin/users/${enc(email)}/designate-admin`, { is_admin }),
-  monitorOverview: (days = 30) => req<MonitorOverview>("GET", `/api/admin/monitor/overview?days=${days}`),
-  monitorApiUsage: (days = 30) => req<ApiUsage>("GET", `/api/admin/monitor/api-usage?days=${days}`),
-  monitorUnderutilized: (days = 30) => req<Underutilized>("GET", `/api/admin/monitor/underutilized?days=${days}`),
+  monitorOverview: (days = 30) => load<MonitorOverview>(`/api/admin/monitor/overview?days=${days}`, "storage", "multimodal_assets", "knowledge_pipeline", "benchmark", "pipeline_health"),
+  monitorApiUsage: (days = 30) => load<ApiUsage>(`/api/admin/monitor/api-usage?days=${days}`, "budget_guard", "today_shared", "period_shared", "period_personal_offload", "by_provider", "daily_series"),
+  monitorUnderutilized: (days = 30) => load<Underutilized>(`/api/admin/monitor/underutilized?days=${days}`, "utilization_scoreboard", "recommendations"),
   benchmarkRun: () => req<{ total_score: number; max_score: number; project_id: string }>("POST", "/api/admin/benchmark/run"),
   recursiveImprove: () => req<{ promoted_rules_count: number; [k: string]: any }>("POST", "/api/admin/recursive-improve", { run_benchmark: true }),
 
   me: () => req<Me>("GET", "/api/me"),
-  projects: () => req<Project[]>("GET", `/api/projects?${testQ()}`),
+  projects: () => load<Project[]>(`/api/projects?${testQ()}`),
   command: (projectId: string, message: string, projectName?: string) =>
     req<{ status: string; thread_id: string }>("POST", `/api/projects/${enc(projectId)}/command`, {
       message,
@@ -1331,7 +1343,7 @@ export const api = {
   retryRun: (projectId: string, runId: string) => req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/retry`),
   rerun: (projectId: string, runId: string, taskId: string) =>
     req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/tasks/${enc(taskId)}/rerun`),
-  specDiff: (projectId: string) => req<SpecDiff>("GET", `/api/projects/${enc(projectId)}/spec-diff`),
+  specDiff: (projectId: string) => load<SpecDiff>(`/api/projects/${enc(projectId)}/spec-diff`, "charter", "rows"),
   // 4.24.0: 부품 추천
   partLibrary: () => req<PartLibrarySummary>("GET", "/api/parts/library"),
   uploadPartLibrary: async (file: File) => {
@@ -1351,7 +1363,7 @@ export const api = {
   recommendParts: (projectId: string, body: Record<string, any>) =>
     req<PartRecommendation>("POST", `/api/projects/${enc(projectId)}/parts/recommend`, body),
   // 4.23.0: 펌웨어 검증 빌드
-  fwHome: (projectId: string) => req<FwHome>("GET", `/api/projects/${enc(projectId)}/fw`),
+  fwHome: (projectId: string) => load<FwHome>(`/api/projects/${enc(projectId)}/fw`, "boards", "sources", "runs"),
   setFwBoard: (projectId: string, body: { board: string; mcu_part: string; bindings: FwBinding[]; pc_tests_allowed?: boolean }) =>
     req<FwBoard>("PUT", `/api/projects/${enc(projectId)}/fw/boards`, body),
   uploadFwSource: async (projectId: string, file: File, board: string, revision: string) => {
@@ -1377,7 +1389,7 @@ export const api = {
   fwRun: (projectId: string, runId: string) => req<FwRun>("GET", `/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}`),
   fwBundleUrl: (projectId: string, runId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}/bundle`,
   // 4.22.0: 설계함
-  designBox: (projectId: string) => req<DesignBoxData>("GET", `/api/projects/${enc(projectId)}/design-box`),
+  designBox: (projectId: string) => load<DesignBoxData>(`/api/projects/${enc(projectId)}/design-box`, "files", "pairs", "rules"),
   uploadDesignFile: async (projectId: string, file: File, kind: string, board: string, revision: string) => {
     const fd = new FormData();
     fd.append("file", file);
@@ -1400,7 +1412,7 @@ export const api = {
     req<{ file: DesignFile }>("PUT", `/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/units`, { units }),
   setDesignRules: (projectId: string, board: string, rules: Partial<DesignRules>) =>
     req<{ board: string; rules: DesignRules; set_by: string; set_at: string }>("PUT", `/api/projects/${enc(projectId)}/design-box/rules`, { board, ...rules }),
-  designPair: (projectId: string, pairId: string) => req<DesignPairDetail>("GET", `/api/projects/${enc(projectId)}/design-box/pairs/${enc(pairId)}`),
+  designPair: (projectId: string, pairId: string) => load<DesignPairDetail>(`/api/projects/${enc(projectId)}/design-box/pairs/${enc(pairId)}`, "pair", "result", "comments", "reviews"),
   makeDesignPair: (projectId: string, pcbId: string, mechId: string) =>
     req<DesignPairDetail>("POST", `/api/projects/${enc(projectId)}/design-box/pairs`, { pcb_id: pcbId, mech_id: mechId }),
   setDesignAlignment: (projectId: string, pairId: string, choice: DesignAlignCandidate | null) =>
@@ -1418,7 +1430,7 @@ export const api = {
     req<RevisionDiff>("GET", `/api/projects/${enc(projectId)}/artifacts/${enc(artifactId)}/changes?base=${enc(base)}`),
   markRevisionRead: (projectId: string, artifactId: string, base: string, key: string, read: boolean) =>
     req<{ read_keys: string[] }>("PUT", `/api/projects/${enc(projectId)}/artifacts/${enc(artifactId)}/changes/${enc(key)}/read`, { base, read }),
-  artifacts: (projectId: string) => req<ArtifactBundle>("GET", `/api/projects/${enc(projectId)}/artifacts`),
+  artifacts: (projectId: string) => load<ArtifactBundle>(`/api/projects/${enc(projectId)}/artifacts`, "artifacts", "files", "slides"),
   approve: (projectId: string) =>
     req<{ status: string; slack_notified: boolean; slack_delivery?: SlackDelivery }>("POST", `/api/projects/${enc(projectId)}/gate/approve`),
   revise: (projectId: string, feedback: string) =>
@@ -1432,10 +1444,10 @@ export const api = {
   retryNotification: (id: string) => req<SlackDelivery>("POST", `/api/notifications/${enc(id)}/retry`),
   decideEvidenceRevision: (id: string, decision: "correction" | "separate") =>
     req<{ id: string; status: string }>("POST", `/api/evidences/revisions/${enc(id)}`, { decision }),
-  ragDocs: () => req<RagDoc[]>("GET", `/api/rag/documents?${testQ()}`),
+  ragDocs: () => load<RagDoc[]>(`/api/rag/documents?${testQ()}`),
   ragDelete: (d: RagDoc) =>
     req("DELETE", `/api/rag/documents/${enc(d.source_file)}?tier=${enc(d.tier)}&project_id=${enc(d.project_id)}`),
-  rules: () => req<Rule[]>("GET", "/api/rules"),
+  rules: () => load<Rule[]>("/api/rules"),
   addRule: (domain: string, rule_text: string, source_project_id = "") =>
     req<Rule>("POST", "/api/rules", { domain, rule_text, source_project_id }),
   approveRule: (id: string) => req<Rule>("POST", `/api/rules/${enc(id)}/approve`),
@@ -1443,36 +1455,36 @@ export const api = {
   costs: (days = 30) => req<Costs>("GET", `/api/telemetry/costs?days=${days}`),
   // ---- v0.6
   authMe: () => req<AuthMe>("GET", "/api/auth/me"),
-  flow: (projectId: string) => req<Flow>("GET", `/api/projects/${enc(projectId)}/flow`),
+  flow: (projectId: string) => load<Flow>(`/api/projects/${enc(projectId)}/flow`, "stages"),
   teamPulse: (days = 7) => req<TeamPulse>("GET", `/api/team-pulse?days=${days}`),
   milestones: (projectId = "", includeDone = false) =>
-    req<Milestones>("GET", `/api/milestones?project_id=${enc(projectId)}&include_done=${includeDone}`),
+    load<Milestones>(`/api/milestones?project_id=${enc(projectId)}&include_done=${includeDone}`, "meetings", "milestones"),
   createItem: (body: Partial<MMItem> & { item_type: string; title: string }) => req<MMItem>("POST", "/api/milestones", body),
   updateItem: (id: string, body: Partial<MMItem>) => req<MMItem>("PATCH", `/api/milestones/${enc(id)}`, body),
   deleteItem: (id: string) => req("DELETE", `/api/milestones/${enc(id)}`),
-  library: (projectId = "", group = "") => req<Library>("GET", `/api/library?project_id=${enc(projectId)}&group=${enc(group)}`),
+  library: (projectId = "", group = "") => load<Library>(`/api/library?project_id=${enc(projectId)}&group=${enc(group)}`, "items", "groups", "counts"),
   setArtifactMeta: (id: string, body: { sub_category?: string; visibility?: string }) =>
     req<{ artifact_id: string; sub_category: string; visibility: string }>("PATCH", `/api/artifacts/${enc(id)}/meta`, body),
   createShare: (artifact_ids: string[], share_title: string, expire_days = 7, include_summary = true) =>
     req<ShareResult>("POST", "/api/artifacts/share", { artifact_ids, share_title, expire_days, include_summary }),
-  shares: () => req<ShareRow[]>("GET", "/api/artifacts/shares"),
+  shares: () => load<ShareRow[]>("/api/artifacts/shares"),
+  claims: (projectId: string, artifactId: string) => load<{ claims: Claim[] }>(`/api/projects/${enc(projectId)}/artifacts/${enc(artifactId)}/claims`, "claims"),
   revokeShare: (token: string) => req("DELETE", `/api/artifacts/shares/${enc(token)}`),
-  ragStats: (sync = true) => req<RagStats>("GET", `/api/admin/rag/stats?sync=${sync}&${testQ()}`),
+  ragStats: (sync = true) => load<RagStats>(`/api/admin/rag/stats?sync=${sync}&${testQ()}`, "cells", "tiers", "total"),
   ragCatalog: (tier = "", category = "", status = "") =>
-    req<RagCatalogDoc[]>("GET", `/api/admin/rag/documents?tier=${enc(tier)}&category=${enc(category)}&status=${enc(status)}&${testQ()}`),
-  ragChunks: (docId: string) => req<RagChunk[]>("GET", `/api/admin/rag/documents/${enc(docId)}/chunks`),
+    load<RagCatalogDoc[]>(`/api/admin/rag/documents?tier=${enc(tier)}&category=${enc(category)}&status=${enc(status)}&${testQ()}`),
+  ragChunks: (docId: string) => load<RagChunk[]>(`/api/admin/rag/documents/${enc(docId)}/chunks`),
   ragUpdateChunk: (docId: string, chunkId: string, text: string) =>
     req("PUT", `/api/admin/rag/documents/${enc(docId)}/chunks/${enc(chunkId)}`, { corrected_text: text }),
   ragAction: (docId: string, action: "quarantine" | "restore" | "delete_permanent") =>
     req<any>("POST", `/api/admin/rag/documents/${enc(docId)}/action`, { action }),
   ragCategory: (docId: string, category: string) =>
     req("PUT", `/api/admin/rag/documents/${enc(docId)}/category`, { category }),
-  permissions: () => req<{ roles: Record<string, Record<string, boolean>>; labels: Record<string, string>; locked: string[][]; saved_path: string }>(
-    "GET", "/api/admin/permissions"),
+  permissions: () => load<{ roles: Record<string, Record<string, boolean>>; labels: Record<string, string>; locked: string[][]; saved_path: string }>("/api/admin/permissions", "roles", "labels", "locked"),
   putPermissions: (changes: Record<string, Record<string, boolean>>) =>
     req<{ roles: Record<string, Record<string, boolean>> }>("PUT", "/api/admin/permissions", changes),
   providerOverview: () => req<ProviderOverview>("GET", "/api/admin/providers"),
-  vaultList: () => req<{ categories: VaultCategory[]; total: number }>("GET", "/api/admin/reference-vault"),
+  vaultList: () => load<{ categories: VaultCategory[]; total: number }>("/api/admin/reference-vault", "categories"),
   vaultItem: (vaultId: string) => req<VaultItem>("GET", `/api/admin/reference-vault/${enc(vaultId)}`),
   vaultSetVisibility: (vaultId: string, visibility: "lead_only" | "team_readonly") =>
     req<VaultItem>("PUT", `/api/admin/reference-vault/${enc(vaultId)}/visibility`, { visibility }),
@@ -1506,14 +1518,14 @@ export const api = {
   setApproval: (required: boolean) => req("PUT", "/api/admin/approval", { required }),
   approveSignup: (email: string) => req("POST", `/api/admin/users/${enc(email)}/approve`, {}),
   rejectSignup: (email: string) => req("POST", `/api/admin/users/${enc(email)}/reject`, {}),
-  users: () => req<{ approval_required: boolean; users: AdminUser[]; roles: string[]; lead_emails: string[]; default_role: string }>("GET", "/api/admin/users"),
+  users: () => load<{ approval_required: boolean; users: AdminUser[]; roles: string[]; lead_emails: string[]; default_role: string }>("/api/admin/users", "users", "roles"),
   putUser: (email: string, body: Partial<AdminUser>) => req<AdminUser>("PUT", `/api/admin/users/${enc(email)}`, body),
   deleteUser: (email: string) => req("DELETE", `/api/admin/users/${enc(email)}`),
   setPrivate: (projectId: string, is_private: boolean) =>
     req("PUT", `/api/admin/projects/${enc(projectId)}/private`, { is_private }),
   // v0.7
-  tracks: () => req<TrackInfo[]>("GET", "/api/tracks"),
-  brief: (projectId: string) => req<BriefInfo>("GET", `/api/projects/${enc(projectId)}/brief`),
+  tracks: () => load<TrackInfo[]>("/api/tracks"),
+  brief: (projectId: string) => load<BriefInfo>(`/api/projects/${enc(projectId)}/brief`, "project_name", "lifecycle_stage"),
   regenerateBrief: (projectId: string) => req("POST", `/api/projects/${enc(projectId)}/brief/regenerate`),
   renameProject: (projectId: string, name: string) => req<{ ok: boolean; project_name: string }>("PUT", `/api/projects/${enc(projectId)}/name`, { name }),
   promote: (projectId: string, track_type: string) =>
@@ -1521,32 +1533,32 @@ export const api = {
   setTrack: (projectId: string, track_type: string) => req("PUT", `/api/projects/${enc(projectId)}/track`, { track_type }),
   setLifecycle: (projectId: string, lifecycle_stage: string) =>
     req("PUT", `/api/projects/${enc(projectId)}/lifecycle`, { lifecycle_stage }),
-  evidences: (q: { project_id?: string; grade?: string; source_type?: string; q?: string; verified_only?: boolean }) => {
+  evidences: (q: { project_id?: string; grade?: string; source_type?: string; q?: string; verified_only?: boolean; limit?: number }) => {
     const p = new URLSearchParams();
     Object.entries(q).forEach(([k, v]) => { if (v !== undefined && v !== "" && v !== false) p.set(k, String(v)); });
-    return req<EvidenceList>("GET", `/api/evidences?${p.toString()}`);
+    return load<EvidenceList>(`/api/evidences?${p.toString()}`, "items", "summary");
   },
   improvements: (status = "proposed", bucket = "") =>
-    req<{ items: Improvement[]; counts: Record<string, number> }>("GET", `/api/admin/improvements?status=${enc(status)}&bucket=${enc(bucket)}`),
+    load<{ items: Improvement[]; counts: Record<string, number> }>(`/api/admin/improvements?status=${enc(status)}&bucket=${enc(bucket)}`, "items", "counts"),
   approveImprovement: (id: string, edits: Record<string, any> = {}) =>
     req<{ applied: string[]; message: string }>("POST", `/api/admin/improvements/${enc(id)}/approve`, edits),
   dismissImprovement: (id: string) => req("POST", `/api/admin/improvements/${enc(id)}/dismiss`),
-  improveKpis: (days = 30) => req<ImproveKpis>("GET", `/api/admin/improvements/kpis?days=${days}`),
-  goldenCases: () => req<GoldenCase[]>("GET", "/api/admin/golden-cases"),
+  improveKpis: (days = 30) => load<ImproveKpis>(`/api/admin/improvements/kpis?days=${days}`, "evidence", "pending"),
+  goldenCases: () => load<GoldenCase[]>("/api/admin/golden-cases"),
   addGolden: (projectId: string, key_lessons: string) => req<GoldenCase>("POST", `/api/projects/${enc(projectId)}/golden`, { key_lessons }),
   deleteGolden: (id: string) => req("DELETE", `/api/admin/golden-cases/${enc(id)}`),
   // v0.8
-  segments: () => req<ProjectSegments[]>("GET", `/api/overview/segments?${testQ()}`),
-  agentTelemetry: (hours = 24) => req<AgentTelemetry>("GET", `/api/agents/telemetry?hours=${hours}&${testQ()}`),
-  pendingActions: () => req<PendingAction[]>("GET", `/api/pending-actions?${testQ()}`),
+  segments: () => load<ProjectSegments[]>(`/api/overview/segments?${testQ()}`),
+  agentTelemetry: (hours = 24) => load<AgentTelemetry>(`/api/agents/telemetry?hours=${hours}&${testQ()}`, "agents", "running"),
+  pendingActions: () => load<PendingAction[]>(`/api/pending-actions?${testQ()}`),
   pulse: (days = 7, source = "") => req<Pulse8>("GET", `/api/team-pulse?days=${days}${source ? `&source=${enc(source)}` : ""}`),
-  member: (key: string) => req<MemberDetail>("GET", `/api/team/members/${enc(key)}`),
-  myLLM: () => req<MyLLM>("GET", "/api/me/llm"),
+  member: (key: string) => load<MemberDetail>(`/api/team/members/${enc(key)}`, "timeline", "byok_providers"),
+  myLLM: () => load<MyLLM>("/api/me/llm", "credentials", "providers", "team_models"),
   putLLM: (body: { provider: string; api_key?: string; preferred_model?: string; is_active?: boolean }) =>
     req<Credential>("PUT", "/api/me/llm", body),
   deleteLLM: (provider: string) => req("DELETE", `/api/me/llm/${enc(provider)}`),
   testLLM: (provider: string) => req<{ ok: boolean; message: string; model: string }>("POST", `/api/me/llm/${enc(provider)}/test`),
-  myMCP: () => req<MyMCP>("GET", "/api/me/mcp"),
+  myMCP: () => load<MyMCP>("/api/me/mcp", "tokens", "snippets", "tools"),
   issueToken: (label: string) => req<McpToken & { token: string; snippets: Snippet[]; url: string }>("POST", "/api/me/mcp/tokens", { label }),
   revokeToken: (id: string) => req("DELETE", `/api/me/mcp/tokens/${enc(id)}`),
   contextPack: (projectId: string) => req<{ markdown: string }>("GET", `/api/projects/${enc(projectId)}/context-pack`),
@@ -1554,22 +1566,22 @@ export const api = {
     req<{ artifact_id: string; artifact_type: string; version: number; slack: boolean }>("POST", `/api/projects/${enc(projectId)}/external-commit`, body),
   // v0.85
   bottlenecks: (projectId = "", status: "open" | "resolved" | "all" = "open") =>
-    req<BnList>("GET", `/api/bottlenecks?project_id=${enc(projectId)}&status=${status}`),
+    load<BnList>(`/api/bottlenecks?project_id=${enc(projectId)}&status=${status}`, "items", "summary"),
   parseBottleneck: (text: string) => req<BnParsed>("POST", "/api/bottlenecks/parse", { text }),
   createBottleneck: (body: Partial<Bottleneck>) => req<Bottleneck>("POST", "/api/bottlenecks", body),
   updateBottleneck: (id: string, body: Partial<Bottleneck>) => req<Bottleneck>("PATCH", `/api/bottlenecks/${enc(id)}`, body),
   resolveBottleneck: (id: string, note: string) => req<Bottleneck>("POST", `/api/bottlenecks/${enc(id)}/resolve`, { feedback: note }),
   deleteBottleneck: (id: string) => req("DELETE", `/api/bottlenecks/${enc(id)}`),
   calendar: (start: string, end: string, layers: string[], projectId = "") =>
-    req<CalFeed>("GET", `/api/calendar/events?start=${enc(start)}&end=${enc(end)}&layers=${enc(layers.join(","))}&project_id=${enc(projectId)}`),
-  goldenPublic: () => req<{ items: GoldenCase[]; can_manage: boolean }>("GET", "/api/golden-cases"),
+    load<CalFeed>(`/api/calendar/events?start=${enc(start)}&end=${enc(end)}&layers=${enc(layers.join(","))}&project_id=${enc(projectId)}`, "events", "summary"),
+  goldenPublic: () => load<{ items: GoldenCase[]; can_manage: boolean }>("/api/golden-cases", "items"),
   editRule: (id: string, body: { domain?: string; rule_text?: string }) => req<Rule>("PUT", `/api/rules/${enc(id)}`, body),
   deleteRule: (id: string) => req("DELETE", `/api/rules/${enc(id)}`),
   routeConnect: (device: string, automatic = true) => req<{ ok: boolean }>("PUT", "/api/me/connect/route?device=" + encodeURIComponent(device) + "&ax_consent=" + automatic, {}),
   askConnect: (device: string, prompt: string, provider: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt, provider }),
   clearConnect: (device: string, job: string) => req("DELETE", "/api/me/connect/devices/" + device + "/jobs/" + job),
-  connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
-  connectQueue: () => req<ConnectQueue>("GET", "/api/me/connect/queue"),
+  connectStatus: () => load<ConnectStatus>("/api/me/connect", "devices"),
+  connectQueue: () => load<ConnectQueue>("/api/me/connect/queue", "items"),
   cancelQueued: (id: string) => req("DELETE", "/api/me/connect/queue/" + encodeURIComponent(id)),
   teamEngine: (wait = "") => req<{ ok: boolean; team: ConnectQueue["team"] }>("POST", "/api/me/connect/team-engine" + (wait ? "?wait=" + encodeURIComponent(wait) : ""), {}),
   teamEngineOff: () => req<{ ok: boolean; team: ConnectQueue["team"] }>("DELETE", "/api/me/connect/team-engine"),
@@ -1589,12 +1601,12 @@ export const api = {
   startDesign: (id: string, message: string) => req<{job_id:string}>("POST", `/api/projects/${enc(id)}/design`, {message}),
   setConnectModel: (provider: LocalProvider, model: string, effort: string) =>
     req<ModelPref>("PUT", "/api/me/connect/models", { provider, model, effort }),
-  teamPeople: () => req<{ people: Person[] }>("GET", "/api/team/people"),
+  teamPeople: () => load<{ people: Person[] }>("/api/team/people", "people"),
   setProjectOwner: (projectId: string, owner_email: string) => req<{ ok: boolean }>("PUT", `/api/projects/${enc(projectId)}/owner`, { owner_email }),
   checkConnect: (device: string, provider: LocalProvider) => req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/check", { provider }),
   forgetDevice: (id: string) => req<{ ok: boolean }>("DELETE", "/api/me/connect/devices/" + enc(id)),
-  myWorker: () => req<MyWorker>("GET", "/api/me/worker"),
-  aiConnection: () => req<AiConnection>("GET", "/api/me/ai-connection"),
+  myWorker: () => load<MyWorker>("/api/me/worker", "tokens"),
+  aiConnection: () => load<AiConnection>("/api/me/ai-connection", "profiles"),
   aiAuthStart: (engine: HostedEngine) => req<AiAuthSession>("POST", "/api/me/ai-auth/start", { engine }),
   aiAuthSession: (id: string) => req<AiAuthSession>("GET", `/api/me/ai-auth/sessions/${encodeURIComponent(id)}`),
   aiAuthSubmit: (id: string, code: string) => req<AiAuthSession>("POST", `/api/me/ai-auth/sessions/${encodeURIComponent(id)}/submit-code`, { code }),
@@ -1610,10 +1622,10 @@ export const api = {
       "POST", `/api/projects/${enc(projectId)}/slides/${slideNo}/feedback`, { text, ...ident }),
   newIdea: (name: string, note = "") => req<{ project_id: string }>("POST", "/api/ideas", { name, note }),
   // 3.1.0 합의형 과제 계획 · GPS
-  plan: (projectId: string) => req<PlanResponse>("GET", `/api/projects/${enc(projectId)}/plan`),
+  plan: (projectId: string) => load<PlanResponse>(`/api/projects/${enc(projectId)}/plan`, "can_edit"),
   planRevision: (projectId: string, version: number) =>
-    req<{ version: number; locked_by: string; locked_at: string; plan: Partial<ProjectPlan> & { stages: PlanStageInput[] } }>(
-      "GET", `/api/projects/${enc(projectId)}/plan/revisions/${version}`),
+    load<{ version: number; locked_by: string; locked_at: string; plan: Partial<ProjectPlan> & { stages: PlanStageInput[] } }>(
+      `/api/projects/${enc(projectId)}/plan/revisions/${version}`, "plan"),
   kickoff: (body: KickoffBody) => req<{ project_id: string; project_name: string; plan: ProjectPlan }>("POST", "/api/projects/kickoff", body),
   planDraft: (projectId: string, body: { purpose?: string; references?: string; target_date?: string },
     onEvent: (e: PlanDraftEvent) => void, signal?: AbortSignal) =>
@@ -1648,19 +1660,19 @@ export const api = {
   planLock: (projectId: string, base = "") => req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/lock`, { base }),
   myPlanStages: () => req<{ stages: MyPlanStage[] }>("GET", "/api/me/plan-stages"),
   // 3.2.0 내 업무 데스크 · 내 백그라운드 AI 작업함
-  morningDesk: () => req<MorningDesk>("GET", "/api/me/morning-desk"),
+  morningDesk: () => load<MorningDesk>("/api/me/morning-desk", "focus", "commands", "projects", "jobs"),
   myJobs: (limit = 20) => req<{ jobs: BackgroundJob[]; running: number }>("GET", `/api/me/jobs?limit=${limit}`),
   promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),
   // Platform 1.7.0
-  uiPrefs: () => req<UiPrefs>("GET", "/api/me/ui-prefs"),
+  uiPrefs: () => load<UiPrefs>("/api/me/ui-prefs", "agents"),
   putUiPrefs: (body: Omit<UiPrefs, "updated_at" | "presets" | "accessories">) => req<UiPrefs>("PUT", "/api/me/ui-prefs", body),
-  annual: (year: number) => req<AnnualPlan>("GET", `/api/calendar/annual?year=${year}&${testQ()}`),
-  recentEvents: (limit = 60) => req<ExecEvent[]>("GET", `/api/events?limit=${limit}`),
-  recentResults: (limit = 20) => req<{ items: RecentResult[] }>("GET", `/api/me/recent-results?limit=${limit}`),
+  annual: (year: number) => load<AnnualPlan>(`/api/calendar/annual?year=${year}&${testQ()}`, "rows", "summary"),
+  recentEvents: (limit = 60) => load<ExecEvent[]>(`/api/events?limit=${limit}`),
+  recentResults: (limit = 20) => load<{ items: RecentResult[] }>(`/api/me/recent-results?limit=${limit}`, "items"),
   uploadPhoto: (projectId: string, body: { name: string; data_url: string; caption: string; client_request_id?: string }) =>
     req<{ ok: boolean; stored_name: string; slack: boolean; duplicate?: boolean }>("POST", `/api/projects/${enc(projectId)}/photos`, body),
-  ideaRoom: (projectId: string) => req<IdeaRoom>("GET", `/api/projects/${enc(projectId)}/idea`),
+  ideaRoom: (projectId: string) => load<IdeaRoom>(`/api/projects/${enc(projectId)}/idea`, "notes", "drafts", "my_llm"),
   addIdeaNote: (projectId: string, body: { text: string; files: { name: string; data_url: string }[] }) =>
     req<{ ok: boolean; id: number; digesting: boolean }>("POST", `/api/projects/${enc(projectId)}/idea/notes`, body),
   digestIdeaNote: (projectId: string, id: number) => req("POST", `/api/projects/${enc(projectId)}/idea/notes/${id}/digest`),
@@ -1671,7 +1683,7 @@ export const api = {
     req<{ status: string }>("POST", `/api/projects/${enc(projectId)}/promote`, body),
   // Engine 2.7 / Platform 1.18: Slack 팀원 동기화 & `#긴급업무` 양방향 관리 API
   syncSlackMembers: () => req<{ ok: boolean; slack_connected: boolean; added: number; updated: number; total_synced: number; message?: string }>("POST", "/api/admin/slack/sync-members", {}),
-  urgentTasks: (includeDone = false) => req<UrgentTaskList>("GET", `/api/urgent-tasks?include_done=${includeDone}`),
+  urgentTasks: (includeDone = false) => load<UrgentTaskList>(`/api/urgent-tasks?include_done=${includeDone}`, "items"),
   parseUrgentTask: (text: string) => req<UrgentParsed>("POST", "/api/urgent-tasks/parse", { text }),
   createUrgentTask: (body: { raw_text?: string; title?: string; description?: string; due_date?: string; priority?: string; items?: Partial<UrgentTaskItem>[] }) =>
     req<UrgentTask>("POST", "/api/urgent-tasks", body),
@@ -1694,7 +1706,7 @@ export const api = {
   fileRevisions: (pid:string) => req<{name:string;revision:string;diff:{conflict:boolean;bytes_delta:number;changed_pages?:number[];geometry?:{bbox_delta_mm:number[];volume_delta_mm3:number};geometry_check?:string;lines_delta?:number;lab?:{status:string;measurements:{metric:string;value:string;verdict:string}[]} | null;candidates?:{node:string;before:string;after:string}[]}}[]>("GET",`/api/projects/${enc(pid)}/files/revisions`),
   acceptRevision: (pid:string,id:string,index:number) => req("POST", `/api/projects/${enc(pid)}/files/revisions/${enc(id)}/${index}/approve`, {}),
   copilotSeen: (impression_id: string) => req("POST", "/api/copilot/seen", { impression_id }),
-  copilotQuality: () => req<{rows: {cand_type:string;position:number;n:number;executed:number;ignored:number;missed:number}[]; pushes:{day:string;n:number}[];models:{model_id:string;trained_at:string}[]}>("GET","/api/admin/copilot/quality"),
+  copilotQuality: () => load<{rows: {cand_type:string;position:number;n:number;executed:number;ignored:number;missed:number}[]; pushes:{day:string;n:number}[];models:{model_id:string;trained_at:string}[]}>("/api/admin/copilot/quality", "rows", "pushes", "models"),
   copilotProactive: (route = "home", projectId = "", tab = "") =>
     req<NextActionsResponse>("GET", `/api/copilot/proactive?route=${enc(route)}&project_id=${enc(projectId)}&tab=${enc(tab)}`),
   // 4.2.0 능동형 코파일럿: 텔레메트리 (keepalive) · 상시 지시 CRUD
@@ -1716,16 +1728,16 @@ export const api = {
     req<{ outcome: string; weights_changed: boolean }>("POST", "/api/me/next-actions/feedback", body),
   answerCommitment: (body: { project_id: string; commitment_id: string; action_key: string; state_version: string; option: string; value?: number }) =>
     req<{ ok: boolean; option: string }>("POST", "/api/copilot/commitment-actions/answer", body),
-  workProfiles: () => req<{ items: WorkProfile[]; profiles_dir: string }>("GET", "/api/admin/work-profiles"),
+  workProfiles: () => load<{ items: WorkProfile[]; profiles_dir: string }>("/api/admin/work-profiles", "items"),
   refreshWorkProfiles: () => req<{ ok: boolean; count: number; items: WorkProfile[] }>("POST", "/api/admin/work-profiles/refresh", {}),
   saveWorkProfileNotes: (email: string, lead_notes: string) =>
     req<WorkProfile>("PUT", `/api/admin/work-profiles/${enc(email)}/notes`, { lead_notes }),
-  mailAccount: () => req<MailAccount>("GET", "/api/me/mail/account"),
+  mailAccount: () => load<MailAccount>("/api/me/mail/account", "configured"),
   saveMailAccount: (body: { mail_email: string; password?: string; imap_host?: string; imap_port?: number; smtp_host?: string; smtp_port?: number; verify?: boolean }) =>
     req<MailAccount>("PUT", "/api/me/mail/account", body),
   deleteMailAccount: () => req<{ deleted: boolean }>("DELETE", "/api/me/mail/account"),
   testMailAccount: () => req<{ ok: boolean; message: string; drafts_folder?: string }>("POST", "/api/me/mail/test", {}),
-  mailContacts: (q = "") => req<{ items: MailContact[] }>("GET", `/api/me/mail/contacts?q=${enc(q)}`),
+  mailContacts: (q = "") => load<{ items: MailContact[] }>(`/api/me/mail/contacts?q=${enc(q)}`, "items"),
   mailRecipients: (q = "") => req<{ items: MailPerson[]; total: number; synced: boolean; org_domains: string[] }>("GET", `/api/me/mail/recipients?q=${enc(q)}`),
   syncMailContacts: () => req<{ ok: boolean; scanned_messages: number; team_contacts: number; total_contacts: number; error: string; items: MailContact[] }>("POST", "/api/me/mail/contacts/sync", {}),
   importMailContacts: (text: string) => req<{ ok: boolean; imported: number; items: MailContact[] }>("POST", "/api/me/mail/contacts/import", { text }),
@@ -1749,14 +1761,14 @@ export const api = {
   // 3.4.0 PM · @멘션 협업 요청 · 과제 입력물 · 개요서 실시간 수정
   projectPm: (projectId: string) => req<ProjectPm>("GET", `/api/projects/${enc(projectId)}/pm`),
   setProjectPm: (projectId: string, pm_email: string) => req<ProjectPm>("PUT", `/api/projects/${enc(projectId)}/pm`, { pm_email }),
-  projectCollabs: (projectId: string) => req<{ items: CollabRequest[] }>("GET", `/api/projects/${enc(projectId)}/collab-requests`),
+  projectCollabs: (projectId: string) => load<{ items: CollabRequest[] }>(`/api/projects/${enc(projectId)}/collab-requests`, "items"),
   myCollabs: (includeClosed = false) => req<{ items: CollabRequest[] }>("GET", `/api/me/collab-requests?include_closed=${includeClosed}`),
   createCollab: (projectId: string, body: { assignee_email?: string; title: string; description?: string; due_date?: string; stage_id?: string }) =>
     req<CollabRequest>("POST", `/api/projects/${enc(projectId)}/collab-requests`, body),
   respondCollab: (reqId: string, body: { action: CollabAction | "discuss"; note?: string; proposed_due_date?: string; request_id?: string; expected_version?: number }) =>
     req<CollabRequest>("POST", `/api/collab-requests/${enc(reqId)}/respond`, body),
   retryCollabSchedule: (reqId: string) => req<CollabRequest>("POST", `/api/collab-requests/${enc(reqId)}/schedule`),
-  projectInputs: (projectId: string) => req<{ items: ProjectInputItem[]; categories: Record<string, string> }>("GET", `/api/projects/${enc(projectId)}/inputs`),
+  projectInputs: (projectId: string) => load<{ items: ProjectInputItem[]; categories: Record<string, string> }>(`/api/projects/${enc(projectId)}/inputs`, "items"),
   uploadProjectInput: async (projectId: string, file: File, category: string, memo: string, analyzeImages = false) => {
     const fd = new FormData();
     fd.append("file", file);
@@ -1780,8 +1792,7 @@ export const api = {
   reviseBriefLive: (projectId: string, instruction: string, syncPlan = true) =>
     req<{ status: "started"; job_id: string; msg_id: string }>(
       "POST", `/api/projects/${enc(projectId)}/brief/revise`, { instruction, sync_plan: syncPlan }),
-  projectDialog: (projectId: string, limit = 40) =>
-    req<ProjectDialogResponse>("GET", `/api/projects/${enc(projectId)}/dialog?limit=${limit}`),
+  projectDialog: (projectId: string, limit = 40) => load<ProjectDialogResponse>(`/api/projects/${enc(projectId)}/dialog?limit=${limit}`, "items"),
   planMarkRead: (projectId: string, ids: string[]) =>
     req<{ marked: number }>("POST", `/api/projects/${enc(projectId)}/plan/comments/read`, { ids }),
   recentDialog: (projectId: string, limit = 12) =>
@@ -1798,7 +1809,7 @@ export const api = {
   sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[]) =>
     req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send, expected_attachments }),
   // 코어 PR 3: 공학 툴체인 (팀장 전용). 설치는 고정된 공식 주소 + SHA256 일치 시에만, 보드 플래시 도구는 대상 아님
-  toolchains: (probe = false) => req<ToolchainOverview>("GET", `/api/admin/toolchains?probe=${probe ? "true" : "false"}`),
+  toolchains: (probe = false) => load<ToolchainOverview>(`/api/admin/toolchains?probe=${probe ? "true" : "false"}`, "tools", "policy"),
   toolchainCheck: () => req<ToolchainCheck>("POST", "/api/admin/toolchains/check", {}),
   toolchainInstall: (toolId: string) => req<{ started: boolean; job: ToolchainJob | null }>("POST", `/api/admin/toolchains/${enc(toolId)}/install`, {}),
   toolchainInstallAll: () => req<{ started: boolean; job: ToolchainJob | null }>("POST", "/api/admin/toolchains/install-all", {}),
@@ -1808,13 +1819,14 @@ export const api = {
     req<{ auto_provision_open_tools: boolean }>("PUT", "/api/admin/toolchains/policy", { auto_provision_open_tools }),
 };
 
-/** "10분 전" 같은 상대 시간 */
-/** 1.11.0: 과제 선택 목록 · 표에 쓰는 이름. 한글 이름을 먼저, 과제 코드는 뒤 괄호에 */
-export function projectLabel(p: { project_name?: string; project_code?: string }): string {
-  const name = p.project_name || "제목 미정 과제";
-  return p.project_code ? `${name} (${p.project_code})` : name;
-}
+type Named = { project_name?: string; project_code?: string };
+/** 과제를 부르는 이름. 4.30.0: 과제 코드는 과제 화면의 머리줄에만 쓰고 목록 · 이력 · 근거에는 이름만 적는다 */
+export const projectLabel = (p: Named): string => p.project_name || "제목 미정 과제";
+/** 고르는 목록의 이름. 같은 이름이 둘 이상일 때만 과제 코드를 붙여 가른다 */
+export const pickLabel = (p: Named, all: Named[]): string =>
+  p.project_code && all.some((x) => x !== p && projectLabel(x) === projectLabel(p)) ? `${projectLabel(p)} (${p.project_code})` : projectLabel(p);
 
+/** "10분 전" 같은 상대 시간 */
 export const fmtAgo = (iso?: string | null) => {
   if (!iso) return "기록 없음";
   const t = new Date(iso).getTime();
@@ -1829,16 +1841,6 @@ export const fmtAgo = (iso?: string | null) => {
 /** 4.29.0: 과제 썸네일 주소. 내용 번호(sha)가 들어 있어 바꾸면 모두가 새 그림을 받는다 */
 export const thumbUrl = (projectId: string, sha: string, size: "s" | "l" = "l") =>
   `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/thumb/${sha}?size=${size}`;
-
-/** 마감일 D-day 배지 텍스트 */
-export const dday = (due: string) => {
-  if (!due) return null;
-  const d = new Date(due + "T00:00:00");
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const n = Math.round((d.getTime() - today.getTime()) / 86400000);
-  return { n, label: n === 0 ? "D-Day" : n > 0 ? `D-${n}` : `D+${-n}` };
-};
 
 const WS_RETRY_MIN_MS = 3000;
 const WS_RETRY_MAX_MS = 30000;
@@ -1911,10 +1913,6 @@ export function useEventStream(onEvent: (e: BusEvent) => void, onReconnect?: () 
   return connected;
 }
 
-export const fmtKrw = (n: any) => (typeof n === "number" ? `${Math.round(n).toLocaleString("ko-KR")}원` : String(n ?? "-"));
 export const fmtUsd = (n: number) => `$${(n ?? 0).toFixed(n >= 1 ? 2 : 4)}`;
-export const fmtTime = (iso?: string) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? iso : d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-};
+// 날짜 · 시각 표기의 원본은 lib/dates.ts 하나다(4.30.0 · ADR 050). 화면은 이 파일에서 함께 가져다 쓴다
+export { dayWord, dday, fmtClock, fmtDay, fmtNear, fmtTime } from "../lib/dates";

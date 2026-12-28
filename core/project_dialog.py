@@ -159,15 +159,18 @@ def _short(value: Any, limit: int = 110) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def brief_reply(after: dict[str, Any], changes: list[dict[str, str]]) -> str:
-    """개요서 수정 지시에 대한 AI 답 (과제 대화에 남는다). 바뀐 항목과 새 값 앞부분, 남은 질문."""
+def brief_reply(after: dict[str, Any], changes: list[dict[str, str]], *, told: bool = True, first: bool = False) -> str:
+    """개요서를 쓰거나 고친 뒤의 AI 답 (과제 대화에 남는다). 전문은 개요서 자리에 보이므로 바뀐 항목과 새 값 앞부분, 남은 질문만 적는다.
+
+    told 는 사람이 적은 지시로 고쳤을 때, first 는 처음 쓴 개요서일 때다."""
     if not changes:
         return ("지시대로 다시 썼지만 바뀐 항목이 없습니다. 어느 항목을 어떻게 바꿀지 한 번 더 구체적으로 적어 주세요. "
-                "예: 「최종 산출물을 은사 칫솔 시제품 3대와 항균 시험 성적서로 바꿔줘」")
+                "예: 「최종 산출물을 은사 칫솔 시제품 3대와 항균 시험 성적서로 바꿔줘」") if told else "개요서를 다시 썼지만 바뀐 항목이 없습니다."
     labels = ", ".join(c["label"] for c in changes)
-    lines = [f"개요서를 고쳤습니다. 바뀐 항목: {labels}"]
-    for c in changes[:5]:
-        v = _short(after.get(c["key"]))
+    lines = ["개요서를 처음 썼습니다. 고칠 점이 있으면 적어 주세요." if first else f"개요서를 고쳤습니다. 바뀐 항목: {labels}"]
+    for c in [] if first else changes[:5]:
+        value = after.get(c["key"])
+        v = _short(brief_text(c["key"], value) if c["key"] in ("total_weeks", "recommended_track") else value)  # 9 → 9주, 트랙 코드 → 이름
         if v:
             lines.append(f"• {c['label']}: {v}")
     qs = [str(q).strip() for q in (after.get("open_questions") or []) if str(q).strip()][:3]

@@ -118,7 +118,7 @@
   right: 12px;
   bottom: 0;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-mark);
   pointer-events: none;
   background: var(--light-guide-beam);
   opacity: 0;
@@ -169,7 +169,7 @@
 /* 원형 물리 전송/실행 키캡 (Leica 커맨드 바 우측) */
 .optical-push {
   position: relative;
-  border-radius: 9999px;
+  border-radius: var(--radius-round);
   background-color: rgb(var(--c-accent-solid));
   color: rgb(var(--c-fg-on-accent));
   box-shadow: var(--shadow-keycap-primary);
@@ -182,7 +182,7 @@
   }
 }
 .optical-push:not(:disabled):active {
-  transform: scale(0.94);
+  transform: translateY(1px);
   box-shadow: var(--shadow-keycap-primary-press);
 }
 .optical-push:disabled {

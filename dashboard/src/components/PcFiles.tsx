@@ -1,42 +1,73 @@
+// 연결한 PC 의 프로그램으로 산출물 파일을 열고, 저장해 올린 수정본을 원본과 견준다. 4.30.0: 줄 · 상태 글자 · 단추를 다른 목록과 같은 모양으로(ADR 050)
 import { useState } from "react";
 import { api, type FileInfo } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { sizeText } from "../lib/library";
+import ActionButton from "./ActionButton";
+import { IconCompare, IconDevice } from "./icons/AxIcons";
+import { Word } from "./ui";
 
-export function PcFiles({pid,files}: {pid:string;files: FileInfo[]}) {
-  const [rows,setRows]=useState<Awaited<ReturnType<typeof api.fileRevisions>>>();
-  const [notice,setNotice]=useState("");
-  const {can}=useAuth();
-  const available=files.filter(f=>f.pc_file_id);
-  const fail=(e:Error)=>setNotice(e.message);
+type Revision = Awaited<ReturnType<typeof api.fileRevisions>>[number];
+
+export function PcFiles({ pid, files }: { pid: string; files: FileInfo[] }) {
+  const [rows, setRows] = useState<Revision[]>();
+  const [notice, setNotice] = useState("");
+  const available = files.filter((f) => f.pc_file_id);
+  const fail = (e: Error) => { setNotice(e.message); return false; };
   if (!available.length) return null;
-  return <details className="rounded-xl border border-line p-4 text-sm">
-    <summary className="cursor-pointer font-semibold">내 PC에서 열기 · 수정본 비교</summary>
-    <p className="my-3 text-fg-muted">연결한 PC에서 열고 저장하세요. Connect에서 업로드를 승인하면 원본을 보존한 채 수정본이 추가됩니다.</p>
-    {available.map(f=><div key={f.pc_file_id} className="flex items-center justify-between gap-2 py-1">
-      <span className="truncate">{f.name}</span>
-      <button className="shrink-0 text-accent" onClick={()=>api.openOnPc(pid,f.pc_file_id!).then(r=>setNotice(r.hostname+"에 열기를 요청했습니다.")).catch(fail)}>PC에서 열기</button>
-    </div>)}
-    <button className="my-3 rounded-lg border border-line px-3 py-1" onClick={()=>api.fileRevisions(pid).then(setRows).catch(fail)}>수정본 비교</button>
-    {notice && <p role="status">{notice}</p>}
-    {rows?.length===0 && <p>아직 올린 수정본이 없습니다.</p>}
-    {rows?.map(r=><div key={r.revision} className="border-t border-line py-2">
-      <a className="underline" href={`/api/projects/${encodeURIComponent(pid)}/files/revisions/${r.revision}/download`}>{r.name} · {r.revision.slice(0,8)}</a>
-      <span> ({r.diff.bytes_delta>0?"+":""}{r.diff.bytes_delta} B)</span>
-      {r.diff.conflict && <p className="text-warn">원본이 변경돼 자동으로 반영할 수 없습니다.</p>}
-      {r.diff.changed_pages && <p>수정한 장 또는 시트 · {r.diff.changed_pages.join(", ")||"없음"}</p>}
-      {r.diff.geometry && <p>
-        외형 변화 {r.diff.geometry.bbox_delta_mm.map(n => n.toFixed(2)).join(" × ")} mm
-        {" · "}부피 변화 {r.diff.geometry.volume_delta_mm3.toFixed(2)} mm³
-      </p>}
-      {r.diff.geometry_check && !r.diff.geometry && <p>형상 대조 대기 · CAD 결과 없음</p>}
-      {r.diff.lines_delta != null && <p>코드 줄 수 변화 {r.diff.lines_delta} · 빌드 미실행</p>}
-      {r.diff.lab && <details>
-        <summary>수정본 측정 판정 · {r.diff.lab.status}</summary>
-        <ul>{r.diff.lab.measurements.map(m=><li key={m.metric}>{m.metric} · {m.value} · {m.verdict}</li>)}</ul>
-      </details>}
-      {r.diff.candidates?.map((c,i)=><div key={i}>{c.node} · {String(c.before)} → {String(c.after)}{" "}
-        {!r.diff.conflict && can("manage_artifacts") && <button className="text-accent" onClick={()=>api.acceptRevision(pid,r.revision,i).then(()=>setNotice("변경을 승인했습니다. 관련 검증을 다시 실행하세요.")).catch(fail)}>변경 승인</button>}
-      </div>)}
-    </div>)}
-  </details>;
+  return (
+    <details className="card pc-files">
+      <summary className="sec-h"><h2>내 PC에서 고치기</h2><span className="sec-n">파일 {available.length}개</span></summary>
+      <p className="px-5 pt-3 text-sm text-fg-muted max-md:px-4">연결한 PC의 프로그램으로 엽니다. 저장한 뒤 Connect에서 올리기를 승인하면 원본은 그대로 두고 수정본이 따로 쌓입니다.</p>
+      <ul className="mt-2 divide-y divide-line border-t border-line">
+        {available.map((f) => (
+          <li key={f.pc_file_id} className="drow !flex-nowrap">
+            <span className="min-w-0 flex-1 break-words">{f.name} <span className="num ml-2 text-t5 text-fg-muted">{sizeText(f.size)}</span></span>
+            <ActionButton className="btn-quiet -mr-2 shrink-0" icon={<IconDevice className="h-4 w-4" />} done="열기 요청함" aria-label={`${f.name} PC에서 열기`}
+              onAction={() => api.openOnPc(pid, f.pc_file_id!).then((r) => { setNotice(`${r.hostname}에서 여는 중입니다.`); return true; }).catch(fail)}>PC에서 열기</ActionButton>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-2.5 max-md:px-4">
+        <button type="button" className="btn-quiet -ml-2" onClick={() => api.fileRevisions(pid).then((r) => { setRows(r); setNotice(""); }).catch(fail)}><IconCompare className="h-4 w-4" />올린 수정본 {rows ? "다시 확인" : "보기"}</button>
+        <span role="status" className="text-sm text-fg-muted">{notice || (rows?.length === 0 ? "아직 올린 수정본이 없습니다." : "")}</span>
+      </div>
+      {!!rows?.length && <ul className="divide-y divide-line border-t border-line">{rows.map((r) => <RevisionRow key={r.revision} pid={pid} r={r} onDone={setNotice} fail={fail} />)}</ul>}
+    </details>
+  );
+}
+
+const signed = (n: number, text: string) => `${n > 0 ? "+" : n < 0 ? "-" : ""}${text}`;
+function RevisionRow({ pid, r, onDone, fail }: { pid: string; r: Revision; onDone: (t: string) => void; fail: (e: Error) => boolean }) {
+  const { can } = useAuth();
+  const d = r.diff;
+  const facts: [string, string][] = [["크기", signed(d.bytes_delta, sizeText(Math.abs(d.bytes_delta)))]];
+  if (d.changed_pages) facts.push(["바뀐 장 · 시트", d.changed_pages.join(", ") || "없음"]);
+  if (d.geometry) facts.push(["외형", `${d.geometry.bbox_delta_mm.map((n) => n.toFixed(2)).join(" × ")} mm`], ["부피", `${d.geometry.volume_delta_mm3.toFixed(2)} mm³`]);
+  if (d.geometry_check && !d.geometry) facts.push(["형상", "CAD 결과를 기다리는 중"]);
+  if (d.lines_delta != null) facts.push(["코드", `${signed(d.lines_delta, String(Math.abs(d.lines_delta)))}줄, 빌드 전`]);
+  if (d.lab) facts.push(["측정 판정", d.lab.status]);
+  return (
+    <li className="px-5 py-3 text-sm max-md:px-4">
+      <div className="flex flex-wrap items-center gap-x-3">
+        <a className="font-medium text-fg-strong underline decoration-line-control underline-offset-4 hover:text-accent" href={`/api/projects/${encodeURIComponent(pid)}/files/revisions/${r.revision}/download`}>{r.name}</a>
+        <code className="text-t5 text-fg-muted">{r.revision.slice(0, 8)}</code>
+        {d.conflict && <Word tone="warn" shape="warn">원본이 그사이 바뀌어 자동으로 반영할 수 없습니다</Word>}
+      </div>
+      <dl className="facts mt-1">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="num">{v}</dd></div>)}</dl>
+      {!!d.lab?.measurements.length && (
+        <details className="mt-1 text-fg-secondary"><summary>측정값 {d.lab.measurements.length}건</summary>
+          <dl className="facts pl-5">{d.lab.measurements.map((m) => <div key={m.metric}><dt>{m.metric}</dt><dd>{m.value} <span className="text-fg-muted">{m.verdict}</span></dd></div>)}</dl>
+        </details>
+      )}
+      {d.candidates?.map((c, i) => (
+        <div key={i} className="mt-1 flex flex-wrap items-center gap-x-3">
+          <span className="min-w-0"><span className="text-fg-muted">{c.node}</span> <del className="text-fg-muted">{String(c.before)}</del> <b className="font-semibold text-fg-strong">{String(c.after)}</b></span>
+          {!d.conflict && can("manage_artifacts") && (
+            <ActionButton className="btn-quiet is-sure" done="승인됨" onAction={() => api.acceptRevision(pid, r.revision, i).then(() => { onDone("변경을 승인했습니다. 관련 검증을 다시 실행해 주세요."); return true; }).catch(fail)}>변경 승인</ActionButton>
+          )}
+        </div>
+      ))}
+    </li>
+  );
 }

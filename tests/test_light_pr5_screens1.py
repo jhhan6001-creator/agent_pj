@@ -31,19 +31,26 @@ def test_page_tabs_and_subnav_keyboard():
     assert re.search(r'\.page-tab-bar\[data-slide="true"\] \{ transition: transform var\(--dur-tab\)', css)
     assert "prefersReducedMotion()" in pt and "=== 1)" in pt
     sub = read("components/SubNav.tsx")
-    assert "<select" in sub and "aria-current" in sub and "1024px" in sub
+    # 4.30.0 (ADR 050): 1024px 창에서 목록이 본문을 표 한 칸씩 꺾이게 좁혀, 목록은 1200px 부터 세우고 그 아래는 고르개로 접는다
+    assert "<select" in sub and "aria-current" in sub and "1200px" in sub
     ui = read("components/ui.tsx")
     assert "export function Led" in ui and "export function Meter" in ui
 
 
-# ② 진행 막대 9.18
+# ② 진행 막대 9.18 → 4.30.0 「작은 레일」(ADR 050): 규칙은 styles/instruments.css 로 옮겼다. 확인하는 내용은 같다 —
+#    지금 칸은 크기로, 승인 대기와 보완 필요는 색과 함께 모양으로 알리고, 들어올 때 차오르는 움직임은 없다
 def test_segmented_track_bar_9_18():
     t = read("components/SegmentedTrackBar.tsx")
     assert "data-status=" in t and "data-current=" in t
     assert "fill-x" not in t and "animationDelay" not in t and "bg-seg-" not in t
-    css = read("index.css")
-    assert '.seg-cell[data-current] { height: 12px; }' in css and '.seg-cell[data-status="conflict"]' in css
-    assert "fill-x" not in css
+    css = read("styles/instruments.css")
+    rest = re.search(r"\.seg-cell::after \{[^}]*width: (\d+)px; height: \1px", css)
+    here = re.search(r"\.seg-cell\[data-current\]::after \{[^}]*width: (\d+)px; height: \1px", css)
+    assert int(here[1]) > int(rest[1])
+    assert '.seg-cell[data-status="conflict"]::after { background-color: rgb(var(--c-seg-bad))' in css
+    assert re.search(r'\.seg-cell:is\(\[data-status="waiting"\], \[data-status="blocked"\]\)::after \{ border-radius: var\(--radius-mark\); background-color: rgb\(var\(--c-seg-wait\)\)', css)
+    assert "fill-x" not in css and "fill-x" not in read("index.css")
+    assert "infinite" not in css and "@keyframes" not in css
     tokens = read("styles/design-tokens.css")
     for n in ("--c-seg-done", "--c-seg-run", "--c-seg-wait", "--c-seg-bad", "--c-seg-todo"):
         assert tokens.count(n + ":") == 1, n  # 4.16.1: 밝은 블록 하나

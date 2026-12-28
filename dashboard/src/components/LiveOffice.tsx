@@ -2,12 +2,21 @@
 //  ┌ 상태 카운터 스트립(1px 헤어라인): 작업 중 · 검토·회의 · 자료 조사 · 대기 · 오류·보완 ··· [캐릭터 꾸미기] [접기]
 //  ├ 아이소메트릭 연구실(SVG): 5개 구역으로 캐릭터가 부드럽게 이동, 머리 위 말풍선에 현재 작업 1줄
 //  └ 미니 라이브 피드 3줄 · 캐릭터 클릭 → 해당 에이전트 실행 기록
-//  모바일(767px 이하): 컴팩트 캐릭터 스트립. prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
-import { ChevronDown, ChevronUp, Palette, X } from "lucide-react";
-import { api, type ExecEvent, type OfficePreset, type Project } from "../api/client";
+//  prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
+//  4.30.0 (ADR 050): 쉬는 캐릭터는 두 줄로 나란히 서고 이름은 일하는 캐릭터에만 단다(쉬는 캐릭터는 손을 대거나 고르면 나온다).
+//   구역 이름은 방 밖에 적고, 말풍선 · 피드 · 기록은 「AI 분석 흐름도」와 같은 말을 쓴다. 휴대폰은 말풍선이 상태만 말하고 기록은 아래 시트로 연다
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { ChevronDown, ChevronUp, Palette } from "lucide-react";
+import { api, fmtClock, type ExecEvent, type OfficePreset, type Project } from "../api/client";
+import { useIsMobile } from "../hooks/useIsMobile";
+import useLoad from "../hooks/useLoad";
 import { useUiPrefs } from "../hooks/useUiPrefs";
 import { StatusMark, type MarkShape } from "./Glyphs";
+import { eventWords, stepState } from "../lib/runView";
+import { tie } from "../lib/text";
+import { dayOf, dayText } from "../lib/when";
+import { CloseButton, Empty, Word } from "./ui";
+import LoadState, { LoadFail } from "./LoadState";
 import MobileBottomSheet from "./MobileBottomSheet";
 import CharacterCustomizer from "./CharacterCustomizer";
 import Character from "./office/Character";
@@ -17,34 +26,38 @@ import {
 } from "./office/agents";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
-type Ev = Pick<ExecEvent, "id" | "agent_id" | "status" | "message" | "created_at" | "project_id">;
+type Ev = Pick<ExecEvent, "id" | "agent_id" | "status" | "message" | "created_at" | "project_id"> & { data?: ExecEvent["data"] };
 
-export const STATE_MARK: Record<OfficeState, { shape: MarkShape; cls: string }> = {
-  working: { shape: "run", cls: "text-run" }, review: { shape: "run", cls: "text-accent" },
-  research: { shape: "run", cls: "" }, idle: { shape: "idle", cls: "text-fg-subtle" }, error: { shape: "stop", cls: "text-danger" },
+/** 셋 다 「지금 돌고 있음」이라 색은 하나(초록)다. 무엇을 하는지는 글자가 말한다 */
+const STATE_MARK: Record<OfficeState, { shape: MarkShape; cls: string }> = {
+  working: { shape: "run", cls: "text-run" }, review: { shape: "run", cls: "text-run" }, research: { shape: "run", cls: "text-run" },
+  idle: { shape: "idle", cls: "text-fg-subtle" }, error: { shape: "stop", cls: "text-danger" },
 };
 const ORDER: OfficeState[] = ["working", "review", "research", "idle", "error"];
-/** 상태 표지. 「자료 조사」 파랑은 테마마다 달라서 오피스 팔레트에서 읽는다(4.15.0) */
-function StateMark({ s, live }: { s: OfficeState; live?: boolean }) {
-  const P = useOfficePalette();
-  return <span className={`inline-flex ${STATE_MARK[s].cls}`} style={s === "research" ? { color: P.researchMark } : undefined}>
-    <StatusMark shape={STATE_MARK[s].shape} live={live} /></span>;
-}
+const StateMark = ({ s, live }: { s: OfficeState; live?: boolean }) =>
+  <span className={`inline-flex ${STATE_MARK[s].cls}`}><StatusMark shape={STATE_MARK[s].shape} live={live} /></span>;
 
 // ---------------------------------------------------------------- 아이소메트릭 좌표
 const TW = 56, TH = 28, OX = 8 * (TW / 2) + 24, OY = 64;
+/** 그림판. 방의 앞 모서리(y 344)까지 다 들어온다 */
+const FRAME = "0 0 640 350";
 const iso = (x: number, y: number): [number, number] => [OX + (x - y) * (TW / 2), OY + (x + y) * (TH / 2)];
 const ZONE_RECT: Record<Zone, [number, number, number, number]> = {
   plan: [0, 0, 4, 4], research: [4, 0, 8, 4], lab: [8, 0, 12, 4], review: [0, 4, 6, 8], lounge: [6, 4, 12, 8],
 };
 const pts = (...p: [number, number][]) => p.map(([x, y]) => iso(x, y).join(",")).join(" ");
 
-/** 구역 안 i 번째 자리 (그리드 좌표) */
+/** 구역 안 i 번째 자리 (그리드 좌표). 이웃과 1.2칸 넘게 떨어져 이름이 겹치지 않는다.
+ *  쉬는 자리는 다섯씩 두 줄로 서서 가운데부터 차고(모두 1.3칸 간격이라 뒷줄도 24px 넘게 드러난다), 검토 자리는 회의 탁자 둘레다(탁자 위에 서지 않는다) */
+const SEATS: [number, number][] = [
+  [7.75, 4.9], [9.05, 4.9], [7.75, 6.35], [9.05, 6.35], [10.35, 6.35], [6.45, 4.9], [6.45, 6.35], [10.35, 4.9], [11.65, 6.35], [11.65, 4.9],
+];
+const AROUND: [number, number][] = [[1, 5.2], [2.2, 4.7], [3.6, 4.6], [1.2, 7], [4.9, 5]];
 export function slotOf(zone: Zone, i: number): [number, number] {
-  const [x0, y0, x1] = ZONE_RECT[zone];
-  const cols = Math.max(2, x1 - x0 - 1);
-  const col = i % cols, row = Math.floor(i / cols);
-  return [x0 + 1 + col * ((x1 - x0 - 2) / Math.max(1, cols - 1)), y0 + 1.6 + row * 1.25];
+  if (zone === "lounge") return SEATS[i % SEATS.length];
+  if (zone === "review") return AROUND[i % AROUND.length];
+  const [x0, y0] = ZONE_RECT[zone];
+  return [x0 + 1 + (i % 3) * 1.2, y0 + 1.6 + Math.floor(i / 3) * 1.25];
 }
 
 function IsoBox({ P, x, y, w, d, h, z = 0, top = P.boxTop, side = P.boxSide, front = P.boxFront, stroke = P.boxLine }: {
@@ -75,6 +88,8 @@ const onLeft = (y0: number, y1: number, z0: number, z1: number) => {
 /** 뒷벽 위 한 점 */
 const bw = (x: number, z: number): [number, number] => { const p = iso(x, 0); return [p[0], p[1] - z]; };
 const lw = (y: number, z: number): [number, number] => { const p = iso(0, y); return [p[0], p[1] - z]; };
+/** 구역 이름은 방 밖에 적는다(뒷벽 위 둘 · 앞 모서리 아래 셋). 선이 글자에서 멀어지는 쪽이라 겹치지 않고, 어느 캐릭터도 이름을 가리지 않는다 */
+const SIGN: Record<Zone, [number, number]> = { plan: bw(0.9, WALL_H + 5), research: bw(4.7, WALL_H + 5), lab: [500, 279], review: [6, 220], lounge: [418, 320] };
 const zoneQuad = (z: Zone) => { const [x0, y0, x1, y1] = ZONE_RECT[z]; return pts([x0, y0], [x1, y0], [x1, y1], [x0, y1]); };
 
 /** 구역별 분위기: 바닥 · 벽 색 (어두운 화면에 맞춘 낮은 채도) */
@@ -166,28 +181,29 @@ const OfficeScene = memo(function OfficeScene({ P }: { P: OfficePalette }) {
       <ellipse cx={iso(11.45, 7.45)[0] - 3} cy={iso(11.45, 7.45)[1] - 24} rx={5} ry={5} fill={P.leafLight} />
 
       {ZONES.map((z) => {
-        const [x0, , , y1] = ZONE_RECT[z.id];
-        const [lx, ly] = iso(x0 + 0.25, y1 - 0.25); // 구역 앞쪽 왼 모서리 안쪽 (캐릭터 자리와 겹치지 않는다)
-        return <text key={z.id} x={lx + 4} y={ly + 3} fontSize={10.5} fill={P.zoneLabel} className="select-none">{z.label}</text>;
+        const [x, y] = SIGN[z.id];
+        return <text key={z.id} x={x} y={y} fill={P.zoneLabel} className="office-sign select-none" data-zone={z.id}>{z.label}</text>;
       })}
     </g>
   );
 });
 
-const p2 = (n: number) => String(n).padStart(2, "0");
-const hhmmss = (iso_: string) => { const d = new Date(iso_); return isNaN(d.getTime()) ? "--:--:--" : `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
 const short = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 
-/** 말풍선 (HTML · 글자는 화면 픽셀로 또렷하게) */
-const bubbleText = (l: AgentLive) => l.state === "error" ? `보완 필요 · ${short(l.message || "오류", 12)}` : short(l.message || STATE_LABEL[l.state], 16);
+/** 말풍선 (HTML · 글자는 화면 픽셀로 또렷하게). 휴대폰은 발밑 이름을 지우고 말풍선이 누구인지 말한다 */
+const bubbleText = (l: AgentLive, name: string) => {
+  const said = l.state === "error" ? stepState(l.status).text : name ? "" : short(l.message || STATE_LABEL[l.state], 16);
+  return [name, said].filter(Boolean).join(" ");
+};
+/** 말풍선 한 줄의 높이 · 글자 폭 (그림판 단위). 휴대폰은 그림이 절반으로 줄어 같은 글자가 두 배로 자리를 쓴다 */
+const BUBBLE = { wide: { row: 25, char: 11, pad: 34, most: 134, sign: 11 }, narrow: { row: 45, char: 22, pad: 62, most: 267, sign: 21 } };
 
-const Bubble = memo(function Bubble({ live, row, dx, x, y }: { live: AgentLive; row: number; dx: number; x: number; y: number }) {
-  if (live.state === "idle") return null;
+const Bubble = memo(function Bubble({ live, name, up, dx, x, y }: { live: AgentLive; name: string; up: number; dx: number; x: number; y: number }) {
   const err = live.state === "error";
-  const text = bubbleText(live);
+  const text = bubbleText(live, name);
   return (
     <div className="office-agent office-bubble-anchor" style={{ transform: `translate3d(calc(${x.toFixed(1)} * var(--u)), calc(${y.toFixed(1)} * var(--u)), 0)` }} aria-hidden>
-      <div className={`office-bubble ${err ? "is-err" : ""}`} style={{ bottom: `calc(${58 + row * 24} * var(--u))`, marginLeft: `calc(${dx} * var(--u))`, ["--tail" as string]: `calc(50% - ${dx} * var(--u))` }}>
+      <div className={`office-bubble ${err ? "is-err" : ""}`} style={{ bottom: `calc(${up} * var(--u))`, marginLeft: `calc(${dx} * var(--u))`, ["--tail" as string]: `calc(50% - ${dx} * var(--u))` }}>
         <span className="truncate">{text}</span>
         {!err && <span className="office-dots"><i /><i /><i /></span>}
       </div>
@@ -214,7 +230,7 @@ export function zoneLights(live: Record<string, AgentLive>): { key: string; zone
 }
 const OfficeLights = memo(function OfficeLights({ lights, scope, P }: { lights: ReturnType<typeof zoneLights>; scope: string; P: OfficePalette }) {
   return (
-    <svg viewBox="0 0 640 340" className="office-lights pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+    <svg viewBox={FRAME} className="office-lights pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
       <defs>
         {(Object.keys(LIGHT) as (keyof typeof LIGHT)[]).map((k) => (
           <radialGradient key={k} id={`${scope}-lt-${k}`}>
@@ -258,7 +274,7 @@ const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, pres
           {selected && <ellipse cx={0} cy={0} rx={15} ry={6} fill="none" stroke={P.selectRing} strokeWidth={1.2} />}
           {done > 0 && <ellipse key={done} className="office-done" cx={0} cy={0} rx={16} ry={6.5} fill="none" stroke={P.doneRing} strokeWidth={1.4} />}
           <g className={motion}><Character meta={meta} preset={preset} color={color} accessory={accessory} avatar={avatar} state={live.state} uid={`${scope}-${meta.id}`} animate /></g>
-          <text y={12} fontSize={10} textAnchor="middle" fill={live.state === "idle" ? P.nameIdle : P.nameActive} className="select-none">{short(name, 7)}</text>
+          <text y={7} textAnchor="middle" fill={live.state === "idle" ? P.nameIdle : P.nameActive} className="office-name select-none" data-rest={live.state === "idle" && !selected ? "true" : undefined}>{short(name, 8)}</text>
         </svg>
       </button>
     </div>
@@ -284,36 +300,44 @@ function useAwake(ref: RefObject<HTMLElement | null>) {
   return awake;
 }
 
-function AgentLog({ id, events, names, onOpen }: { id: string; events: Ev[]; names: Record<string, string>; onOpen?: (pid: string) => void }) {
-  const rows = events.filter((e) => officeAgentOf(e.agent_id) === id).slice(-20).reverse();
-  if (!rows.length) return <div className="px-4 py-6 text-sm text-fg-muted">최근 실행 기록이 없습니다.</div>;
+/** 한 에이전트가 한 일. 「AI 분석 흐름도」의 전체 기록과 같은 말이고, 과제와 날이 이어지는 동안은 머리글을 처음 한 번만 적는다 */
+function AgentLog({ id, events, names, onOpen, blank }: { id: string; events: Ev[]; names: Record<string, string>; onOpen?: (pid: string) => void; /** 기록을 아직 못 받았을 때 */ blank: ReactNode }) {
+  const rows = events.filter((e) => officeAgentOf(e.agent_id) === id && e.status !== "queued").slice(-20).reverse();
+  if (!rows.length) return blank || <Empty art="flow" compact>최근 실행 기록이 없습니다.</Empty>;
   return (
-    <ul className="divide-y divide-line text-sm">
-      {rows.map((e) => (
-        <li key={e.id} className="px-4 py-2">
-          <div className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted">
-            <span className="mono whitespace-nowrap">{hhmmss(e.created_at)}</span><span className="whitespace-nowrap">{e.agent_id} · {e.status}</span>
-            {e.project_id && onOpen && <button className="ml-auto max-w-full truncate text-fg-secondary hover:underline" onClick={() => onOpen(e.project_id)}>{names[e.project_id] || "제목 미정 과제"}</button>}
-          </div>
-          <div className="mt-0.5 break-words text-fg">{e.message || "-"}</div>
-        </li>
-      ))}
+    <ul className="office-log">
+      {rows.map((e, i) => {
+        const { state, more } = eventWords(e), day = dayOf(e.created_at), name = names[e.project_id] || "제목 미정 과제";
+        const head = e.project_id !== rows[i - 1]?.project_id || day !== dayOf(rows[i - 1].created_at);
+        return (
+          <li key={e.id}>
+            {head && (
+              <div className="office-log-h">
+                {onOpen && e.project_id ? <button type="button" className="btn-quiet" onClick={() => onOpen(e.project_id)}>{name}</button> : <b>{name}</b>}
+                <span>{dayText(day)}</span>
+              </div>
+            )}
+            <time className="num">{fmtClock(e.created_at, true)}</time>
+            <span><Word tone={state.tone} shape={state.shape}>{state.text}</Word>{more && <small>{more}</small>}</span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-export default function LiveOffice({ execs, projects, tick, mobile = false, onOpen, toast }: {
-  execs: Ev[]; projects: Project[]; tick: number; mobile?: boolean; onOpen?: (pid: string) => void; toast: Toast;
+export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
+  execs: Ev[]; projects: Project[]; tick: number; onOpen?: (pid: string) => void; toast: Toast;
 }) {
+  const mobile = useIsMobile();
   const { prefs, save } = useUiPrefs();
-  const [seed, setSeed] = useState<Ev[]>([]);
+  const { data: seed, lost, load } = useLoad(() => api.recentEvents(80), [], tick);
   const [now, setNow] = useState(Date.now());
   const [sel, setSel] = useState("");
   const [custom, setCustom] = useState(false);
   // 1.23.0: 한 화면에 사무실이 둘 이상 그려져도 SVG id(그라데이션·아바타 자르기)가 겹치지 않도록 범위를 붙인다
   const P = useOfficePalette();
   const scope = `o${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  useEffect(() => { api.recentEvents(80).then((r) => setSeed(r)).catch(() => undefined); }, [tick]);
   const stageRef = useRef<HTMLDivElement>(null);
   const awake = useAwake(stageRef);
   useEffect(() => {
@@ -323,16 +347,26 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
     return () => window.clearInterval(t);
   }, [awake]);
   const onSelect = useCallback((id: string) => setSel((cur) => (cur === id ? "" : id)), []);
+  /** 휴대폰은 캐릭터가 손끝보다 작다. 그림을 누르면 가장 가까운 캐릭터를 고른다(index.css 의 520px 이하 규칙과 짝) */
+  const pickNear = (e: MouseEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect(), u = box.width / 640;
+    if (box.width > 520 || (e.target as Element).closest(".office-hit")) return; // 넓은 화면과 키보드는 캐릭터 단추가 직접 받는다
+    const far = (a: AgentMeta) => { const [x, y] = positions[a.id]; return Math.hypot((e.clientX - box.left) / u - x, (e.clientY - box.top) / u - (y - 17)); };
+    const near = OFFICE_AGENTS.reduce((a, b) => (far(b) < far(a) ? b : a));
+    if (far(near) * u <= 32) onSelect(near.id);
+  };
 
   const events = useMemo(() => {
     const m = new Map<number | string, Ev>();
-    [...seed, ...execs].forEach((e) => m.set(e.id ?? `${e.agent_id}${e.created_at}`, e));
+    [...(seed ?? []), ...execs].forEach((e) => m.set(e.id ?? `${e.agent_id}${e.created_at}`, e));
     return [...m.values()].sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
   }, [seed, execs]);
+  /** 말풍선 · 상태는 엔진 글 대신 사람이 읽는 말로 */
+  const told = useMemo(() => events.map((e) => ({ ...e, message: eventWords(e).more })), [events]);
   // 상태가 그대로인 에이전트는 이전 객체를 재사용해 그 캐릭터는 다시 그리지 않는다
   const liveRef = useRef<Record<string, AgentLive>>({});
   const live = useMemo(() => {
-    const next = deriveOffice(events, Math.max(now, Date.now() - 1));
+    const next = deriveOffice(told, Math.max(now, Date.now() - 1));
     const prev = liveRef.current;
     for (const id of Object.keys(next)) {
       const p = prev[id], n = next[id];
@@ -340,14 +374,17 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
     }
     liveRef.current = next;
     return next;
-  }, [events, now]);
+  }, [told, now]);
   const counts = countStates(live);
   const lights = useMemo(() => zoneLights(live), [live]);
   const names = useMemo(() => Object.fromEntries(projects.map((p) => [p.project_id, p.project_name])), [projects]);
-  const feed = events.filter((e) => officeAgentOf(e.agent_id) && e.message).slice(-3).reverse();
+  const feed = events.filter((e) => officeAgentOf(e.agent_id) && e.status !== "queued").slice(-3).reverse();
   const collapsed = prefs.office_collapsed;
   const toggle = () => save({ ...prefs, office_collapsed: !collapsed }).catch((e) => toast(e.message, "err"));
   const selMeta = OFFICE_AGENTS.find((a) => a.id === sel);
+
+  /** 휴대폰 말풍선에 적는 이름. PC 는 발밑에 있어 빈 값 */
+  const tagOf = useCallback((a: AgentMeta) => (mobile ? prefs.agents[a.id]?.nickname || a.label : ""), [mobile, prefs.agents]);
 
   // 구역별 자리 배정 (목록 순서대로)
   const positions = useMemo(() => {
@@ -357,96 +394,66 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
     return out;
   }, [live]);
 
-  // 말풍선 배치: 앞쪽(화면 아래) 캐릭터부터 자리를 잡고, 이미 놓인 말풍선과 겹치면 한 줄 위 · 좌우로 비켜 놓는다 (SVG 좌표)
+  // 말풍선 배치: 앞쪽(화면 아래) 캐릭터부터 자리를 잡고, 벽 위 구역 이름 · 이미 놓인 말풍선과 겹치면 좌우 · 한 줄 위로 비켜 놓는다. 그림판 안에 자리가 없으면 그리지 않는다(누가 무엇을 하는지는 발밑 이름 · 아래 피드에 있다) (SVG 좌표)
   const bubbleAt = useMemo(() => {
-    const placed: [number, number, number, number][] = [];
-    const out: Record<string, { row: number; dx: number }> = {};
+    const B = BUBBLE[mobile ? "narrow" : "wide"];
+    const placed = ZONES.filter((z) => z.id === "plan" || z.id === "research")
+      .map((z): [number, number, number, number] => { const [x, y] = SIGN[z.id]; return [x - 4, y - B.sign - 2, x + z.label.length * B.sign, y + 2]; });
+    const out: Record<string, { up: number; dx: number }> = {};
     const act = OFFICE_AGENTS.filter((a) => live[a.id].state !== "idle").sort((a, b) => positions[b.id][1] - positions[a.id][1]);
     for (const a of act) {
       const [x, y] = positions[a.id];
-      const w = Math.min(150, bubbleText(live[a.id]).length * 10 + (live[a.id].state === "error" ? 16 : 34));
-      let pick = { row: 0, dx: 0 };
-      search: for (let row = 0; row < 5; row++) for (const dx of [0, -36, 36, -72, 72]) {
-        const r: [number, number, number, number] = [x + dx - w / 2 - 3, y - 58 - row * 24 - 21, x + dx + w / 2 + 3, y - 58 - row * 24];
-        if (!placed.some((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3])) { pick = { row, dx }; placed.push(r); break search; }
+      const w = Math.min(B.most, bubbleText(live[a.id], tagOf(a)).length * B.char + B.pad - (live[a.id].state === "error" ? 18 : 0));
+      search: for (let row = 0; row < 5; row++) for (const dx of [0, -36, 36, -54, 54, -72, 72]) {
+        if (Math.abs(dx) > w / 2 - 14) continue; // 꼬리가 말풍선 안에 남는 만큼만 비킨다
+        const up = 58 + row * B.row, r: [number, number, number, number] = [x + dx - w / 2 - 3, y - up - B.row + 3, x + dx + w / 2 + 3, y - up];
+        if (r[0] >= 0 && r[1] >= 0 && r[2] <= 640 && !placed.some((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3])) { out[a.id] = { up, dx }; placed.push(r); break search; }
       }
-      out[a.id] = pick;
     }
     return out;
-  }, [live, positions]);
+  }, [live, positions, mobile, tagOf]);
 
   const strip = (
-    <div className="flex min-h-[3.4rem] flex-wrap items-center border-b border-line">
-      <div className="flex min-w-0 items-center gap-2 px-4 py-2 text-lg font-bold text-fg-strong max-md:w-full max-md:text-base">
-        에이전트 라이브 오피스
-        <span className="text-xs font-normal text-fg-muted max-md:ml-auto">실시간</span>
-      </div>
-      <div className="flex flex-1 items-stretch max-md:w-full max-md:border-t max-md:border-line">
+    <div className="sec-h">
+      <h2 className="t-section">에이전트 라이브 오피스</h2>
+      <ul className="office-tally" aria-label="에이전트 상태">
         {ORDER.map((s) => (
-          <div key={s} className="flex flex-1 items-center justify-center gap-1.5 border-l border-line px-3 py-2 first:max-md:border-l-0 md:flex-none md:px-4" title={STATE_LABEL[s]}>
-            <StateMark s={s} live={s !== "idle" && s !== "error" && counts[s] > 0} />
-            <span className="text-xs text-fg-muted max-md:hidden">{STATE_LABEL[s]}</span>
-            <span className={`mono tabular-nums text-base font-semibold ${counts[s] ? (s === "error" ? "text-danger" : "text-fg-strong") : "text-fg-subtle"}`}
-              aria-label={`${STATE_LABEL[s]} ${counts[s]}`}>{counts[s]}</span>
-          </div>
+          <li key={s} data-zero={counts[s] ? undefined : "true"}>
+            <StateMark s={s} live={s !== "idle" && s !== "error" && counts[s] > 0} />{STATE_LABEL[s]} <b className="num">{counts[s]}</b>
+          </li>
         ))}
-      </div>
-      <div className="flex items-center gap-1 border-l border-line px-2 max-md:w-full max-md:justify-end max-md:border-l-0 max-md:border-t">
-        <button className="btn-ghost touch px-2.5 py-1 text-xs" onClick={() => setCustom(true)}><Palette className="h-3.5 w-3.5" />캐릭터 꾸미기</button>
-        <button className="btn-ghost touch px-2 py-1 text-xs" onClick={toggle} aria-expanded={!collapsed} aria-label={collapsed ? "오피스 펼치기" : "오피스 접기"}>
-          {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}{collapsed ? "펼치기" : "접기"}
+      </ul>
+      <div className="ml-auto flex items-center">
+        <button type="button" className="btn-quiet" onClick={() => setCustom(true)}><Palette className="h-4 w-4" aria-hidden />캐릭터 꾸미기</button>
+        <button type="button" className="btn-quiet" onClick={toggle} aria-expanded={!collapsed} aria-label={collapsed ? "오피스 펼치기" : "오피스 접기"}>
+          {collapsed ? <ChevronDown className="h-4 w-4" aria-hidden /> : <ChevronUp className="h-4 w-4" aria-hidden />}{collapsed ? "펼치기" : "접기"}
         </button>
       </div>
     </div>
   );
 
+  const blank = seed ? null : <LoadState what="실행 기록을" lost={lost} retry={load} cols={[3, 14]} />;
   const detail = selMeta && (
     <>
       <div className="flex min-h-[3rem] items-center gap-2 border-b border-line px-4">
         <StateMark s={live[sel].state} />
         <span className="font-semibold text-fg-strong">{prefs.agents[sel]?.nickname || selMeta.label}</span>
-        <span className="text-xs text-fg-muted">{selMeta.en} · {STATE_LABEL[live[sel].state]}</span>
-        {!mobile && <button className="touch-icon ml-auto text-fg-muted" onClick={() => setSel("")} aria-label="닫기"><X className="h-4 w-4" /></button>}
+        <span className="text-aux text-fg-muted">{STATE_LABEL[live[sel].state]}</span>
+        <CloseButton className="-mr-2 ml-auto" onClick={() => setSel("")} />
       </div>
-      <AgentLog id={sel} events={events} names={names} onOpen={onOpen} />
+      <AgentLog id={sel} events={events} names={names} onOpen={onOpen} blank={blank} />
     </>
   );
-
-  const activeAgents = useMemo(() => [...OFFICE_AGENTS].filter((a) => live[a.id].state !== "idle")
-    .sort((a, b) => ORDER.indexOf(live[a.id].state) - ORDER.indexOf(live[b.id].state)), [live]);
-  const idleN = OFFICE_AGENTS.length - activeAgents.length;
 
   return (
     <section className="border-b border-line" aria-label="에이전트 라이브 오피스">
       {strip}
-      {!collapsed && (mobile ? (
-        <div className="no-scrollbar flex snap-x gap-0 overflow-x-auto border-b border-line" role="list" aria-label="활성 에이전트">
-          {activeAgents.map((a) => {
-            const l = live[a.id];
-            const look = lookOf(a, prefs.agents[a.id]);
-            return (
-              <button key={a.id} role="listitem" onClick={() => setSel(a.id)}
-                className="flex w-[9.5rem] shrink-0 snap-start items-center gap-2 border-r border-line px-3 py-2 text-left active:bg-surface-press">
-                <svg viewBox="-18 -46 36 50" width={34} height={46} aria-hidden className="shrink-0">
-                  <Character meta={a} preset={prefs.preset} {...look} state={l.state} uid={`${scope}-m-${a.id}`} />
-                </svg>
-                <span className="min-w-0">
-                  <span className="flex items-center gap-1 text-sm text-fg-strong"><StateMark s={l.state} />{look.nickname || a.label}</span>
-                  <span className="line-clamp-2 text-xs text-fg-muted">{l.message || STATE_LABEL[l.state]}</span>
-                </span>
-              </button>
-            );
-          })}
-          <div className="flex shrink-0 items-center gap-2 px-3 py-2 text-sm text-fg-muted" role="listitem">
-            <StatusMark shape="idle" className="text-fg-subtle" />{activeAgents.length ? `대기 ${idleN}` : `모든 에이전트 대기 (${idleN})`}
-          </div>
-        </div>
-      ) : (
+      {!collapsed && (
         <div className={`grid ${sel ? "xl:grid-cols-[1fr_360px]" : ""}`}>
           <div className="min-w-0">
-            <div ref={stageRef} className={`office-stage mx-auto max-w-[716px] ${awake ? "" : "office-paused"}`}
+            <div ref={stageRef} className={`office-stage mx-auto max-w-[716px] ${awake ? "" : "office-paused"}`} onClick={pickNear}
               role="group" aria-label={`에이전트 ${OFFICE_AGENTS.length}명: ${ORDER.map((s) => `${STATE_LABEL[s]} ${counts[s]}`).join(", ")}`}>
-              <svg viewBox="0 0 640 340" className="block h-auto w-full" aria-hidden><OfficeScene P={P} /></svg>
+              <svg viewBox={FRAME} className="block h-auto w-full" aria-hidden><OfficeScene P={P} /></svg>
               <OfficeLights lights={lights} scope={scope} P={P} />
               {OFFICE_AGENTS.map((a) => {
                 const [x, y] = positions[a.id];
@@ -456,26 +463,29 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
               })}
               {/* 말풍선은 캐릭터 위 별도 층 — 앞줄 캐릭터에 가려지지 않는다 */}
               <div className="office-bubbles">
-                {OFFICE_AGENTS.map((a) => <Bubble key={a.id} live={live[a.id]} row={bubbleAt[a.id]?.row ?? 0} dx={bubbleAt[a.id]?.dx ?? 0} x={positions[a.id][0]} y={positions[a.id][1]} />)}
+                {OFFICE_AGENTS.map((a) => bubbleAt[a.id] && (
+                  <Bubble key={a.id} live={live[a.id]} name={tagOf(a)} {...bubbleAt[a.id]} x={positions[a.id][0]} y={positions[a.id][1]} />
+                ))}
               </div>
             </div>
-            <div className="border-t border-line px-4 py-2 text-xs leading-6 text-fg-muted" aria-live="off" aria-label="라이브 피드">
+            <div className="border-t border-line px-5 py-2.5 text-t5 leading-6 text-fg-muted max-md:px-4" role="group" aria-live="off" aria-label="라이브 피드">
               {feed.length ? feed.map((e) => {
-                const a = OFFICE_AGENTS.find((x) => x.id === officeAgentOf(e.agent_id))!;
+                const a = OFFICE_AGENTS.find((x) => x.id === officeAgentOf(e.agent_id))!, { state, more } = eventWords(e);
                 return (
-                  <div key={e.id} className="truncate"><span className="text-fg-subtle">{hhmmss(e.created_at)}</span>{" "}
-                    <button className="text-fg hover:underline" onClick={() => setSel(a.id)}>[{a.en}]</button> {e.message}</div>
+                  <div key={e.id} className="line-clamp-2 break-keep md:truncate"><span className="num mr-2 text-fg-subtle">{fmtClock(e.created_at, true)}</span>
+                    <button type="button" className="mr-1.5 font-semibold text-fg hover:underline" onClick={() => setSel(a.id)}>{prefs.agents[a.id]?.nickname || a.label}</button><Word tone={state.tone} shape={state.shape}>{state.text}</Word>{more && ` · ${tie(more)}`}</div>
                 );
-              }) : <div>아직 실행 기록이 없습니다. 과제를 지시하면 캐릭터가 해당 구역으로 이동합니다.</div>}
+              }) : lost ? <LoadFail flush word="실행 기록을 불러오지 못했습니다" retry={load}>{lost}</LoadFail>
+                : <div>{seed ? "아직 실행 기록이 없습니다. 과제를 지시하면 캐릭터가 해당 구역으로 이동합니다." : <span className="skel inline-block h-3 w-56 max-w-full align-middle" role="status" aria-label="불러오는 중" />}</div>}
             </div>
           </div>
-          {sel && <aside className="border-line max-xl:border-t xl:border-l">{detail}</aside>}
+          {detail && !mobile && <aside className="border-line max-xl:border-t xl:border-l">{detail}</aside>}
         </div>
-      ))}
+      )}
       {mobile && <MobileBottomSheet open={!!sel} onClose={() => setSel("")} title={selMeta ? (prefs.agents[sel]?.nickname || selMeta.label) : ""} kicker="실행 기록">
-        {selMeta && <AgentLog id={sel} events={events} names={names} onOpen={(pid) => { setSel(""); onOpen?.(pid); }} />}
+        {selMeta && <AgentLog id={sel} events={events} names={names} blank={blank} onOpen={(pid) => { setSel(""); onOpen?.(pid); }} />}
       </MobileBottomSheet>}
-      <CharacterCustomizer open={custom} onClose={() => setCustom(false)} mobile={mobile} toast={toast} />
+      <CharacterCustomizer open={custom} onClose={() => setCustom(false)} toast={toast} />
     </section>
   );
 }

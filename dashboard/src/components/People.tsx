@@ -1,11 +1,13 @@
 // Platform 1.9.0: 달력 · 연간 보기의 담당자 · 작성자 표시와 담당자 고르기
 // Platform 4.29.0: 사람을 늘 같은 모양으로 — 동그란 얼굴 자리(이름 두 글자) + 이름. 나는 짙은 바탕, AI 는 둥근 네모
 import { useEffect, useState } from "react";
-import { Cog } from "lucide-react";
 import { api, type ChangeRow, type MadeBy, type Person } from "../api/client";
 import { useAccount } from "../hooks/useAccount";
+import { authorName } from "../lib/library";
 import { initials, roleName } from "../lib/people";
 import { useTeamNow } from "../lib/teamNow";
+import { AxMark } from "./fx/AxMark";
+import { IconSettings } from "./icons/AxIcons";
 
 const rem = (px: number) => `${px / 15}rem`; // 글자 크기 「크게」 에서 함께 커진다
 
@@ -40,11 +42,12 @@ export function AvatarStack({ people, size = 24, max = 4 }: { people: { email: s
   );
 }
 
-/** AI 가 한 일의 표시: 사람과 헷갈리지 않게 둥근 네모 */
+/** AI 가 한 일의 표시: 사람과 헷갈리지 않게 둥근 네모 + AX 표시. 옆에 적는 이름도 「AX」 다 */
 export function AiAvatar({ size = 32, className = "" }: { size?: number; className?: string }) {
   return (
     <span aria-hidden="true" style={{ width: rem(size), height: rem(size) }}
-      className={`inline-grid shrink-0 select-none place-items-center rounded-md border border-line-strong bg-surface text-aux font-semibold leading-none text-accent-strong before:content-['AI'] ${className}`} />
+      className={`inline-grid shrink-0 select-none place-items-center rounded-md border border-line-strong bg-surface text-fg-strong ${className}`}>
+      <AxMark size={Math.round(size * 0.62)} /></span>
   );
 }
 
@@ -55,7 +58,7 @@ export function ActorAvatar({ row, size = 32 }: { row: Pick<ChangeRow, "actor" |
   if (row.actor.name || row.via === "slack") return <PersonAvatar name={row.actor.name} size={size} me={!!mine && row.actor.email === mine} />;
   return (
     <span aria-hidden="true" style={{ width: rem(size), height: rem(size) }}
-      className="inline-grid shrink-0 place-items-center rounded-md border border-line-strong bg-surface text-fg-muted"><Cog className="h-1/2 w-1/2" /></span>
+      className="inline-grid shrink-0 place-items-center rounded-md border border-line-strong bg-surface text-fg-muted"><IconSettings className="h-1/2 w-1/2" /></span>
   );
 }
 
@@ -75,6 +78,13 @@ export function PersonTag({ email = "", name = "", size = 20, className = "" }: 
 }
 
 /** 산출물을 만든 사람. AI 가 만들었으면 시킨 사람을 「요청 OOO」 로 적는다 */
+/** 산출물 한 판을 만든 쪽: 시킨 사람을 알면 그 사람, 이력을 남기기 전의 산출물이면 적힌 이름(AI 가 쓴 것은 AX) */
+export function AuthorTag({ by, name }: { by?: MadeBy | null; name?: string }) {
+  if (by) return <MadeByTag by={by} />;
+  const who = authorName(name);
+  return who === "AX" ? <span className="inline-flex items-center gap-1.5"><AiAvatar size={20} />AX</span> : <PersonTag name={who} />;
+}
+
 export function MadeByTag({ by, className = "" }: { by?: MadeBy | null; className?: string }) {
   if (!by) return null;
   return (

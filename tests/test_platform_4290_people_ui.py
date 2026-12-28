@@ -63,8 +63,8 @@ def test_a_change_reads_as_a_sentence():
     assert run_ts("changes.ts", "whatText", f"{json.dumps(rows)}.map(whatText)") == ["일정 「1차 목업」 수정", "과제 썸네일 올림"]
     who = [{"by_ai": ai, "actor": {"name": name}, "via": via} for ai, name, via in (
         (True, "한지호", "dashboard"), (False, "김서연", "slack"), (False, "", "slack"), (False, "", "system"))]
-    # 이름이 남지 않은 일을 AI 가 했거나 누가 했다고 짐작하지 않는다
-    assert run_ts("changes.ts", "whoText", f"{json.dumps(who)}.map(whoText)") == ["AI", "김서연", "Slack 사용자 (이름 미확인)", "시스템"]
+    # 이름이 남지 않은 일을 AX 가 했거나 누가 했다고 짐작하지 않는다. 4.30.0 부터 AI 가 한 일의 주체는 화면 어디서나 「AX」다 (ADR 050)
+    assert run_ts("changes.ts", "whoText", f"{json.dumps(who)}.map(whoText)") == ["AX", "김서연", "Slack 사용자 (이름 미확인)", "시스템"]
 
 
 def test_the_same_thumbnail_component_on_every_screen():

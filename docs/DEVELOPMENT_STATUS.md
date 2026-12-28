@@ -1,5 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.30.0 · 광점 하나: 디자인 스킬 5종을 화면 전체에 반영 · Claude Code · cd94d8a(#114) 위 · claude/project-thread-s13gvx
+
+팀장이 첨부한 스킬 5종(웹아티팩트 · 로고 · 낫띵 · 모션 · 디자인 최적화)을 우리 기준에 맞춰 화면 전체에 반영했다. [ADR 050](adr/050-one-light-point.md) · [디자인 기준서](../dashboard/DESIGN.md) · [움직임 기준](UI_MOTION.md). 대시보드가 대부분이고, 서버는 문구 · 상태 이름 · 응답에 더한 칸만 바꿨다(새 모듈 `core/gates.py`). DB · 주소 · 권한 · 승인 절차 변경 없음. Engine 4.10.2 · Connect 0.13.0 유지. #114를 포함하므로 #114 다음에 병합한다.
+
+새 화면을 만들 때: 모양은 `styles/instruments.css`(번호 붙은 31구역), 누르고 답하는 움직임은 `styles/motion-response.css`에 있다. 아이콘은 `components/icons/AxIcons.tsx`, 창은 `SheetDialog`, 휴대폰 시트는 `MobileBottomSheet`, 불러오기와 실패는 `LoadState`, 되묻기는 `lib/ask.ts`, 1초마다 도는 시계는 `hooks/useSecond.ts`, 훑어 읽는 눈금은 `hooks/useProbe.ts`를 쓴다. 누른 단추가 잠기거나 사라질 때의 키보드 초점은 `lib/keepFocus.ts`가 돌려주므로 화면마다 따로 맞추지 않는다. 글자 크기 8단계 · 모서리 8값을 벗어나거나 같은 일을 하는 부품이 둘이 되면 `tests/test_platform_4300_*.py`가 막는다. 앱 아이콘과 표시는 `scripts/brand/build_brand_assets.mjs`로 다시 만든다.
+
+자동: 전체 pytest 1,175건 통과 · 16건 건너뜀(새 시험 53건), `npm run build`(tsc 포함) 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 합성 자료와 실제 Chromium으로 조작 검사 38묶음 326건 통과, PC 화면의 단추를 키보드로 1,408번 눌러 선택 위치를 잃는 곳 0건(화면을 새로 여는 단추 2개 제외), PC 59개 · 휴대폰 51개 화면에서 axe 위반 0건(4.26.0은 335 · 101건), 글자 대비 미달 0건, 가로 넘침 0. 폭 320 ~ 1440px, 큰 글자, 고대비, 움직임 · 투명도 줄이기 화면도 보았다. 첫 번들은 1,102 → 759 kB로 줄고 스타일은 241 → 401 kB로 늘었다.
+
+미검증: 운영 자료와 실제 계정, 실제 휴대폰(iOS Safari · Android Chrome)과 Windows Edge · Chrome, 화면 낭독기, 홈 화면에 추가한 앱 아이콘과 시작 화면, Slack의 링크 미리보기, 팀원의 실제 사용감. 알려진 점: Playwright로 배율 2 이상에서 찍으면 유리(하단 메뉴)의 아래쪽 글자가 흐려지지 않은 채 나온다. 실제 배율로 띄운 창에서는 정상이다. 다음 행동: 배포 뒤 PC와 휴대폰에서 첫 화면 → 과제 → 「목표 · 입력자료 · 산출물」 탭의 승인 → 뒤로를 한 번씩 확인하고, 불편한 화면은 [디자인 기준서](../dashboard/DESIGN.md)의 규칙과 함께 고친다.
+
 ## Platform 4.29.0 · Engine 4.10.2 · 변경 이력 · 내 계정과 접속 중인 사람 · 과제 썸네일 · Claude Code · 9f6d9a8(#115) 병합 · claude/project-thread-d0y3ec
 
 팀장 요청 3건(과제 썸네일 직접 올리기, 누가 했는지와 수정 이력 남기기, 내 계정이 잘 보이게). [ADR 049](adr/049-change-history-accounts-thumbnails.md). 4.28.0(#113)의 「서버에 모두 설치」도 누른 사람과 도구 이름이 이력에 남는다(`core/toolchain_manifest.json`의 `name`). 새 모듈 `core/change_log.py` · `core/change_routes.py` · `core/project_thumbs.py` · `core/text_diff.py`, 새 표 `change_log` · `project_thumbs`, `pipeline_runs`에 시킨 사람 열 2개. 저장소마다 고치기 전 · 뒤 값을 같은 거래에서 적고, 행위자는 대시보드 · Slack · MCP 입구에서 한 번만 정한다. 화면은 `AccountCard` · `ChangeHistory` · `HistoryPage` · `People` · `ProjectThumb` · `ThumbDialog` · `ProjectGallery`. Connect 0.13.0 유지.

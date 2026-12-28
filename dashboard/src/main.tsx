@@ -3,13 +3,16 @@ import { createRoot } from "react-dom/client";
 // Platform 1.0.3: 웹폰트 내장 (OFL) — Pretendard 가변 글꼴은 글자 범위별로 나뉜 파일만 필요할 때 받는다
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
-import "@xyflow/react/dist/style.css";
 import "./index.css";
 import "./styles/light.css"; // 4.12.3 밝은 판 전용 규칙(:root[data-theme="light"] 아래만)
 import "./styles/tactile.css"; // 4.17.0 Tactile 에셋: 질감 · 9-Slice · 3D 아이콘 · 로그인 그림(ADR 042)
 import "./styles/optical-motion.css"; // 4.18.0 광학 조리개 엠블럼 · 물리 키캡 챔퍼 · 60fps 광학 모션
 import "./styles/glass-aluminum.css"; // 4.21.0 브러시드 알루미늄 · 붕규산 유리 명판 · 동작 Bar · StyleSeed 일관성
+import "./styles/instruments.css"; // 4.30.0 계기: 과제 광학 레일 · 팀 현황 단계 띠 · 산출물 색인(ADR 050)
+import "./styles/motion-response.css"; // 4.30.0 광점 하나: 아이콘 · 단추 · 자리 바꿈 반응(ADR 050). 늘 맨 뒤
 import App from "./App";
+import PageBoundary from "./components/PageBoundary";
+import { keepFocus } from "./lib/keepFocus";
 import { AuthProvider } from "./context/AuthContext";
 
 // v0.85: 글자 크기 [기본 15px | 크게 17px] — 첫 화면부터 적용 (깜빡임 방지)
@@ -36,11 +39,14 @@ const showFullText = (e: Event) => {
 };
 document.addEventListener("mouseover", showFullText, { passive: true });
 document.addEventListener("focusin", showFullText);
+keepFocus();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <AuthProvider>
-      <App />
-    </AuthProvider>
+    <PageBoundary page="app" whole>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </PageBoundary>
   </StrictMode>,
 );
