@@ -1,5 +1,14 @@
 # RD-AX Platform 변경 이력
 
+## 4.43.0 · Claude Code · 주간업무보고 양식 등록과 PPT 초안
+
+Engine 4.11.0, Connect 0.13.0 유지. [ADR 055](adr/055-weekly-report-ppt-draft.md). 4.42.0 위에 올린다. 표 2개를 더하고 기존 표는 바꾸지 않았다.
+
+- 양식 등록: 팀장이 쓰던 주간보고 .pptx를 App Home [양식 올리기]나 웹 API로 한 번 올린다. 파일은 AX 서버에만 저장한다. 「실 적」 · 「계 획」 이름표 아래 글상자를 찾아 채울 자리로 쓴다.
+- 과제 가져오기: 양식의 계획 칸 과제(「기타」 제외)를 [양식의 과제 가져오기] 한 번으로 보고 과제로 넣는다.
+- 초안: 금요일 10:00 제출 현황과 함께 입력을 채운 초안 .pptx를 팀장 DM으로 보낸다. 글꼴 · 크기 · 굵기 · 글머리 기호는 양식과 같고, 입력이 없는 과제는 「(입력 없음)」으로 둔다. App Home [초안 받기]로 언제든 새 판을 받는다. 파일 이름의 날짜는 다음 월요일(주간 회의일)로 붙인다.
+- 웹 API: `GET/POST /api/admin/weekly/template`, `POST /api/admin/weekly/items/from-template`, `POST/GET /api/admin/weekly/draft`.
+
 ## 4.42.0 · Claude Code · 주간업무보고 과제 · 담당 지정과 Slack 입력 요청
 
 Engine 4.11.0, Connect 0.13.0 유지. [ADR 054](adr/054-weekly-report-items-slack-input.md). 4.41.0 위에 올린다. 표 4개를 더하고 기존 표는 바꾸지 않았다.

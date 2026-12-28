@@ -690,6 +690,7 @@ class Engine:
 
         self.weekly = WeeklyReports(settings.db_path)
         self.weekly_flow = WeeklyFlow(self)
+        self.file_sender: Any = None  # 4.43: Slack 어댑터가 채운다 (slack_user_id, path, filename, note) → {"ok"}
         self.scheduler.register(Job("weekly_ask", "주간보고 입력 요청 (목)", self.weekly_flow.run_ask,
                                     at=parse_hhmm(settings.weekly_ask_time, "15:00"), days=(3,), catch_up_minutes=180))
         self.scheduler.register(Job("weekly_remind", "주간보고 미제출 재알림 (금)", self.weekly_flow.run_remind,

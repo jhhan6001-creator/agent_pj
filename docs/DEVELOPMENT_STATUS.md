@@ -1,5 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.43.0 · 주간업무보고 양식 등록과 PPT 초안 · Claude Code · 1e4350f(#122) 위 · claude/platform-4430-weekly-deck
+
+[ADR 055](adr/055-weekly-report-ppt-draft.md). 새 모듈 `core/weekly_deck.py`, 새 표 `weekly_templates` · `weekly_drafts`. `weekly_status`(금 10:00)가 양식이 있으면 초안을 만들어 팀장 DM에 파일로 올린다.
+
+팀장이 보낸 12/28 원본 양식(1쪽, 「실 적」 · 「계 획」 글상자 2개)으로 자리 찾기 · 채우기 · 과제 가져오기(8개, 기타 제외)를 작업 환경에서 확인하고, LibreOffice로 그림을 만들어 원본과 모양을 비교했다. 원본 파일과 그 결과는 저장소에 넣지 않았고, 시험은 같은 모양으로 만든 합성 양식만 쓴다.
+
+자동: `tests/test_platform_4430_weekly_deck.py` 8건, 저장 주소 검사에 새 주소 3개를 분류했다. 전체 pytest는 PR 본문과 CI를 따른다.
+
+미검증: 실제 Slack 파일 입력 창 · DM 파일 업로드, PowerPoint에서 연 초안의 줄 넘침. 다음 행동: 배포 뒤 App Home에서 양식을 올리고 [양식의 과제 가져오기] → 담당자 지정 → [초안 받기]로 빈 초안 모양을 확인한다.
+
 ## Platform 4.42.0 · 주간업무보고 과제 · 담당 지정과 Slack 입력 요청 · Claude Code · 4.41.0(#121) 위 · claude/platform-4420-weekly-input
 
 [ADR 054](adr/054-weekly-report-items-slack-input.md). 새 모듈 `core/weekly_report.py` · `core/weekly_flow.py` · `adapters/slack_weekly.py`, 새 표 `report_items` · `weekly_entries` · `weekly_locks` · `weekly_asks`. 정시 작업 `weekly_ask`(목 15:00) · `weekly_remind`(금 09:00) · `weekly_status`(금 10:00)을 등록했다. #121을 포함하므로 #121 다음에 병합한다.

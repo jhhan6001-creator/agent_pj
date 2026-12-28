@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any, Optional
 
 from .morning_briefing import short_day
@@ -29,6 +30,12 @@ ITEM_MENU = "ax_weekly_item"       # 팀장 App Home: 이름 바꾸기 · 숨기
 ADD = "ax_weekly_add"              # 팀장 App Home: 과제 붙여 넣기 창 열기
 ADD_VIEW = "ax_weekly_add_view"
 RENAME_VIEW = "ax_weekly_rename_view"
+TEMPLATE = "ax_weekly_template"         # 4.43 팀장 App Home: 양식 올리기 창 열기
+TEMPLATE_VIEW = "ax_weekly_template_view"
+IMPORT = "ax_weekly_import"             # 4.43 양식의 과제 머리 줄을 보고 과제로 가져오기
+DRAFT = "ax_weekly_draft"               # 4.43 지금 입력으로 초안 만들어 DM 으로 받기
+MAX_TEMPLATE_BYTES = 30 * 1024 * 1024
+SKIP_HEADINGS = ("기타",)
 MAX_MODAL_ITEMS = 12
 CHANGE_NEED = "manage_users_permissions"
 
@@ -258,6 +265,119 @@ class WeeklyFlow:
         self._remember_dm(week, ref)
         return f"재알림 {sent}명" + (f" · 부재 {skipped}명 건너뜀" if skipped else "")
 
+    # ------------------------------------------------------------------ 4.43 양식 · 초안
+    @property
+    def weekly_dir(self) -> Path:
+        return Path(self.engine.settings.data_dir) / "weekly"
+
+    def register_template(self, data: bytes, filename: str, by: str) -> dict[str, Any]:
+        """팀장이 쓰던 주간보고 .pptx 를 양식으로 둔다. 서버 data 폴더에만 저장한다."""
+        import hashlib
+        import io
+        import zipfile
+
+        from .change_log import change
+        from .weekly_deck import analyze
+
+        name = Path(filename or "양식.pptx").name
+        if not name.lower().endswith(".pptx"):
+            raise ValueError(".pptx 파일만 양식으로 올릴 수 있습니다.")
+        if not data or len(data) > MAX_TEMPLATE_BYTES:
+            raise ValueError("양식 파일이 비었거나 30MB 를 넘습니다.")
+        if not zipfile.is_zipfile(io.BytesIO(data)):
+            raise ValueError("PowerPoint 파일이 아닙니다.")
+        digest = hashlib.sha256(data).hexdigest()
+        folder = self.weekly_dir / "templates"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{datetime.now(KST).strftime('%Y%m%d%H%M%S')}_{digest[:8]}.pptx"
+        path.write_bytes(data)
+        try:
+            info = analyze(path)
+        except Exception as exc:  # noqa: BLE001
+            path.unlink(missing_ok=True)
+            raise ValueError(f"양식을 읽지 못했습니다: {exc.__class__.__name__}") from exc
+        if not info["mode"]:
+            path.unlink(missing_ok=True)
+            raise ValueError(info["warnings"][0] if info["warnings"] else "실적 · 계획 자리를 찾지 못했습니다.")
+        before = self.store.template()
+        row = self.store.add_template(filename=name, stored_path=str(path), sha256=digest, analysis=info, by=by)
+        self._record_team("weekly_template", "주간보고 양식", name,
+                          [change("양식 파일", before["filename"] if before else "", name)], "등록")
+        return row
+
+    def template_headings(self) -> list[str]:
+        """양식의 과제 머리 줄 (계획 칸 우선, 「기타」 제외, 이미 있는 과제 제외)."""
+        tpl = self.store.template()
+        if not tpl or not tpl["analysis"].get("boxes"):
+            return []
+        heads = tpl["analysis"]["boxes"]["headings"]
+        names = heads.get("plan") or heads.get("result") or []
+        have = {i["title"] for i in self.store.items(include_inactive=True)}
+        out = []
+        for h in names:
+            h = " ".join(h.split())
+            if h and h not in have and h not in out and not any(h.startswith(w) for w in SKIP_HEADINGS):
+                out.append(h)
+        return out
+
+    def import_template_items(self, by: str) -> list[dict[str, Any]]:
+        heads = self.template_headings()
+        return self.add_items("\n".join(heads), by) if heads else []
+
+    def draft_items(self, week: date) -> list[dict[str, Any]]:
+        from .weekly_deck import merge_texts
+
+        entries = self.store.entries(week)
+        out = []
+        for it in self.store.items():
+            mine = [e for e in entries if e["item_id"] == it["id"]]
+            out.append({"title": it["title"],
+                        "result_lines": merge_texts(e["result"] for e in mine),
+                        "plan_lines": merge_texts(e["plan"] for e in mine),
+                        "this_plan_lines": merge_texts(self.store.last_plan(it["id"], o, week) for o in it["owners"])})
+        return out
+
+    @staticmethod
+    def draft_filename(template_name: str, week: date) -> str:
+        """양식 파일 이름의 날짜(YYYYMMDD)를 보고 다음 월요일(주간 회의일)로 바꾼다. 날짜가 없으면 끝에 붙인다."""
+        import re as _re
+
+        meeting = (week + timedelta(days=3)).strftime("%Y%m%d")
+        stem = Path(template_name).stem
+        stem = _re.sub(r"(19|20)\d{6}", meeting, stem) if _re.search(r"(19|20)\d{6}", stem) else f"{stem}_{meeting}"
+        return stem + ".pptx"
+
+    def make_draft(self, week: date, by: str = "") -> dict[str, Any]:
+        from .weekly_deck import build
+
+        tpl = self.store.template()
+        if tpl is None or not Path(tpl["stored_path"]).exists():
+            raise LookupError("주간보고 양식이 아직 없습니다. 팀장 App Home 에서 양식을 올려 주세요.")
+        items = self.draft_items(week)
+        if not items:
+            raise LookupError("보고 과제가 없습니다.")
+        filename = self.draft_filename(tpl["filename"], week)
+        folder = self.weekly_dir / "drafts" / week.isoformat()
+        prev = self.store.draft(week)
+        path = folder / f"v{(prev['version'] if prev else 0) + 1}_{filename}"
+        result = build(Path(tpl["stored_path"]), path, week, items)
+        st = self.store.status(week)
+        result["submitted"], result["total"] = st["submitted"], st["total"]
+        return self.store.add_draft(week, stored_path=str(path), filename=filename, template_id=tpl["id"],
+                                    result=result, by=by)
+
+    def draft_note(self, draft: dict[str, Any]) -> str:
+        r = draft["result"]
+        lines = [f"{draft['filename']} (초안 {draft['version']}판) · 제출 {r.get('submitted', 0)}/{r.get('total', 0)}명"]
+        lines += r.get("warnings") or []
+        lines.append("「기타」 항목과 문장 다듬기는 초안에서 직접 고쳐 주세요.")
+        return "\n".join(lines)
+
+    def _record_team(self, entity: str, label: str, title: str, changes: list[dict[str, Any]], verb: str) -> None:
+        if changes:
+            self.engine.changes.record(area="team", entity=entity, label=label, title=title, action="update",
+                                       verb=verb, changes=changes, need=CHANGE_NEED)
+
     # ------------------------------------------------------------------ App Home
     def home_section(self, user: dict[str, Any], today: date) -> list[dict[str, Any]]:
         """App Home: 맡은 과제가 있으면 [작성하기], 팀장이면 과제 · 담당자 관리."""
@@ -284,8 +404,24 @@ class WeeklyFlow:
                 + (f" · 담당 미지정 {len(st['unassigned'])}건" if st["unassigned"] else "")
                 + "\n담당자를 고르면 목요일 입력 요청이 그 사람에게 갑니다. Slack 이 연결된 AX 계정만 고를 수 있습니다.")
         out: list[dict[str, Any]] = [{"type": "divider"}, _section(head, _button("과제 추가", ADD, "1"))]
+        tpl = self.store.template()
+        if tpl is None:
+            out.append(_section("*주간보고 양식*\n쓰시던 주간보고 .pptx 를 한 번 올려 주시면 금요일 10:00 에 입력을 채운 초안을 DM 으로 보냅니다.",
+                                _button("양식 올리기", TEMPLATE, "1")))
+        else:
+            draft = self.store.draft(week)
+            line = f"*주간보고 양식* · {escape(tpl['filename'])}"
+            if draft:
+                line += f"\n이번 주 초안 {draft['version']}판 ({escape(draft['created_at'][5:16].replace('T', ' '))} UTC)"
+            out.append(_section(line, _button("양식 바꾸기", TEMPLATE, "1")))
+            buttons = [_button("초안 받기", DRAFT, week.isoformat(), "primary")]
+            heads = self.template_headings()
+            if heads:
+                buttons.append(_button(f"양식의 과제 {len(heads)}개 가져오기", IMPORT, "1"))
+            out.append({"type": "actions", "elements": buttons})
         if not items:
-            out.append(_section("아직 보고 과제가 없습니다. [과제 추가]에서 지난 보고의 과제 이름을 한 줄에 하나씩 붙여 넣어 주세요."))
+            out.append(_section("아직 보고 과제가 없습니다. [과제 추가]에서 지난 보고의 과제 이름을 한 줄에 하나씩 붙여 넣거나, "
+                                "양식을 올린 뒤 [양식의 과제 가져오기]를 눌러 주세요."))
             return out
         for it in items[:20]:
             slack_ids = [users[e]["slack_user_id"] for e in it["owners"] if users.get(e, {}).get("slack_user_id")]
@@ -313,6 +449,15 @@ class WeeklyFlow:
                              "빼고, 이미 있는 이름은 건너뜁니다."),
                     {"type": "input", "block_id": "titles", "label": {"type": "plain_text", "text": "과제 이름"},
                      "element": {"type": "plain_text_input", "action_id": "v", "multiline": True, "max_length": 3000}}]}
+
+    def template_modal(self) -> dict[str, Any]:
+        return {"type": "modal", "callback_id": TEMPLATE_VIEW, "title": {"type": "plain_text", "text": "주간보고 양식"},
+                "submit": {"type": "plain_text", "text": "올리기"}, "close": {"type": "plain_text", "text": "취소"},
+                "blocks": [
+                    _section("쓰시던 주간보고 .pptx 를 올려 주세요. 「실 적」 · 「계 획」 이름표 아래 글상자에 과제별 내용을 채웁니다. "
+                             "파일은 AX 서버에만 저장하고 외부로 보내지 않습니다."),
+                    {"type": "input", "block_id": "file", "label": {"type": "plain_text", "text": "양식 파일"},
+                     "element": {"type": "file_input", "action_id": "v", "filetypes": ["pptx"], "max_files": 1}}]}
 
     def rename_modal(self, item: dict[str, Any]) -> dict[str, Any]:
         return {"type": "modal", "callback_id": RENAME_VIEW, "private_metadata": item["id"],
@@ -345,10 +490,31 @@ class WeeklyFlow:
             return "보고 과제 담당자 없음"
         msg = self.status_message(week)
         sent = 0
-        for u in self.engine.ops.list_users():
-            if u.get("role") == "lead" and u.get("is_active"):
-                await self._send(u["email"].lower(), u, "weekly_status", msg, f"weekly_status:{week.isoformat()}", now)
-                sent += 1
+        leads = [u for u in self.engine.ops.list_users() if u.get("role") == "lead" and u.get("is_active")]
+        for u in leads:
+            await self._send(u["email"].lower(), u, "weekly_status", msg, f"weekly_status:{week.isoformat()}", now)
+            sent += 1
         await self._flush(now)
-        return f"팀장 현황 {sent}건 · {msg[0]}"
+        drafted = await self.send_draft(week, leads)
+        return f"팀장 현황 {sent}건 · {msg[0]}" + (f" · {drafted}" if drafted else "")
+
+    async def send_draft(self, week: date, leads: list[dict[str, Any]], by: str = "") -> str:
+        """양식이 있으면 초안을 만들어 팀장 DM 에 파일로 올린다. Slack 이 없으면 만들기만 한다."""
+        if self.store.template() is None or not self.store.items():
+            return ""
+        try:
+            draft = self.make_draft(week, by=by)
+        except (LookupError, ValueError) as exc:
+            log.warning("주간보고 초안 실패: %s", exc)
+            return f"초안 실패 {exc}"
+        uploader = getattr(self.engine, "file_sender", None)
+        if uploader is None:
+            return f"초안 {draft['version']}판 (Slack 미연결)"
+        note = self.draft_note(draft)
+        ok = 0
+        for u in leads:
+            if u.get("slack_user_id"):
+                res = await uploader(u["slack_user_id"], Path(draft["stored_path"]), draft["filename"], note)
+                ok += int(bool(res.get("ok")))
+        return f"초안 {draft['version']}판 DM {ok}건"
 
