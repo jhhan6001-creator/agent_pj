@@ -48,14 +48,22 @@ def _to_date(value: str) -> Optional[date]:
         return None
 
 
+KST = timezone(timedelta(hours=9))
+
+
+def _today() -> date:
+    """오늘(서울). 서버 PC 의 시간대와 상관없이 다른 화면(데스크 · 계획 · 브리핑)과 같은 날을 쓴다."""
+    return datetime.now(KST).date()
+
+
 def _local_date(iso: str) -> Optional[date]:
-    """저장된 UTC 시각 → 이 PC 현지 날짜."""
+    """저장된 UTC 시각 → 서울 날짜."""
     try:
         dt = datetime.fromisoformat(iso)
     except (TypeError, ValueError):
         return _to_date(iso)
     if dt.tzinfo is not None:
-        dt = dt.astimezone()
+        dt = dt.astimezone(KST)
     return dt.date()
 
 
@@ -66,7 +74,7 @@ _WEEKDAYS = {"월": 0, "화": 1, "수": 2, "목": 3, "금": 4, "토": 5, "일": 
 def parse_korean_date(text: str, today: Optional[date] = None) -> str:
     """문장 안의 첫 날짜 표현 → 'YYYY-MM-DD' (없으면 '')."""
     t = text or ""
-    today = today or date.today()
+    today = today or _today()
     m = re.search(r"(\d{4})[-./](\d{1,2})[-./](\d{1,2})", t)
     if m:
         try:
@@ -190,7 +198,7 @@ class BottleneckStore:
     @staticmethod
     def decorate(r: dict[str, Any], today: Optional[date] = None) -> dict[str, Any]:
         """D+N · 해소 예정일 초과 · 강조(앰버/레드) 표시값을 붙인다."""
-        today = today or date.today()
+        today = today or _today()
         start = _local_date(r.get("reported_at") or "") or today
         end = _local_date(r.get("resolved_at") or "") if r.get("status") == "resolved" else today
         days = max(0, ((end or today) - start).days)
@@ -296,7 +304,7 @@ class BottleneckStore:
             s, u = _to_date(since), _to_date(until)
             out = []
             for r in rows:
-                a = _to_date(r["reported_date"]) or date.today()
+                a = _to_date(r["reported_date"]) or _today()
                 b = _span_end(r)
                 if (s is None or b >= s) and (u is None or a <= u):
                     out.append(r)
@@ -326,7 +334,7 @@ class BottleneckStore:
 
 def _span_end(r: dict[str, Any]) -> date:
     """달력에 칠할 병목 구간의 마지막 날 (해소됐으면 해소일, 아니면 max(예정일, 오늘))."""
-    today = date.today()
+    today = _today()
     if r.get("status") == "resolved":
         return _local_date(r.get("resolved_at") or "") or today
     exp = _to_date(r.get("expected_resolve_date") or "")

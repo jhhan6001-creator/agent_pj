@@ -4,6 +4,7 @@ import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
 import { dday } from "../lib/dates";
 import { knit } from "../lib/text";
 import { StatusMark, type MarkShape } from "./Glyphs";
+import Scramble from "./Scramble";
 
 /** 문장이면 줄이 바뀌는 자리를 다듬는다 */
 const line = (t: ReactNode) => (typeof t === "string" ? knit(t) : t);
@@ -64,7 +65,7 @@ export function PageHeader({ title, desc, right, padded = false, hideRule = fals
     <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${padded ? "px-7 pb-5 pt-6 max-md:px-4 max-md:py-4" : "pb-1"} ${desc || right ? "" : "max-md:sr-only"}`}>
       <div className="min-w-0 flex-1">
         {/* 4.30.0: 휴대폰은 머리줄에 같은 제목이 있으니 화면에는 한 번만 적는다(낭독기에는 남긴다) */}
-        <h1 className="page-t max-md:sr-only">{title}</h1>
+        <h1 className="page-t max-md:sr-only">{typeof title === "string" ? <Scramble text={title} onHover /> : title}</h1>
         {!hideRule && <span className="light-beam-rule max-md:hidden" aria-hidden="true" />}
         {desc && <p className="page-d md:mt-2">{line(desc)}</p>}
       </div>

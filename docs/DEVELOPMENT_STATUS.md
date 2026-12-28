@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.51.0 · 현황 홈 마우스 반응 · 살아 있는 AX 코파일럿 · Claude Code · b7db936(#132) 위 · claude/platform-4510-home-motion
+
+[ADR 058](adr/058-rare-moment-motion.md) 보완 2. 새 파일 `styles/motion-hover.css` · `styles/copilot-alive.css` · `lib/scramble.ts` · `lib/copilotLife.ts` · `components/Scramble.tsx`. 서버 · DB 변경 없음, 새 라이브러리 없음. 효과 3종(Rectangle out · Wobble bottom · Text scramble)은 원본 코드가 가입해야 보여 설명을 기준으로 직접 만들었다.
+
+자동: `tests/test_platform_4510_home_motion.py` 6건, 배지 색 시험 1건 갱신. 전체 pytest 통과. 자정 넘어 실패하던 날짜 시험 2건은 `core/bottlenecks.py`가 서버 시간대 날짜를 써서 생긴 문제라 서울 날짜로 고쳤고, 같은 가정을 하던 `test_v085.py` · `test_v09.py`의 오늘도 서울 날짜로 맞췄다(TZ=UTC · Asia/Seoul 양쪽 통과), 디자인 검사 2종 통과, 캡처 110장 가로 넘침 0, 조작 검사 실패 5건(main 과 같은 5건). 실제 Chromium 에서 바탕 채움 · 아이콘 흔들림 · 글자 뒤섞임 · 판 손전등 · 줄 펼침 · 그림 기울기, 코파일럿 인사 · 깜빡임 · 두리번거림 · 깡충 · 움츠림을 확인했다. 현황 홈 두 열 제목 위치 차이 7px → 1px.
+
+미검증: 실제 Windows Edge · Chrome 의 체감, 새 답 도착 때의 깡충(시험에서는 속성을 직접 붙여 확인), 팀원의 사용감. 다음 행동: 배포 뒤 현황 홈에서 단추 · 메뉴 위에 마우스를 올려 보고, 코파일럿에 질문을 보내 끄덕임과 답 도착 때 깡충을 확인한다.
+
 ## Platform 4.50.0 · 디자인 · 애니메이션 다듬기 · Claude Code · cb29cdb(#131) 위 · claude/platform-4500-motion-polish
 
 [ADR 058](adr/058-rare-moment-motion.md) · [Platform 이력](CHANGELOG_PLATFORM.md) 4.50.0. 대시보드만 바꿨다. 새 파일 `lib/reveal.ts` · `components/Reveal.tsx`, 움직임 규칙은 `motion-response.css` 4구역, 곡선은 `design-tokens.css` `--ease-spring`. 새 라이브러리 없음(사용자가 설치를 승인했으나 필요하지 않았다).

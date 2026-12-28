@@ -45,6 +45,7 @@ import { ask, askEither, askValue } from "../lib/ask";
 import { useArmed } from "../hooks/useArmed";
 import { useBgJobs } from "../lib/bgJobs";
 import { offerText, offerWord } from "../lib/deskKinds";
+import { useCopilotLife } from "../lib/copilotLife";
 import { named, tie } from "../lib/text";
 
 type Tone = "info" | "ok" | "err";
@@ -286,6 +287,9 @@ export default function GlobalCopilot({
   const anySending = chat.running.length > 0;
   const answers = chat.unread.length;
   const needsAttention = !open && (badgeCount > 0 || answers > 0);
+  // 4.51.0: 단추가 숨 쉬고 깜빡이고 새 답에 깡충 뛴다(lib/copilotLife.ts)
+  const launchRef = useRef<HTMLButtonElement>(null);
+  useCopilotLife(launchRef, { sending: anySending, answers, compact, open });
   // 화면을 옮기면 대화도 새 범위로 바뀐다. 코파일럿이 옮긴 경우에만 보던 답을 붙잡아 둔다(navigate 의 follow)
   const follow = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -1085,11 +1089,11 @@ export default function GlobalCopilot({
                 <CloseButton onClick={hideTeaser} label="말풍선 닫기" className="" />
               </div>
             )}
-            <button type="button" data-copilot-open data-attention={needsAttention || undefined} data-compact={compact || undefined} onPointerMove={eyeFollow} onPointerLeave={eyeRest} onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) chatToFront(); else { chatToFront(); setOpen((v) => !v); } }}
+            <button type="button" ref={launchRef} data-copilot-open data-attention={needsAttention || undefined} data-compact={compact || undefined} onPointerMove={eyeFollow} onPointerLeave={eyeRest} onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) chatToFront(); else { chatToFront(); setOpen((v) => !v); } }}
               aria-label={named("AX 코파일럿 열기 (Ctrl/⌘+K)", badgeCount > 0 && `제안 ${badgeCount}건`, answers > 0 && `새 답변 ${answers}건`)} aria-expanded={open && !yielded}
               className="glass optical-orb copilot-launch press group relative flex items-center justify-center gap-2 rounded-full border border-line px-3 text-accent-strong xl:px-4">
               {/* 4.50.0: 마우스를 올리면 조리개가 손끝 쪽으로 최대 3px 다가간다(장식. 정밀 포인터에서만, 움직임 줄이기면 그대로) */}
-              <span className="cop-eye" aria-hidden><OpticalAperture size={27} state={open || anySending ? "focus" : "idle"} /></span>
+              <span className="cop-eye" aria-hidden><OpticalAperture size={27} state={anySending ? "thinking" : open ? "focus" : "idle"} /></span>
               <span className="cop-launch-name hidden text-t4 font-semibold xl:inline" aria-hidden="true">AX 코파일럿</span>
               {answers > 0 && <span className="led absolute bottom-0.5 right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
               {badgeCount > 0 && <span className="corner-n num" data-n={badgeCount} aria-hidden />}

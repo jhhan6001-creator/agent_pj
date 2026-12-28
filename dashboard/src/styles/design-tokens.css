@@ -250,6 +250,7 @@
   /* 빛 장치(7장): 쉬는 곳에는 빛이 없다 */
   --spot-a: 0.075;
   --light-spot: rgb(1 178 186 / 0.075);
+  --light-sheen: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.28) 50%, transparent 65%); /* 4.51.0 주 단추 위를 한 번 지나가는 빛 */
   --light-edge: rgb(12 149 156 / 0.55);
   --light-led-halo: 0 0 0 3px rgb(205 242 244);
   /* 4.30.0 그림의 왼쪽 가장자리를 바탕에 녹인다(계정 확인 화면) */

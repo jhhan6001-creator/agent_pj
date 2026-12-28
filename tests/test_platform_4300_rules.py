@@ -10,7 +10,7 @@ import pytest
 from .screen_code import DASH, css_rules, needs_node, read, sources
 
 STYLES = ("index.css", "styles/design-tokens.css", "styles/light.css", "styles/tactile.css", "styles/optical-motion.css",
-          "styles/glass-aluminum.css", "styles/instruments.css", "styles/motion-response.css")
+          "styles/glass-aluminum.css", "styles/instruments.css", "styles/motion-hover.css", "styles/copilot-alive.css", "styles/motion-response.css")
 
 
 def _bare(text: str) -> str:

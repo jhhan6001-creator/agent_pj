@@ -418,7 +418,12 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
   );
 }
 
+/** 이 탭에서 참여 과제 GPS 를 한 번이라도 그렸는가(단계 칸 차례 채움은 처음 한 번만, motion-hover.css 7절) */
+let gpsEntered = false;
+
 function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
+  const [entering, setEntering] = useState(() => !gpsEntered);
+  useEffect(() => { gpsEntered = true; const t = window.setTimeout(() => setEntering(false), 900); return () => window.clearTimeout(t); }, []);
   const stages = p.stages || [];
   const cur = stages.find((s) => s.is_current);
   const mine = stages.filter((s) => s.mine).map((s) => s.seq);
@@ -435,7 +440,7 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
         {p.has_plan ? (
           <>
             {/* 과제 계기판의 작은 모습(instruments.css 7절): 지나온 길 · 지금 자리의 광점, 진한 점은 내 담당 단계 */}
-            <span className="seg-wrap w-full" role="img" aria-label={`단계 ${p.total}개 중 ${p.done}개 완료${cur ? `, 현재 ${cur.seq}단계` : ""}${mine.length ? `, 내 단계 ${mine.join(" · ")}` : ""}`}>
+            <span className="seg-wrap w-full" data-enter={entering || undefined} role="img" aria-label={`단계 ${p.total}개 중 ${p.done}개 완료${cur ? `, 현재 ${cur.seq}단계` : ""}${mine.length ? `, 내 단계 ${mine.join(" · ")}` : ""}`}>
               {stages.map((s) => (
                 <span key={s.stage_id} title={`${s.seq}단계 · ${s.title}${s.mine ? " (내 단계)" : ""}`} className="seg-cell"
                   data-status={s.status === "done" ? "done" : s.status === "blocked" ? "blocked" : s.is_current ? "in_progress" : "todo"}

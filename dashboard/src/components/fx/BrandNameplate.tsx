@@ -3,12 +3,13 @@
 //  - 4.30.0: 표시는 AX 글자 표시(AxMark). 조리개는 코파일럿이 답하는 자리에만 쓴다. 바로 위에 회사 로고가 있어
 //    부제(EASYTEM · 선행연구 R&D)를 빼고 한 줄로 줄였다 → 그만큼 과제 목록이 길게 보인다.
 import { AxMark } from "./AxMark";
+import Scramble from "../Scramble";
 
 export function BrandNameplate({ onClick }: { onClick?: () => void }) {
   return (
     <button type="button" onClick={onClick} className="brand-nameplate text-left" aria-label="이지템 선행연구팀 AX 현황 홈">
       <span className="brand-nameplate-emblem" aria-hidden="true"><AxMark size={20} plate /></span>
-      <span className="brand-nameplate-title">선행연구팀 AX</span>
+      <span className="brand-nameplate-title"><Scramble text="선행연구팀 AX" onMount={false} onHover /></span>
     </button>
   );
 }

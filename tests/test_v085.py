@@ -22,6 +22,8 @@ from core.worker_hub import WorkerHub, WorkerPrefs
 
 from .conftest import make_engine
 
+from core.bottlenecks import _today as _seoul_today  # 서버가 쓰는 오늘(서울)과 같은 날로 계산한다
+
 ROOT = Path(__file__).resolve().parent.parent
 CHAN = "C0BOTTLE01"
 LEAD = "lead@example.com"
@@ -67,9 +69,9 @@ def test_korean_date_and_report_parser():
 
 def test_bottleneck_store_days_overdue_and_tag(tmp_path):
     store = BottleneckStore(tmp_path / "bb.db")
-    five_ago = (date.today() - timedelta(days=5)).isoformat()
+    five_ago = (_seoul_today() - timedelta(days=5)).isoformat()
     a = store.create(project_id=CHAN, title="기구설계 도면 지연", counterparty="기구개발팀", reported_at=five_ago,
-                     expected_resolve_date=(date.today() - timedelta(days=1)).isoformat())
+                     expected_resolve_date=(_seoul_today() - timedelta(days=1)).isoformat())
     b = store.create(project_id=CHAN, title="PCB 견적 회신 대기", category="vendor")
     assert a["d_label"] == "D+5" and a["overdue"] and a["alert"] == "red"
     assert b["d_label"] == "D+0" and not b["overdue"]
@@ -95,8 +97,8 @@ def test_bottleneck_api_calendar_feed_and_member_permissions(settings):
     engine.bb.get_project(CHAN, "RF 리프팅 PoC")
     engine.ax.set_lifecycle(CHAN, "ACTIVE")
     ms = engine.ops.upsert_item(item_type="milestone", project_id=CHAN, title="1차 목업 조립",
-                                due_date=(date.today() + timedelta(days=3)).isoformat())
-    engine.ops.upsert_item(item_type="meeting", project_id=CHAN, title="기구 협의", due_date=date.today().isoformat())
+                                due_date=(_seoul_today() + timedelta(days=3)).isoformat())
+    engine.ops.upsert_item(item_type="meeting", project_id=CHAN, title="기구 협의", due_date=_seoul_today().isoformat())
     app = create_app(engine)
     with TestClient(app) as c:
         parsed = c.post("/api/bottlenecks/parse", json={"text": "외주 PCB 업체 견적 회신 대기 12/30"}, headers=MEMBER_H).json()
@@ -104,8 +106,8 @@ def test_bottleneck_api_calendar_feed_and_member_permissions(settings):
         # 팀원도 병목 보고 가능
         r = c.post("/api/bottlenecks", json={"project_id": CHAN, "title": "기구설계 도면 전달 지연",
                                              "category": "cross_team", "counterparty": "기구개발팀",
-                                             "reported_at": (date.today() - timedelta(days=4)).isoformat(),
-                                             "expected_resolve_date": (date.today() + timedelta(days=2)).isoformat()},
+                                             "reported_at": (_seoul_today() - timedelta(days=4)).isoformat(),
+                                             "expected_resolve_date": (_seoul_today() + timedelta(days=2)).isoformat()},
                    headers=MEMBER_H)
         assert r.status_code == 200, r.text
         bn = r.json()
@@ -118,14 +120,14 @@ def test_bottleneck_api_calendar_feed_and_member_permissions(settings):
         esc = c.patch(f"/api/bottlenecks/{bn['id']}", json={"status": "escalated"}, headers=MEMBER_H).json()
         assert esc["status"] == "escalated" and esc["alert"] == "red"
         # 달력 피드: 마일스톤 + 미팅 + 병목 구간
-        start = (date.today() - timedelta(days=30)).isoformat()
-        end = (date.today() + timedelta(days=30)).isoformat()
+        start = (_seoul_today() - timedelta(days=30)).isoformat()
+        end = (_seoul_today() + timedelta(days=30)).isoformat()
         cal = c.get(f"/api/calendar/events?start={start}&end={end}").json()
         kinds = {e["extendedProps"]["kind"] for e in cal["events"]}
         assert kinds == {"milestone", "meeting", "bottleneck"}
         bev = next(e for e in cal["events"] if e["extendedProps"]["kind"] == "bottleneck")
-        assert bev["start"] == (date.today() - timedelta(days=4)).isoformat()
-        assert bev["end"] == (date.today() + timedelta(days=3)).isoformat()  # 예정일 포함 (end 는 다음날)
+        assert bev["start"] == (_seoul_today() - timedelta(days=4)).isoformat()
+        assert bev["end"] == (_seoul_today() + timedelta(days=3)).isoformat()  # 예정일 포함 (end 는 다음날)
         mev = next(e for e in cal["events"] if e["extendedProps"]["kind"] == "milestone")
         assert mev["editable"] is True
         only_bn = c.get(f"/api/calendar/events?start={start}&end={end}&layers=bottleneck").json()
@@ -134,7 +136,7 @@ def test_bottleneck_api_calendar_feed_and_member_permissions(settings):
         mcal = c.get(f"/api/calendar/events?start={start}&end={end}", headers=MEMBER_H).json()
         assert not mcal["can_edit"] and not any(e["editable"] for e in mcal["events"])
         # 마일스톤 드래그 앤 드롭 = PATCH due_date
-        new_due = (date.today() + timedelta(days=7)).isoformat()
+        new_due = (_seoul_today() + timedelta(days=7)).isoformat()
         assert c.patch(f"/api/milestones/{ms['id']}", json={"due_date": new_due}).json()["due_date"] == new_due
         assert c.patch(f"/api/milestones/{ms['id']}", json={"due_date": new_due}, headers=MEMBER_H).status_code == 403
         # 해소 (팀원 가능), 삭제는 팀장만
