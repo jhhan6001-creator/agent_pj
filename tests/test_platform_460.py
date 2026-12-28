@@ -91,6 +91,33 @@ def test_order_migration_and_low_usage(accounts, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_personal_thumbnail_job_stays_on_allowed_gemini_device(accounts, monkeypatch):
+    import base64
+
+    c, engine = accounts
+    token, device = _device(c)
+    allow(c, monkeypatch)
+    _report(c, token, "agy", True)
+    _report(c, token, "codex", True)
+    assert c.put(ME + "/route?device=" + device + "&ax_consent=true", headers=KIM_H).is_success
+    assert engine.connect_thumbnail_available(KIM)
+    request = asyncio.create_task(engine.connect_thumbnail_run(KIM, "test_project", "sample prompt", b"preset"))
+    await asyncio.sleep(0)
+    job = c.post(PC + "/jobs", headers=auth(token), json=INFO).json()
+    assert job["provider"] == "agy" and job["kind"] == "project_thumbnail"
+    assert base64.b64decode(job["reference_webp"]) == b"preset"
+    path = PC + "/jobs/" + job["job"]
+    assert c.post(path, headers=auth(token), json={"action": "start"}).is_success
+    assert c.post(path, headers=auth(token), json={"action": "complete", "answer": "text"}).status_code == 422
+    assert c.post(path, headers=auth(token), json={"action": "complete", "image": "###"}).status_code == 422
+    image = base64.b64encode(b"fixture image").decode()
+    assert c.post(path, headers=auth("rdc_wrong"), json={"action": "complete", "image": image}).status_code == 401
+    assert c.post(path, headers=auth(token), json={"action": "complete", "image": image}).is_success
+    assert await asyncio.wait_for(request, 3) == b"fixture image"
+    assert not c.post(PC + "/jobs", headers=auth(token), json=INFO).json().get("job")
+
+
+@pytest.mark.asyncio
 async def test_gemini_approval_overrides_device(accounts, monkeypatch):
     c, engine = accounts
     token, device = _device(c)

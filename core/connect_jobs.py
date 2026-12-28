@@ -3,6 +3,8 @@ from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass, asdict
 import asyncio
+import base64
+import binascii
 import os
 import re
 import secrets
@@ -41,6 +43,9 @@ class InstallRequest(CheckRequest, extra="forbid"):
 FAMILY = {"codex": "openai", "claude": "claude", "agy": "gemini"}
 CHECK_LABEL = {"codex": "GPT", "claude": "Claude", "agy": "Gemini"}
 FW_IMPLEMENT_KIND = "fw_implement"
+THUMBNAIL_KIND = "project_thumbnail"
+THUMBNAIL_RESULT_B64_MAX = 1_400_000
+THUMBNAIL_LIMIT_MESSAGE = "개인 Gemini 이미지 사용 한도에 도달했습니다. 한도가 회복된 뒤 다시 시도하세요."
 FW_WAIT_MESSAGE = ("FW 코드 구현은 Codex 전용입니다. Codex 연결 · 한도가 회복될 때까지 대기하거나 로컬 작업 묶음으로 내보내세요. "
                    "다른 모델로 자동 전환하지 않습니다.")
 
@@ -199,6 +204,7 @@ class ClientInfo(BaseModel):
 class Decision(BaseModel):
     action: Literal["start", "decline", "complete", "failed", "withheld", "quota"]
     answer: str = Field(default="", max_length=AX_ANSWER_MAX)
+    image: str = Field(default="", max_length=THUMBNAIL_RESULT_B64_MAX)
     reason: Literal["chatgpt_login", "timeout", "empty_response", "cli_start", "cli_failed", "too_long", "tool_blocked", "bad_format"] | None = None
 
 
@@ -232,6 +238,8 @@ class Job:
     background: bool = False
     # Platform 4.27.0: 「한 번에 설치」. PC에서 한 번 승인하면 이 공급자들의 공식 설치를 차례로 실행한다 (비면 단일 설치)
     batch: tuple[str, ...] = ()
+    reference_webp: str = ""
+    image: bytes = b""
 
 
 @dataclass
@@ -653,6 +661,61 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 if not handed:
                     notify_queue(wait, "failed")
 
+    def thumbnail_devices(email):
+        route = prefs.selected_pc(email)
+        if not eligible(email) or not prefs.allowed(email, "agy") or not route or route == PC_RECONNECT_REQUIRED:
+            return []
+        with closing(connect(db)) as conn, jobs.lock:
+            return [r["id"] for r in online_devices(conn, email, offline_after)
+                    if route in (AUTO_ROUTE, r["id"]) and ai.logged_in_on(email, r["id"], "agy")]
+
+    def thumbnail_available(email):
+        return bool(email and thumbnail_devices(email))
+
+    async def run_thumbnail(email, project, prompt, reference_webp):
+        """One owner-bound image request on an eligible Connect device. No text-model or team fallback."""
+        if not prompt or len(prompt) > AX_PROMPT_MAX or len(reference_webp) > 100_000:
+            raise LLMError("대표 이미지 요청 자료가 너무 큽니다.")
+        devices = thumbnail_devices(email)
+        if not devices:
+            raise LLMError("내 AI 연결에서 본인 PC가 온라인인지, Gemini가 로그인됐는지, Connect가 최신인지 확인하세요.")
+        with closing(connect(db)) as conn, jobs.lock:
+            available = [pc for pc in devices if not jobs.cooling(pc, THUMBNAIL_KIND)]
+            if not available:
+                raise LLMError(THUMBNAIL_LIMIT_MESSAGE)
+            device = next((pc for pc in available if not busy(pc)), None)
+            if device is None:
+                raise LLMError("내 PC에서 다른 AI 작업을 처리 중입니다. 완료된 뒤 다시 시도하세요.")
+            if not routed(conn, email, device):
+                raise LLMError("사용할 PC가 변경됐습니다. 다시 시도하세요.")
+            owned(conn, email, device)
+            jobs.preempt_background(device)
+            consent = conn.execute("SELECT enabled FROM connect_consent WHERE device=?", (device,)).fetchone()
+            job = Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300, provider="agy",
+                      ax=True, kind=THUMBNAIL_KIND, reference_webp=base64.b64encode(reference_webp).decode("ascii"))
+            job.ax_consent = bool(consent["enabled"]) if consent else False
+            jobs.items[device] = job
+        ok = False
+        tell(email, job, "approval", "", project)
+        try:
+            while True:
+                await jobs.signal.wait(0.3)
+                with closing(connect(db)) as conn, jobs.lock:
+                    if jobs.current(device) is not job:
+                        raise LLMError("PC 요청이 취소되거나 만료됐습니다.")
+                    if job.state == "complete":
+                        if not routed(conn, email, device) or not eligible(email) or not prefs.allowed(email, "agy"):
+                            raise LLMError("개인 Gemini 사용 권한이 변경됐습니다.")
+                        ok = True
+                        return job.image
+                    if job.state not in ("pending", "running"):
+                        raise LLMError(job.failure or CHECK_FAIL.get(job.state, "개인 Gemini가 이미지를 반환하지 못했습니다."))
+        finally:
+            tell(email, job, "done" if ok else "failed", "", project)
+            with jobs.lock:
+                if jobs.items.get(device) is job:
+                    del jobs.items[device]
+
     def choose_ok(email, device):
         """대기하는 동안 그 기기가 꺼졌거나 해제됐으면 다시 고른다."""
         with closing(connect(db)) as conn:
@@ -1046,7 +1109,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             return {**policy, "job": job.id, "prompt": job.prompt, "provider": job.provider,
                     "remote": job.remote, "batch": list(job.batch),
                     "check": bool(job.check), "kind": job.kind, "model": job.model, "effort": job.effort,
-                    "ax": job.ax, "ax_consent": job.ax_consent, "auto": job.auto}  if job and job.state == "pending" else policy
+                    "ax": job.ax, "ax_consent": job.ax_consent, "auto": job.auto,
+                    **({"reference_webp": job.reference_webp} if job.kind == THUMBNAIL_KIND else {})} if job and job.state == "pending" else policy
 
     @app.post(pc + "/{job_id}/login")
     def login_step(job_id: str, data: LoginStep, request: Request):
@@ -1093,6 +1157,24 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 raise HTTPException(409, "만료되었거나 이미 처리했습니다.")
             if data.action in ("start", "complete"):
                 check_client(conn, row, job)
+            if job.kind == THUMBNAIL_KIND:
+                if (data.action == "complete") != bool(data.image) or data.answer:
+                    raise HTTPException(422, "이미지 응답을 확인하세요.")
+                if data.action == "complete":
+                    try:
+                        job.image = base64.b64decode(data.image, validate=True)
+                    except (ValueError, binascii.Error):
+                        raise HTTPException(422, "이미지 응답 형식이 잘못됐습니다.") from None
+                if data.action == "quota":
+                    jobs.cooldown[(row["id"], THUMBNAIL_KIND)] = time.monotonic() + 300
+                    job.failure = THUMBNAIL_LIMIT_MESSAGE
+                if data.action == "failed" and data.reason:
+                    job.failure = CHECK_ERRORS[data.reason]
+                job.state = "running" if data.action == "start" else data.action
+                job.expires = int(time.monotonic()) + 150
+                return {"ok": True}
+            if data.image:
+                raise HTTPException(422, "이 요청에서는 파일을 받을 수 없습니다.")
             if job.kind == "install":
                 if data.action == "complete" and not job.batch:
                     jobs.items[row["id"]] = Job(secrets.token_hex(16), "login", int(time.monotonic()) + 600,
@@ -1242,5 +1324,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             lock.release()
 
     jobs.try_run_proactive = try_run_proactive
+    jobs.thumbnail_available = thumbnail_available
+    jobs.run_thumbnail = run_thumbnail
     run.available_families = available_families
     return jobs, run

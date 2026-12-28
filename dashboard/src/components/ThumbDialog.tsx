@@ -191,14 +191,14 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   };
 
   const preset = matchBeautyMedPreset(project) ?? BEAUTY_MED_PRESETS[BEAUTY_MED_PRESETS.length - 1];
-  const generate = async () => {
-    if (!canEdit || !info?.can_generate || busy || generation.current) return;
+  const generate = async (personal: boolean) => {
+    if (!canEdit || !(personal ? info?.can_generate_personal : info?.can_generate) || busy || generation.current) return;
     const controller = new AbortController();
     generation.current = controller;
     setGenerating(true);
     setError("");
     try {
-      const raw = await api.generateThumb(projectId, preset.id, controller.signal);
+      const raw = await api.generateThumb(projectId, preset.id, controller.signal, personal);
       const next = await openImage(raw);
       if (controller.signal.aborted) { URL.revokeObjectURL(next.src); return; }
       setView(settle(next, { x: next.naturalWidth / 2, y: next.naturalHeight / 2, zoom: 1 }));
@@ -263,7 +263,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
       </div>
       {canEdit && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" data-autofocus className={thumb || info?.can_generate ? "btn-ghost" : "btn-primary"} disabled={busy || generating} onClick={() => picker.current?.click()}>
+          <button type="button" data-autofocus className={thumb || info?.can_generate || info?.can_generate_personal ? "btn-ghost" : "btn-primary"} disabled={busy || generating} onClick={() => picker.current?.click()}>
             <IconImage className="h-4 w-4" aria-hidden />{thumb ? "다른 그림 고르기" : "그림 고르기"}
           </button>
           {mobile && <button type="button" className="btn-ghost" disabled={busy || generating} onClick={() => camera.current?.click()}><IconCamera className="h-4 w-4" aria-hidden />사진 찍기</button>}
@@ -271,14 +271,18 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
       )}
       {canEdit && (
         <div className="w-full space-y-1.5 border-t border-line pt-3">
-          <button type="button" className="btn-primary" disabled={busy || generating || !info?.can_generate}
-            onClick={() => void generate()} aria-busy={generating}>
-            <Sparkles className="h-4 w-4" aria-hidden />{generating ? "대표 이미지 만드는 중" : "AI로 대표 이미지 만들기"}
-          </button>
-          {generating && <p role="status" className="text-t5 text-fg-secondary">과제에 맞는 이미지를 준비합니다. 최대 90초 정도 걸릴 수 있습니다.</p>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-primary" disabled={busy || generating || !info?.can_generate_personal}
+              onClick={() => void generate(true)} aria-busy={generating}>
+              <Sparkles className="h-4 w-4" aria-hidden />내 Gemini로 대표 이미지 만들기
+            </button>
+            {info?.can_generate && <button type="button" className="btn-ghost" disabled={busy || generating}
+              onClick={() => void generate(false)}>팀 Gemini API로 만들기</button>}
+          </div>
+          {generating && <p role="status" className="text-t5 text-fg-secondary">대표 이미지를 준비합니다. 내 PC에 승인 창이 뜨면 확인하세요.</p>}
           <p className="text-t5 text-fg-muted">
-            {info?.can_generate ? `「${preset.title}」 구도를 참고합니다. 과제 제목·개요와 예시만 팀 Gemini API에 보내며, 미리보기에서 저장할 수 있습니다.`
-              : "팀 Gemini 이미지 API 설정이 필요합니다. 파일이나 아래 예시는 바로 선택할 수 있습니다."}
+            {info?.can_generate_personal ? `「${preset.title}」 구도를 참고합니다. 과제 제목·개요와 예시를 내 PC의 Gemini로 보내며 개인 구독 사용량이 적용됩니다.`
+              : "내 PC의 최신 Connect와 Gemini 로그인을 확인하세요. 기존 파일이나 아래 예시도 선택할 수 있습니다."}
           </p>
         </div>
       )}

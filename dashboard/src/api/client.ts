@@ -133,7 +133,7 @@ export interface Project {
 // ---- 4.29.0 과제 썸네일 · 변경 이력 · 지금 누가 (서버 core/project_thumbs.py · change_routes.py)
 export interface TeamPerson { email: string; name: string; role: string; discipline: string }
 export interface ThumbImage { sha: string; /** 올린 사람 이름 */ by: string; at: string }
-export interface ThumbState { thumb: ThumbImage | null; past: ThumbImage[]; can_edit: boolean; can_generate?: boolean }
+export interface ThumbState { thumb: ThumbImage | null; past: ThumbImage[]; can_edit: boolean; can_generate?: boolean; can_generate_personal?: boolean }
 export interface FieldChange {
   field: string; label: string; kind: "text" | "long" | "date" | "time" | "person" | "project" | "choice" | "list" | "image";
   before: string; after: string;
@@ -1305,7 +1305,18 @@ export function accountAvatarUrl(sha: string): string {
   return `${API_BASE_URL}/api/me/avatar?v=${enc(sha)}`;
 }
 
-async function generateThumb(projectId: string, preset: string, signal: AbortSignal): Promise<Blob> {
+async function generateThumb(projectId: string, preset: string, signal: AbortSignal, personal = false): Promise<Blob> {
+  if (personal) {
+    let image = "";
+    let failure = "";
+    await ssePost(`/api/projects/${enc(projectId)}/thumb/generate-personal`, { preset }, (e) => {
+      if (e.event === "image" && typeof e.data.base64 === "string") image = e.data.base64;
+      if (e.event === "error" && typeof e.data.message === "string") failure = e.data.message;
+    }, signal);
+    if (failure) throw new Error(failure);
+    if (!image) throw new Error("PC에서 이미지 미리보기를 받지 못했습니다. 내 AI 연결 상태를 확인한 뒤 다시 시도하세요.");
+    return new Blob([Uint8Array.from(atob(image), (c) => c.charCodeAt(0))], { type: "image/webp" });
+  }
   const url = `/api/projects/${enc(projectId)}/thumb/generate`;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (devRole()) headers["X-Dev-Role"] = devRole();

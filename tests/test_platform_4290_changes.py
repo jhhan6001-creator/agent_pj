@@ -459,6 +459,36 @@ def test_project_ai_thumbnail_is_a_preview_and_respects_edit_rights(client, monk
     assert ok(client.post(url, files={"file": ("generated.webp", result.content, "image/webp")}, headers=K))["thumb"]["sha"]
 
 
+def test_personal_image_preview_never_uses_team_api(client, monkeypatch):
+    import base64
+
+    from core.project_thumbs import PRESET_DIR
+
+    pid = new_room(client, "합성 LED 모듈")
+    engine = client.engine
+    ref = (PRESET_DIR / "led_phototherapy.webp").read_bytes()
+    seen = []
+
+    async def personal(email, project, prompt, reference):
+        seen.append((email, project, prompt, reference))
+        return ref
+
+    def no_team(*args, **kwargs):
+        raise AssertionError("Unexpected team API call")
+
+    monkeypatch.setattr(engine, "connect_thumbnail_available", lambda email: email == KIM)
+    monkeypatch.setattr(engine, "connect_thumbnail_run", personal)
+    monkeypatch.setattr(engine.llm, "generate_image", no_team)
+    url = f"/api/projects/{pid}/thumb"
+    assert ok(client.get(url, headers=K))["can_generate_personal"]
+    res = client.post(f"{url}/generate-personal", headers=K, json={"preset": "led_phototherapy"})
+    assert res.is_success and res.headers["content-type"].startswith("text/event-stream")
+    preview = next(json.loads(line[6:]) for line in res.text.splitlines() if line.startswith("data: "))
+    assert base64.b64decode(preview["base64"]).startswith(b"RIFF")
+    assert seen[0][:2] == (KIM, pid) and seen[0][3] == ref and "합성 LED 모듈" in seen[0][2]
+    assert ok(client.get(url, headers=K))["thumb"] is None
+
+
 def test_reference_is_forwarded_to_the_gemini_image_model(settings, monkeypatch):
     import asyncio
     from types import SimpleNamespace as Row
@@ -522,7 +552,7 @@ NOT_RECORDED = {
         put_my_worker issue_worker_token upload_avatar delete_avatar put_notify_prefs""",
     "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
-                            "parts_recommend design_view_make generate_thumb",
+                            "parts_recommend design_view_make generate_thumb generate_personal_thumb",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue""",
