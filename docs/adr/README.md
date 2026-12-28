@@ -53,3 +53,4 @@
 | [051 과제 대표 이미지의 생성과 적용](051-project-image-preview.md) | 시험 적용 |
 | [052 Slack 리듬의 공통 기반: 정시 발송 스케줄러 · 개인 DM 정책 · 처리 버튼](052-slack-rhythm-scheduler-notices.md) | 시험 적용 |
 | [053 연구소 일정 시트 읽기 전용 동기화와 09:00 아침 브리핑](053-lab-sheet-sync-morning-briefing.md) | 시험 적용 |
+| [054 주간업무보고 과제 · 담당 지정과 Slack 입력 요청](054-weekly-report-items-slack-input.md) | 시험 적용 |

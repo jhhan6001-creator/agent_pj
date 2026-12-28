@@ -2264,6 +2264,99 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         team_change("scheduler", "정시 발송", job.label, change_log.switched("사용", before, after, ("끔", "켬")))
         return {"jobs": sched.status()}
 
+    # ---------------------------------------------------------------- 4.42.0 주간업무보고 (ADR 054)
+    def _report_week(value: str = "") -> date:
+        from .weekly_report import report_week
+
+        try:
+            d = date.fromisoformat(value) if value else datetime.now(timezone(timedelta(hours=9))).date()
+        except ValueError as exc:
+            raise HTTPException(400, "week 는 YYYY-MM-DD 입니다.") from exc
+        return report_week(d)
+
+    @app.get("/api/weekly/me")
+    async def my_weekly(request: Request, week: str = "") -> dict[str, Any]:
+        """내가 맡은 보고 과제, 이번 주 계획(지난 보고의 다음 주 계획), 이미 낸 값."""
+        _ctx, email = me_or_403(request)
+        wk = _report_week(week)
+        store = engine.weekly
+        saved = {e["item_id"]: e for e in store.entries(wk, email=email)}
+        return {"week": wk.isoformat(), "locked": store.is_locked(wk), "due": engine.weekly_flow.deadline_text(wk),
+                "items": [{"id": i["id"], "title": i["title"], "this_week_plan": store.last_plan(i["id"], email, wk),
+                           "result": (saved.get(i["id"]) or {}).get("result", ""),
+                           "plan": (saved.get(i["id"]) or {}).get("plan", ""),
+                           "submitted_at": (saved.get(i["id"]) or {}).get("submitted_at", "")}
+                          for i in store.items_for(email)]}
+
+    @app.put("/api/weekly/me")
+    async def submit_weekly(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        wk = _report_week(str(body.get("week") or ""))
+        answers = body.get("answers")
+        if not isinstance(answers, dict) or not answers:
+            raise HTTPException(400, "answers 는 {과제 id: {result, plan}} 입니다.")
+        clean = {str(k): {"result": str((v or {}).get("result") or ""), "plan": str((v or {}).get("plan") or "")}
+                 for k, v in answers.items()}
+        try:
+            entries = engine.weekly.submit(wk, email, clean, via="web")
+        except PermissionError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"week": wk.isoformat(), "entries": entries}
+
+    @app.get("/api/admin/weekly/items", dependencies=[Depends(need("manage_users_permissions"))])
+    async def weekly_items() -> dict[str, Any]:
+        return {"items": engine.weekly.items(include_inactive=True)}
+
+    @app.post("/api/admin/weekly/items", dependencies=[Depends(need("manage_users_permissions"))])
+    async def add_weekly_items(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """과제 이름을 한 줄에 하나씩 붙여 넣는다 (들여 쓴 세부 줄 · 번호 · 글머리표는 뺌, 있는 이름은 건너뜀)."""
+        text = str(body.get("text") or "")
+        if not text.strip():
+            raise HTTPException(400, "과제 이름이 없습니다.")
+        try:
+            added = engine.weekly_flow.add_items(text, identity(need("manage_users_permissions")(request)))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"added": added, "items": engine.weekly.items(include_inactive=True)}
+
+    @app.put("/api/admin/weekly/items/{item_id}", dependencies=[Depends(need("manage_users_permissions"))])
+    async def update_weekly_item(item_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        owners = body.get("owners")
+        if owners is not None and not isinstance(owners, list):
+            raise HTTPException(400, "owners 는 이메일 목록입니다.")
+        try:
+            item = engine.weekly_flow.set_item(
+                item_id, title=body.get("title"), owners=[str(o) for o in owners] if owners is not None else None,
+                active=bool(body["active"]) if "active" in body else None,
+                sort_order=int(body["sort_order"]) if body.get("sort_order") is not None else None)
+        except KeyError as exc:
+            raise HTTPException(404, "없는 보고 과제입니다.") from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"item": item}
+
+    @app.get("/api/admin/weekly/status", dependencies=[Depends(need("manage_users_permissions"))])
+    async def weekly_status(week: str = "") -> dict[str, Any]:
+        """제출 현황과 들어온 값 (4.43 보고서 취합의 입력)."""
+        wk = _report_week(week)
+        return {**engine.weekly.status(wk), "due": engine.weekly_flow.deadline_text(wk),
+                "items": engine.weekly.items(), "entries": engine.weekly.entries(wk)}
+
+    @app.put("/api/admin/weekly/lock", dependencies=[Depends(need("manage_users_permissions"))])
+    async def lock_weekly(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """주간보고 확정 · 확정 풀기. 확정된 주는 팀원이 고칠 수 없다."""
+        wk = _report_week(str(body.get("week") or ""))
+        before = engine.weekly.is_locked(wk)
+        if body.get("locked", True):
+            engine.weekly.lock(wk, identity(need("manage_users_permissions")(request)))
+        else:
+            engine.weekly.unlock(wk)
+        after = engine.weekly.is_locked(wk)
+        team_change("weekly_lock", "주간보고 확정", wk.isoformat(), change_log.switched("확정", before, after, ("열림", "확정")))
+        return engine.weekly.status(wk)
+
     @app.get("/api/admin/users", dependencies=[Depends(need("manage_users_permissions"))])
     async def list_users() -> dict[str, Any]:
         users = ops.list_users()

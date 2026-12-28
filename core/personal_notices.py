@@ -38,6 +38,7 @@ class Kind:
 KINDS: dict[str, Kind] = {k.kind: k for k in (
     Kind("gate", "승인 대기", mandatory=True),
     Kind("weekly_ask", "주간보고 입력 요청", mandatory=True, scheduled=True),
+    Kind("weekly_status", "주간보고 제출 현황(팀장)", scheduled=True),
     Kind("briefing", "아침 브리핑", scheduled=True),
     Kind("collab", "협조 요청"),
     Kind("pm", "PM 지정"),

@@ -1,5 +1,16 @@
 # RD-AX Platform 변경 이력
 
+## 4.42.0 · Claude Code · 주간업무보고 과제 · 담당 지정과 Slack 입력 요청
+
+Engine 4.11.0, Connect 0.13.0 유지. [ADR 054](adr/054-weekly-report-items-slack-input.md). 4.41.0 위에 올린다. 표 4개를 더하고 기존 표는 바꾸지 않았다.
+
+- 보고 과제: 팀장이 Slack App Home의 [과제 추가]에 지난 보고의 과제 이름을 붙여 넣는다(세부 줄 · 번호는 자동으로 뺌). 과제마다 담당자를 Slack에서 고르고, 이름 바꾸기 · 보고에서 빼기를 메뉴로 한다. 바꾼 내용은 변경 이력에 남는다.
+- 목요일 15:00 입력 요청: 담당자마다 DM으로 맡은 과제와 이번 주 계획(지난 보고의 다음 주 계획)을 보여 주고 [작성하기] 창을 연다. 「계획대로 완료」를 고르면 계획을 실적으로 쓴다. 제출하면 DM이 「제출함 · 수정하기」로 바뀌고, 금요일 마감 전까지 고칠 수 있다.
+- 금요일 09:00 재알림: 다 내지 않은 담당에게 한 번만 보낸다. 그날 연구소 일정 시트에 연차 · 출장이면 보내지 않는다.
+- 금요일 10:00 팀장 현황: 제출 N/M명, 미제출자, 담당 미지정 과제를 팀장 DM으로 보낸다.
+- 웹 API: `GET/PUT /api/weekly/me`, `GET/POST /api/admin/weekly/items`, `PUT /api/admin/weekly/items/{id}`, `GET /api/admin/weekly/status`, `PUT /api/admin/weekly/lock`. 대시보드 화면은 4.43에서 보고서 초안과 함께 만든다.
+- 설정: `.env`에 `WEEKLY_STATUS_TIME`(10:00)을 더했다.
+
 ## 4.41.0 · Claude Code · 09:00 아침 브리핑과 연구소 일정 시트 연동
 
 Engine 4.11.0, Connect 0.13.0 유지. [ADR 053](adr/053-lab-sheet-sync-morning-briefing.md). 4.40.0 위에 올린다. 표 2개를 더하고 기존 표는 바꾸지 않았다.

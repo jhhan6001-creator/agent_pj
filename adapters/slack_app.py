@@ -330,6 +330,9 @@ class SlackAdapter:
         from .slack_briefing import SlackBriefing
         self.briefing = SlackBriefing(self)  # 4.41.0: 브리핑 DM 의 완료 처리 · 기한 미루기
         self.briefing.register()
+        from .slack_weekly import SlackWeekly
+        self.weekly = SlackWeekly(self)  # 4.42.0: 주간업무보고 입력 · 과제 담당 지정
+        self.weekly.register()
 
     def _progress(self, client: Any, channel: str, thread_ts: str) -> "_Progress":
         return _Progress(client, channel, thread_ts, self._progress_msgs)
