@@ -74,7 +74,7 @@ def bottleneck_blocks(row: dict[str, Any], public_url: str = "") -> list[dict[st
             elements.append({"type": "button", "action_id": "bottleneck_escalate",
                              "text": {"type": "plain_text", "text": "팀장 개입 요청"}, "value": row["id"]})
         link = deep_links.calendar(public_url, str(row.get("id") or ""), str(row.get("reported_date") or ""))
-        if link:  # 4.51.0: 달력 첫 화면이 아니라 그 병목의 일정 시트로
+        if link:  # 4.52.0: 달력 첫 화면이 아니라 그 병목의 일정 시트로
             elements.append({"type": "button", "action_id": "bottleneck_view", "text": {"type": "plain_text", "text": "달력에서 보기"},
                              "url": link})
         blocks.append({"type": "actions", "elements": elements})
@@ -99,7 +99,7 @@ def gate_blocks(result: EngineResult, public_url: str = "") -> list[dict[str, An
         text = text[:_SECTION_LIMIT] + "\n…(생략, 전체는 산출물 경로 확인)"
     blocks: list[dict[str, Any]] = [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
     link = deep_links.project(public_url, result.project_id) or deep_links.home(public_url)
-    if link:  # v0.62.1 바로가기 · 4.51.0: 첫 화면이 아니라 그 과제 화면으로 (Cloudflare Access 로그인 후 열림)
+    if link:  # v0.62.1 바로가기 · 4.52.0: 첫 화면이 아니라 그 과제 화면으로 (Cloudflare Access 로그인 후 열림)
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text":
                        f"🖥️ <{link}|AX 과제 화면에서 산출물·슬라이드 미리보기>"}]})
     return blocks + [

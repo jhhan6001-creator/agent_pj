@@ -160,7 +160,7 @@ class MorningBriefing:
             for it in items[:MAX_ITEM_MENUS]:
                 head_word = f"{'기한 지남' if (it['delta_days'] or 0) < 0 else '오늘 마감'} · [{escape(it['project_name'])}] "
                 label = head_word + escape(it["title"])
-                url = deep_links.calendar(cfg, str(it["id"]), str(it.get("due_date") or ""))  # 4.51.0: 그 일정의 시트로
+                url = deep_links.calendar(cfg, str(it["id"]), str(it.get("due_date") or ""))  # 4.52.0: 그 일정의 시트로
                 menu = item_menu(it["id"]) if it["item_type"] == "milestone" else None
                 blocks.append(section(head_word + deep_links.mrkdwn(url, escape(it["title"])), block_id=f"bi_{it['id']}",
                                       accessory=menu))

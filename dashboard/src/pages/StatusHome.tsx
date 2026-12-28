@@ -55,6 +55,7 @@ import { requestProjectTab } from "../lib/copilotBus";
 import { useDeskLayout } from "../lib/deskLayout";
 import { useFlip } from "../lib/flip";
 import PullToRefresh, { pullPause } from "../components/PullToRefresh";
+import Scramble from "../components/Scramble";
 
 /** 4.30.0 「정식 과제」 머리: 제목과 이 화면의 가장 큰 숫자 하나. 누르면 오른쪽에 목록이 열린다 */
 function KpiCell({ label, value, onClick }: { label: string; value: number; onClick: () => void }) {
@@ -113,6 +114,16 @@ function readTeamFilters(): { status: string; track: string } {
 }
 function writeTeamFilters(patch: Partial<{ status: string; track: string }>) {
   try { sessionStorage.setItem(TEAM_FILTERS_KEY, JSON.stringify({ ...readTeamFilters(), ...patch })); } catch { /* ignore */ }
+}
+
+/** 4.51.0: 현황 홈의 판 위에서 마우스 자리를 빛 좌표로 옮긴다(styles/motion-hover.css 3절). 좌표는 판에만, 물려주지 않는 변수로 */
+function glowFollow(e: React.PointerEvent<HTMLDivElement>) {
+  if (e.pointerType !== "mouse") return;
+  const p = (e.target as Element).closest<HTMLElement>(".panel, [data-glow]");
+  if (!p) return;
+  const r = p.getBoundingClientRect();
+  p.style.setProperty("--gx", `${Math.round(e.clientX - r.left)}px`);
+  p.style.setProperty("--gy", `${Math.round(e.clientY - r.top)}px`);
 }
 
 export default function StatusHome({ projects, tick, progress, execs = [], onOpen, toast, reload, mobileView = "today", onMobileView }: {
@@ -273,14 +284,14 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   }
 
   return (
-    <div className="min-h-app status-home">
+    <div className="min-h-app status-home" onPointerMove={glowFollow}>
       {/* 4.19.0 새 배치: 제목 · 보기 전환 · 갱신 시각을 한 줄에. 첫 업무가 1366×768 첫 화면에 들어온다 */}
       {next ? (
         <header className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-2 px-7 pb-4 pt-5">
-          <h1 className="page-t">현황 홈</h1>
+          <h1 className="page-t"><Scramble text="현황 홈" onHover /></h1>
           {homeTabs}
           {staleMin >= 2 ? <span className="chip" data-tone="warn" role="status">갱신 지연 · {staleMin}분 전</span>
-            : <span className="text-t5 text-fg-muted" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp?.slice(0, 5) ?? "확인 중"}</time> 갱신</span>}
+            : <span className="text-t5 text-fg-muted" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp ? <Scramble text={stamp.slice(0, 5)} onMount={false} /> : "확인 중"}</time> 갱신</span>}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {can("report_bottlenecks") && <button className="btn-ghost" onClick={() => setBnModal(true)}><IconBottleneck className="h-4 w-4" />병목·지연 보고</button>}
             {can("create_ideas") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><IconIdea className="h-4 w-4" />새 아이디어방</button>}

@@ -4,7 +4,7 @@ import SeoulClock from "../components/SeoulClock";
 // 4.19.0 메뉴 순서: 업무(현황 홈 … 지식·기준 관리) → 참여 과제(정식 과제 · 아이디어방) → 개인 설정(내 AI 연결 · 내 설정)
 // 4.29.0 내 계정과 접속 중인 사람은 로고 바로 아래(AccountCard). 하단: 글자 크기와 시계 · 버전
 // 4.30.0 과제 목록이 가장 길게 보이게: 명판 한 줄, 과제 이름이 자리를 다 쓰고(코드는 과제 머리와 도움말), 내 AI 상태는 메뉴 줄 하나로
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconCalendar, IconConnect, IconHistory, IconHome, IconLock, IconResearch, IconSettings, IconUrgent } from "../components/icons/AxIcons";
 import { BrandNameplate, OpticalDial } from "../components/fx";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
@@ -34,7 +34,7 @@ export const hashToRoute = (h: string): Route => {
   if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2).split("?")[0]) };
   if (v.startsWith("research")) return { page: "research" };
   if (v.split("?")[0] === "history") return { page: "history", by: new URLSearchParams(v.split("?")[1]).get("by") || undefined };
-  const page = v.split("?")[0]; // 4.51.0: Slack 알림의 항목 링크는 뒤에 ?item= · ?task= 를 단다
+  const page = v.split("?")[0]; // 4.52.0: Slack 알림의 항목 링크는 뒤에 ?item= · ?task= 를 단다
   if (page === "projects" || page === "urgent" || page === "calendar" || page === "improve" || page === "models" || page === "more" || page === "office" || page === "settings") return { page };
   return { page: "home" };
 };
@@ -139,6 +139,15 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const incubating = projects.filter((p) => p.lifecycle_stage === "IDEA"); // v0.8 아이디어방
   const [font, setFont] = useFontSize();
+  // 4.51.0: 과제 목록 아래에 더 있을 때만 끝을 흐린다(motion-hover.css 9절)
+  const sideList = useRef<HTMLDivElement>(null);
+  const sideMore = () => { const el = sideList.current; if (el) el.toggleAttribute("data-more", el.scrollHeight - el.clientHeight - el.scrollTop > 2); };
+  useEffect(() => {
+    const el = sideList.current; if (!el) return;
+    sideMore();
+    const ro = new ResizeObserver(sideMore); ro.observe(el); Array.from(el.children).forEach((c) => ro.observe(c));
+    return () => ro.disconnect();
+  }, [projects.length]); // eslint-disable-line react-hooks/exhaustive-deps
   type Item = { r: Route; label: string; icon: typeof IconHome | typeof OpticalDial; show: boolean; lock?: boolean };
   const work: Item[] = [
     { r: { page: "home" }, label: "현황 홈", icon: IconHome, show: true },
@@ -197,7 +206,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
         <nav aria-label="주 메뉴" className="side-groups">
           <div className="side-groups-in">
             <NavGroup label="업무" active={rowKey} className="shrink-0 px-2.5 py-2">{work.filter((m) => m.show).map(menuRow)}</NavGroup>
-            <div className="side-projects border-t border-line px-2.5 pb-6 pt-2.5">
+            <div ref={sideList} onScroll={sideMore} className="side-projects border-t border-line px-2.5 pb-6 pt-2.5">
               <GroupLabel count={active.length} first>정식 과제</GroupLabel>
               <NavGroup label="정식 과제" active={projectId} className="space-y-0.5">
                 {active.map((p) => (

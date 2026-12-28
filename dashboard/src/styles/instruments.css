@@ -1300,7 +1300,7 @@ small[data-tuck] { display: none; }
 .dlg-tasks .btn-quiet { margin-right: -0.65rem; }
 
 /* 코파일럿 단추 모서리의 제안 수. 같은 수를 단추 이름이 말하므로 글이 아니라 표시로 그린다 */
-.corner-n { position: absolute; right: -0.25rem; top: -0.25rem; min-width: 1.3333rem; padding: 0 0.25rem; border-radius: var(--radius-round); text-align: center; font-size: 0.8rem; line-height: 1.3333rem; font-weight: 700; color: rgb(var(--c-accent-strong)); background-color: rgb(var(--c-accent-soft)); box-shadow: inset 0 0 0 1px rgb(var(--c-accent-line) / 0.4); }
+.corner-n { position: absolute; right: -0.125rem; top: -0.125rem; min-width: 1.3333rem; padding: 0 0.25rem; border-radius: var(--radius-round); text-align: center; font-size: 0.8rem; line-height: 1.3333rem; font-weight: 700; font-variant-numeric: tabular-nums; color: rgb(var(--c-surface)); background-color: rgb(var(--c-accent-strong)); box-shadow: 0 0 0 2px rgb(var(--c-canvas)); } /* 4.51.0: 고리 위에 비쳐 보이던 옅은 배지를 단단한 점으로, 바탕색 테두리로 고리와 떼어 놓는다 */
 .corner-n::before { content: attr(data-n); }
 
 /* AI에게 여러 줄로 쓰는 칸: 글자 · 고르기 · 보내기가 한 틀 안에 있다. 틀(가장자리 빛)은 index.css 의 .light-edge */
@@ -2879,6 +2879,7 @@ label.duty-row:active { background-color: rgb(var(--c-surface-press)); }
 .duty-none { padding: 0.95rem 1.25rem 1.05rem; font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg-muted)); }
 .duty-more { margin: 0.25rem 0.6rem 0.5rem; }
 .start-fold { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 0.25rem; font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; color: rgb(var(--c-fg-muted)); }
+.start-fold > .btn-quiet:last-child { margin-inline-end: -0.875rem; } /* 4.51.0: 단추 안쪽 여백만큼 당겨 글자 끝을 판의 오른쪽 끝에 맞춘다 */
 @media (max-width: 767px) {
   .gate-card { padding: 1.5rem 1.25rem 1rem; }
   .load-note { margin: 0.75rem 1rem 0; }

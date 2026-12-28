@@ -142,6 +142,6 @@ def test_public_url_links(settings):
 
     r = EngineResult("gate", "승인", "p", "t", gate={"kind": "ppt_approval"})
     blocks = gate_blocks(r, "https://rd-ax.ziaco.dev/")
-    # 4.51.0: 첫 화면이 아니라 그 과제 화면으로 연다
+    # 4.52.0: 첫 화면이 아니라 그 과제 화면으로 연다
     assert blocks[1]["type"] == "context" and "https://rd-ax.ziaco.dev/#p/p|" in blocks[1]["elements"][0]["text"]
     assert gate_blocks(r)[1]["type"] == "actions"

@@ -1,0 +1,56 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   Platform 4.51.0 — 살아 있는 AX 코파일럿 (lib/copilotLife.ts · ADR 058 보완 2)
+   ADR 050 「스스로 움직이는 것은 없다」의 예외는 이 단추 하나다. 사용자가 비서처럼 움직이길 요청했다.
+   몸(translate · scale · rotate)과 눈(.cop-eye > svg 의 scale)만 움직이고, 누름(transform)과 겹치지 않게 개별 속성을 쓴다.
+   움직임 줄이기에서는 모두 멈추고 상태 색만 남는다.
+   ════════════════════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: no-preference) {
+  /* 쉬는 동안 9 ~ 15초마다 두 번 숨을 쉰다(위아래 2.5px). 늘 움직이지는 않아서 눈에 거슬리지 않고 누를 때 흔들리지 않는다 */
+  .copilot-launch[data-mood="breathe"] { animation: cop-float 1.8s var(--ease-in-out) 4 alternate; }
+  /* 답을 쓰기 시작하면: 고개를 세 번 끄덕인다 */
+  .copilot-launch[data-mood="work"] { animation: cop-nod 0.45s var(--ease-in-out) 6 alternate; } /* 답을 쓰기 시작할 때 세 번 끄덕이고, 그 뒤는 조리개가 돈다 */
+  /* 처음 나타날 때 한 번: 튀어나와 고개를 갸웃 */
+  .copilot-launch[data-mood="hello"] { animation: cop-hello 900ms var(--ease-out) both; }
+  /* 새 답이 왔을 때 한 번: 깡충 */
+  .copilot-launch[data-mood="hop"] { animation: cop-hop 760ms var(--ease-out) both; }
+  .copilot-launch[data-mood="hop"] .optical-aperture .oa-blades { animation: oa-shutter-snap var(--dur-shutter) var(--ease-shutter) 180ms both; }
+  .copilot-launch[data-mood="hop"] .optical-aperture .oa-ripple { animation: oa-done-ripple var(--dur-ripple) var(--ease-out) 180ms both; }
+  /* 이름표를 접고 펼 때: 움츠렸다 편다 */
+  .copilot-launch[data-mood="squish"] { animation: cop-squish 300ms var(--ease-out) both; }
+
+  /* 마우스를 올리면 숨을 멈추고 손끝을 본다(4.50.0 눈 따라오기). 몸은 살짝 커진다 */
+  @media (hover: hover) and (pointer: fine) {
+    .copilot-launch:hover { animation-play-state: paused; }
+    .copilot-launch:hover .optical-aperture { scale: 1.08; }
+  }
+  .copilot-launch .optical-aperture { transition: scale var(--dur-spring) var(--ease-spring); }
+
+  /* 눈 깜빡임: 감을 때는 빠르게, 뜰 때는 천천히 */
+  .cop-eye > .optical-aperture { transform-origin: 50% 50%; transition: scale 150ms var(--ease-out); } /* design-lint-disable-line L10: 눈을 뜨는 시간 */
+  .cop-eye[data-blink] > .optical-aperture { scale: 1 0.12; transition: scale 70ms var(--ease-in-out); } /* design-lint-disable-line L10: 눈을 감는 시간 */
+  /* 두리번거림은 눈 따라오기와 같은 곡선으로 조금 느리게 */
+  .cop-eye[data-look] { transition: transform 420ms var(--ease-in-out); } /* design-lint-disable-line L10: 두리번거리는 눈 */
+}
+
+@keyframes cop-float { from { translate: 0 0.5px; } to { translate: 0 -2.5px; } }
+@keyframes cop-nod { from { translate: 0 0; rotate: 0deg; } to { translate: 0 -1.5px; rotate: -3deg; } }
+@keyframes cop-hello {
+  0% { scale: 0.6; rotate: -10deg; opacity: 0; }
+  45% { scale: 1.08; rotate: 6deg; opacity: 1; }
+  70% { scale: 0.98; rotate: -3deg; }
+  100% { scale: 1; rotate: 0deg; }
+}
+@keyframes cop-hop {
+  0% { translate: 0 0; scale: 1 1; }
+  16% { translate: 0 0; scale: 1.08 0.9; }
+  42% { translate: 0 -12px; scale: 0.95 1.06; }
+  66% { translate: 0 0; scale: 1.06 0.94; }
+  82% { translate: 0 -3px; scale: 0.99 1.01; }
+  100% { translate: 0 0; scale: 1 1; }
+}
+@keyframes cop-squish { 0% { scale: 1 1; } 40% { scale: 1.07 0.93; } 100% { scale: 1 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .copilot-launch { animation: none !important; }
+  .cop-eye > .optical-aperture { scale: none !important; }
+}
