@@ -635,8 +635,8 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
   font-size: 0.9333rem; font-weight: 500; color: rgb(var(--c-fg-muted)); transition: color var(--dur-hover) ease; }
 .page-tab[aria-selected="true"] { font-weight: 600; color: rgb(var(--c-fg-strong)); }
 /* 4.19.0: 밑줄은 줄마다 하나. 바로 옆 탭으로 옮길 때만 200ms(data-slide), 폭 · 자리는 PageTabs 가 잰다 */
-.page-tab-bar { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: var(--radius-mark); background: rgb(var(--c-accent-line)); pointer-events: none; }
-.page-tab-bar[data-slide="true"] { transition: transform var(--dur-tab) var(--ease-in-out), width var(--dur-tab) var(--ease-in-out); }
+.page-tab-bar { position: absolute; left: 0; bottom: 0; width: 100px; height: 2px; transform-origin: 0 0; border-radius: var(--radius-mark); background: rgb(var(--c-accent-line)); pointer-events: none; }
+.page-tab-bar[data-slide="true"] { transition: transform var(--dur-tab) var(--ease-in-out); }
 @media (forced-colors: active) { .page-tab-bar { background: Highlight; } }
 @media (max-width: 767px) { .page-tab { min-height: 44px; padding-block: 12px; } }
 

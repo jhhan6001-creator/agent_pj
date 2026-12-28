@@ -2,6 +2,7 @@
 //  4.30.0 (ADR 050): 숫자 띠 → 같은 날짜 자를 쓰는 두 그림(비용 · 토큰) → 어디에 썼나 표 셋.
 //   표의 막대는 모두 「기간 합계에서 차지하는 몫」이라 표가 달라도 길이를 서로 견줄 수 있다
 import { useMemo, useState, type CSSProperties } from "react";
+import Reveal from "./Reveal";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, fmtDay, fmtUsd, type Project } from "../api/client";
 import useLoad from "../hooks/useLoad";
@@ -39,7 +40,7 @@ function DayBars({ rows, unit, axis }: { rows: Daily[]; unit: "usd" | "tokens"; 
   const shown = PROVIDERS.filter((p) => rows.some((d) => (d[`${p.key}_tokens`] ?? 0) > 0));
   const usd = unit === "usd";
   return (
-    <div className={axis ? "h-52" : "h-44"}>
+    <Reveal className={axis ? "h-52" : "h-44"}>
       <ResponsiveContainer>
         <BarChart data={rows} syncId="llm-cost" barCategoryGap="28%" margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
           <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
@@ -52,7 +53,7 @@ function DayBars({ rows, unit, axis }: { rows: Daily[]; unit: "usd" | "tokens"; 
           ))}
         </BarChart>
       </ResponsiveContainer>
-    </div>
+    </Reveal>
   );
 }
 
