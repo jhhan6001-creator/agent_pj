@@ -15,10 +15,11 @@ export default function AttentionList({ items, loaded, lost = "", retry, criteri
   onOpen: (projectId: string, tab?: string) => void; onBottlenecks: () => void;
 }) {
   const danger = items.filter((i) => i.severity === "danger").length;
+  const secTone = danger > 0 ? "danger" : items.length > 0 ? "warn" : undefined;
   return (
     // 4.14.0 10.2: 팀 보기의 첫 패널이라 스튜디오 조명(light-studio). 기준 설명은 머리 오른쪽 ⓘ 툴팁
     <section className="light-studio overflow-hidden" aria-labelledby="attn-h">
-      <div className="sec-h">
+      <div className="sec-h" data-tone={secTone}>
         <h2 id="attn-h" className="t-section">지금 확인할 항목</h2>
         {loaded && items.length > 0 && <span className="sec-n num">{items.length}건{danger > 0 && <b>먼저 볼 것 {danger}</b>}</span>}
         <span className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-fg-subtle hover:text-fg" title={criteria}
@@ -33,7 +34,7 @@ export default function AttentionList({ items, loaded, lost = "", retry, criteri
       ) : (
         <ul className="divide-y divide-line">
           {items.map((it) => (
-            <li key={it.key} className="hover-row grid grid-cols-[6.75rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-5 py-3.5 max-md:grid-cols-[minmax(0,1fr)_auto]">
+            <li key={it.key} data-tone={it.severity} className="hover-row hotspot-row grid grid-cols-[6.75rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-5 py-3.5 max-md:grid-cols-[minmax(0,1fr)_auto]">
               <Word tone={it.severity} shape={it.shape} className="min-h-6">{it.kind}</Word>
               <div className="min-w-0 max-md:col-span-2 max-md:row-start-2">
                 <div className="flex items-center gap-2 text-sm font-medium text-fg-strong">{it.project_id && <ProjectThumb id={it.project_id} size={20} />}<span className="min-w-0 break-keep">{it.project_name || "과제 미지정"}</span></div>

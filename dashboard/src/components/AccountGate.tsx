@@ -6,6 +6,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type AuthMe } from "../api/client";
 import { ACCESS_LOGOUT, canSwitchAccount } from "../lib/accessLogout";
+import { AUTH_SHOWCASE_PRESETS } from "../lib/beautyMedAssets";
 import { AUTH_ARTWORK_URL } from "../lib/tactileAssets";
 import ActionButton from "./ActionButton";
 import { AxMark } from "./fx/AxMark";
@@ -28,6 +29,22 @@ const Frame = ({ children }: { children: ReactNode }) => (
     {children}
     <div className="auth-art hidden h-full w-full md:block" aria-hidden="true">
       <img src={AUTH_ARTWORK_URL} alt="" aria-hidden="true" loading="lazy" decoding="async" draggable={false} width={960} height={1200} />
+      <span className="auth-caustic-beam" />
+      <div className="gate-showcase glass-thin">
+        <div className="flex items-center gap-3">
+          <div className="gate-showcase-thumbs">
+            {AUTH_SHOWCASE_PRESETS.map((p) => (
+              <span key={p.id} className="gate-showcase-thumb">
+                <img src={p.url} alt="" loading="lazy" decoding="async" draggable={false} width={48} height={48} />
+              </span>
+            ))}
+          </div>
+          <div className="min-w-0">
+            <p className="text-t5 font-semibold text-fg-strong">뷰티 · 의료기기 선행연구 광학 실험대</p>
+            <p className="truncate text-xs text-fg-muted">RF 고주파 · HIFU 초음파 · LED/VCSEL · 열제어 · 생체계측</p>
+          </div>
+        </div>
+      </div>
     </div>
   </main>
 );
@@ -64,7 +81,7 @@ export default function AccountGate({ me, reload }: { me: AuthMe; /** 다시 묻
       <section className="auth-card light-studio gate-card" aria-labelledby="gate-title">
         <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="gate-logo" draggable={false} />
         <p className="gate-brand"><span className="brand-nameplate-emblem" aria-hidden><AxMark size={20} plate /></span>선행연구팀 AX</p>
-        <h1 id="gate-title">{title}</h1>
+        <h1 id="gate-title">{title}<span className="light-beam-rule" data-tone={rejected || at === 0 ? "danger" : undefined} aria-hidden="true" /></h1>
         {at === 0 ? (
           <div className="gate-stop">
             <p><Word tone="danger" shape="stop">정지</Word>{me.email && <span><Soft>{me.email}</Soft></span>}</p>

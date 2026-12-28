@@ -182,6 +182,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
       <h1 className="break-keep text-t2 text-fg-strong">
         {name ? `${name}님, ` : ""}{greeting}
       </h1>
+      <span className="light-beam-rule" data-tone={jobsRunning > 0 ? "run" : undefined} aria-hidden="true" />
       {summary && <p className="mt-1 line-clamp-2 break-keep text-t4 text-fg-secondary">{summary}</p>}
       {behind && <p className="mt-1"><NotFresh lost={behind} /></p>}
       <dl className="mt-4 flex divide-x divide-line" data-desk="pills">

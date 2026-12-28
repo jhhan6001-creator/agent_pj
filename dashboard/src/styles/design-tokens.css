@@ -218,6 +218,26 @@
   --light-point: inset 0 1px 1px 0 rgb(255 255 255 / 0.7), 0 0 0 3px rgb(var(--c-accent-100));
   --light-point-warn: inset 0 1px 1px 0 rgb(255 255 255 / 0.6), 0 0 0 3px rgb(var(--c-warn-tint));
   --light-point-danger: inset 0 1px 1px 0 rgb(255 255 255 / 0.6), 0 0 0 3px rgb(var(--c-danger-tint));
+  /* 4.31.0 뷰티·의료기기 광학 실험대 조명 · 제목줄 분광 그라데이션 · 주목 인디케이션 표면 */
+  --light-auth-stage:
+    radial-gradient(58% 64% at 18% 18%, rgb(var(--c-accent-100) / 0.52) 0%, rgb(var(--c-accent-50) / 0.22) 44%, rgb(255 255 255 / 0) 76%),
+    radial-gradient(50% 56% at 84% 84%, rgb(var(--c-personal-tint) / 0.85) 0%, rgb(255 255 255 / 0) 72%);
+  --light-auth-caustic:
+    radial-gradient(42% 36% at 62% 38%, rgb(var(--c-accent-300) / 0.28) 0%, rgb(var(--c-accent-200) / 0.12) 48%, rgb(255 255 255 / 0) 78%),
+    linear-gradient(124deg, rgb(255 255 255 / 0) 26%, rgb(var(--c-accent-200) / 0.28) 47%, rgb(255 255 255 / 0.42) 52%, rgb(255 255 255 / 0) 70%);
+  --light-title-rule: linear-gradient(90deg, rgb(var(--c-accent-700)) 0%, rgb(var(--c-accent-500)) 28%, rgb(var(--c-personal-icon) / 0.44) 58%, rgb(var(--c-line-strong) / 0.4) 84%, rgb(var(--c-line) / 0) 100%);
+  --light-title-rule-run: linear-gradient(90deg, rgb(var(--c-run-icon)) 0%, rgb(var(--c-accent-500)) 36%, rgb(var(--c-accent-300) / 0.45) 68%, rgb(var(--c-line) / 0) 100%);
+  --light-title-rule-warn: linear-gradient(90deg, rgb(var(--c-warn-icon)) 0%, rgb(var(--c-warn-led)) 30%, rgb(var(--c-accent-500) / 0.35) 66%, rgb(var(--c-line) / 0) 100%);
+  --light-title-rule-danger: linear-gradient(90deg, rgb(var(--c-danger-icon)) 0%, rgb(var(--c-danger-led)) 30%, rgb(var(--c-warn-led) / 0.42) 64%, rgb(var(--c-line) / 0) 100%);
+  --light-title-sheen: linear-gradient(90deg, rgb(255 255 255 / 0) 0%, rgb(var(--c-accent-200) / 0.42) 28%, rgb(255 255 255 / 0.96) 50%, rgb(var(--c-accent-500) / 0.88) 68%, rgb(255 255 255 / 0) 100%);
+  --light-sec-rule: linear-gradient(90deg, rgb(var(--c-accent-600) / 0.72) 0%, rgb(var(--c-accent-500) / 0.34) 30%, rgb(var(--c-line) / 0) 74%);
+  --light-sec-danger: linear-gradient(90deg, rgb(var(--c-danger-icon)) 0%, rgb(var(--c-danger-led) / 0.65) 34%, rgb(var(--c-warn-led) / 0.22) 64%, rgb(var(--c-line) / 0) 92%);
+  --light-sec-warn: linear-gradient(90deg, rgb(var(--c-warn-icon)) 0%, rgb(var(--c-warn-led) / 0.58) 34%, rgb(var(--c-line) / 0) 88%);
+  --light-sec-run: linear-gradient(90deg, rgb(var(--c-run-icon)) 0%, rgb(var(--c-accent-500) / 0.68) 40%, rgb(var(--c-line) / 0) 92%);
+  --light-hotspot-lead: linear-gradient(90deg, rgb(var(--c-accent-50) / 0.76) 0%, rgb(var(--c-accent-25) / 0.38) 54%, rgb(255 255 255 / 0) 100%);
+  --light-hotspot-danger: linear-gradient(90deg, rgb(var(--c-danger-tint) / 0.88) 0%, rgb(var(--c-danger-tint) / 0.26) 50%, rgb(255 255 255 / 0) 100%);
+  --light-hotspot-warn: linear-gradient(90deg, rgb(var(--c-warn-tint) / 0.86) 0%, rgb(var(--c-warn-tint) / 0.24) 48%, rgb(255 255 255 / 0) 100%);
+  --light-hotspot-run: linear-gradient(90deg, rgb(var(--c-run-tint) / 0.84) 0%, rgb(var(--c-accent-50) / 0.28) 52%, rgb(255 255 255 / 0) 100%);
   --shadow-surface: var(--shadow-e1);  /* 옛 boxShadow.surface */
   --shadow-control: var(--shadow-e1);  /* 옛 boxShadow.control */
   --shadow-float: var(--shadow-e3);    /* 옛 boxShadow.float */
@@ -352,6 +372,10 @@
   --dur-move: 280ms;         /* 4.30.0 자리 바꿈(거르기 · 정렬 · 단계 넘김): 눈이 따라갈 수 있는 가장 짧은 시간 */
   --dur-ack: 200ms;          /* 4.30.0 단추의 답: 체크가 그려지는 시간 */
   --delay-ack: 60ms;         /* 4.30.0 앞 글자가 빠진 다음 체크를 그린다 */
+  --dur-rule-draw: 540ms;    /* 4.31.0 제목줄 광학 분광 레일 전개 */
+  --dur-rule-sheen: 1350ms;  /* 4.31.0 제목줄 콜리메이터 광택 주행 */
+  --dur-beacon: 2.4s;        /* 4.31.0 주목 광점 동심원 후광 호흡 */
+  --dur-caustic: 10.5s;      /* 4.31.0 로그인 광학 사파이어 굴절광 완만 이동 */
   --dur-instant: 0s;
   --move-menu: 4px;
   --move-panel: 16px;

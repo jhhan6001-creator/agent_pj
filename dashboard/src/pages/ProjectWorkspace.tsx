@@ -277,6 +277,9 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const canvasUrl = info?.canvas_url || project?.canvas_url;
 
   const pct = flow?.stages.length ? Math.round((flow.stages.filter((s) => s.status === "done").length / flow.stages.length) * 100) : 0;
+  const headTone = project?.bottleneck_alert === "red" || project?.signal === "gate_waiting" ? "danger"
+    : project?.signal === "review_rejected" || project?.bottleneck_tag ? "warn"
+    : busy ? "run" : undefined;
 
   return (
     <div className={`space-y-5 ${thumbBar ? "pb-20" : ""}`}>
@@ -298,6 +301,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                   </span>
                 )}
                 <p>{incubating ? "아이디어방" : <TrackLabel type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</p>
+                <span className="light-beam-rule" data-tone={headTone} aria-hidden="true" />
               </div>
               <button type="button" className="btn-quiet is-icon" onClick={() => setMobileToolsOpen(true)} aria-label="과제 정보 및 추가 도구"><IconMore className="h-5 w-5" /></button>
             </div>
@@ -338,6 +342,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               </span>
             )}
             {project?.channel_name && <span className="text-sm text-fg-muted">{project.channel_name}</span>}
+            <span className="light-beam-rule is-wide basis-full" data-tone={headTone} aria-hidden="true" />
             {info?.project_code && <span className="tag mono">{info.project_code}</span>}
             {project?.bottleneck_tag && <Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} wrap className="self-center">{dayWord(project.bottleneck_tag, true)}</Word>}
           </div>

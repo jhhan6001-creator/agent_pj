@@ -3,6 +3,7 @@
 //  · 3D 아이콘(256×256 RGBA)은 40px 이상 포인트 자리에만 쓴다. 16~18px 메뉴 · 표 · 단추 아이콘은 lucide-react 를 그대로 둔다.
 //  · 질감 · 9-Slice · 로그인 그림의 CSS 쪽 경로는 styles/tactile.css 의 --tactile-* 변수에 있다.
 import { trackKey } from "../components/Glyphs";
+import { BEAUTY_MED_AUTH_URL } from "./beautyMedAssets";
 
 export const TACTILE_BUNDLE = "rdax-tactile-assets-v1";
 export const TACTILE_BASE = `/assets/${TACTILE_BUNDLE}`;
@@ -18,7 +19,7 @@ export type TrackAssetKey = (typeof TRACK_ASSET_KEYS)[number];
 
 export const agentAssetUrl = (k: AgentAssetKey) => `${TACTILE_BASE}/agents/${k}.webp`;
 export const trackAssetUrl = (k: TrackAssetKey) => `${TACTILE_BASE}/tracks/${k}.webp`;
-export const AUTH_ARTWORK_URL = `${TACTILE_BASE}/auth-optical-bench-light.webp`;
+export const AUTH_ARTWORK_URL = BEAUTY_MED_AUTH_URL;
 
 const AGENT_SET = new Set<string>(AGENT_ASSET_KEYS);
 const TRACK_SET = new Set<string>(TRACK_ASSET_KEYS);

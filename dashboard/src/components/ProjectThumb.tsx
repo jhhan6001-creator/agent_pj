@@ -5,6 +5,7 @@ import { lazy, Suspense, useState, type ReactNode } from "react";
 import { projectLabel, thumbUrl, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useProject } from "../context/ProjectsContext";
+import { matchBeautyMedPreset } from "../lib/beautyMedAssets";
 import { TACTILE_ICON_MIN, trackAssetKey } from "../lib/tactileAssets";
 import { ProjectAiMark } from "./AiSignals";
 import { TactileIcon } from "./fx/TactileIcon";
@@ -15,8 +16,13 @@ const ThumbDialog = lazy(() => import("./ThumbDialog"));
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
-/** 그림을 올리지 않은 과제의 기본 그림. 3D 트랙 아이콘은 40px 부터만 쓴다(그보다 작은 칸은 선 아이콘) */
-function DefaultArt({ project, size }: { project?: Project; size: number }) {
+/** 그림을 올리지 않은 과제의 기본 그림. 뷰티·의료기기 도메인 키워드가 맞으면 스튜디오 에셋을 먼저 쓰고, 아니면 3D 트랙 · 선 아이콘을 쓴다 */
+function DefaultArt({ project, size, fill = false }: { project?: Project; size: number; fill?: boolean }) {
+  const [presetLost, setPresetLost] = useState(false);
+  const preset = !presetLost && (fill || size >= 28) ? matchBeautyMedPreset(project) : null;
+  if (preset) {
+    return <img src={preset.url} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-cover" onError={() => setPresetLost(true)} />;
+  }
   const icon = Math.round(size * 0.55);
   if (project?.lifecycle_stage === "IDEA") return <IconIdea size={icon} strokeWidth={1.5} />;
   const track = trackAssetKey(project?.track_type, project?.track_name);
@@ -37,7 +43,7 @@ export function ProjectThumb({ id, size = 40, fill = false, className = "" }: { 
       {sha && broken !== sha
         ? <img src={thumbUrl(id, sha, fill || size > 80 ? "l" : "s")} alt="" loading="lazy" decoding="async"
             draggable={false} className="h-full w-full object-cover" onError={() => setBroken(sha)} />
-        : <DefaultArt project={project} size={size} />}
+        : <DefaultArt project={project} size={size} fill={fill} />}
     </span>
   );
 }

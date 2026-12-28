@@ -10,6 +10,7 @@ import { useAuth } from "../context/AuthContext";
 import { useAccount } from "../hooks/useAccount";
 import { useMedia } from "../hooks/useIsMobile";
 import { askValue } from "../lib/ask";
+import { BEAUTY_MED_SPOTS } from "../lib/beautyMedAssets";
 import { fitState, fitSummary, isCheck, mmText, place, pointName, signed, spotKey, spotState, turnText, type Align, type State } from "../lib/bench";
 import { copyText } from "../lib/clipboard";
 import { sizeText } from "../lib/library";
@@ -202,7 +203,16 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
         </div>
         {err && <p role="alert" className="rig-err">{err}</p>}
         <Fold open={!!open} lazy><DesignUpload key={`${board}:${open}`} projectId={projectId} boards={boards} kind={open || "pcb"} board={board} onDone={uploaded} onError={setErr} /></Fold>
-        {!files.length ? <Empty art="artifacts" title="올린 설계 파일이 아직 없습니다">PCB 외곽 DXF와 하우징 DXF를 같은 보드 이름으로 올리면 바로 겹쳐서 홀과 간격을 잽니다.</Empty> : <>
+        {!files.length ? <>
+          <div className="studio-spot-card" aria-hidden="true">
+            <div className="studio-spot-media"><img src={BEAUTY_MED_SPOTS.cadHousingFit.url} alt="" loading="lazy" decoding="async" draggable={false} /></div>
+            <div className="min-w-0 space-y-1">
+              <p className="text-t4 font-semibold text-fg-strong">{BEAUTY_MED_SPOTS.cadHousingFit.title}</p>
+              <p className="break-keep text-t4-sub text-fg-muted">{BEAUTY_MED_SPOTS.cadHousingFit.caption}</p>
+            </div>
+          </div>
+          <Empty art="artifacts" title="올린 설계 파일이 아직 없습니다">PCB 외곽 DXF와 하우징 DXF를 같은 보드 이름으로 올리면 바로 겹쳐서 홀과 간격을 잽니다.</Empty>
+        </> : <>
           <div className="versions-row">{strip("pcb", "PCB", pcbs, pcb)}{strip("mech", "하우징", mechs, mech)}</div>
           <div className="rig-body" data-one={!plan || undefined}>
             <div className="rig-main" ref={stageBox} aria-busy={!ready || undefined}>

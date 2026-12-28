@@ -282,6 +282,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
             {can("create_ideas") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><IconIdea className="h-4 w-4" />새 아이디어방</button>}
             {can("run_commands") && <button className="btn-ghost" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제</button>}
           </div>
+          <span className="light-beam-rule is-wide basis-full" data-tone={gates > 0 ? "danger" : runningN > 0 ? "run" : undefined} aria-hidden="true" />
         </header>
       ) : <PageHeader padded title="현황 홈"
         desc={<>과제 · 승인 · 병목 · AI 작업을 한눈에 봅니다.
@@ -367,8 +368,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                 const s = segOf(p.project_id);
                 const cur = s?.segments[s.current_index];
                 const st = statusMeta(projectStatus(p));
+                const rowTone = p.busy ? "run" : st.tone === "danger" ? "danger" : st.tone === "warn" ? "warn" : undefined;
                 return (
-                  <tr key={p.project_id} data-flip={p.project_id} className="trow cursor-pointer" onClick={() => onOpen(p.project_id)}>
+                  <tr key={p.project_id} data-flip={p.project_id} data-tone={rowTone} className="trow hotspot-row cursor-pointer" onClick={() => onOpen(p.project_id)}>
                     <td className="px-5" title={clean(p.latest_intent)}>
                       {/* 1.6.1 (R3): 병목 태그가 과제명을 밀어내 "L…"처럼 잘리던 문제 → 과제명 아래 줄로 내린다 */}
                       <div className="flex min-w-0 items-center gap-3 py-1.5">
