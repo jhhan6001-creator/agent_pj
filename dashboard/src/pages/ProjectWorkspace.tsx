@@ -343,10 +343,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               </span>
             )}
             {project?.channel_name && <span className="text-sm text-fg-muted">{project.channel_name}</span>}
-            <span className="light-beam-rule is-wide basis-full" data-tone={headTone} aria-hidden="true" />
             {info?.project_code && <span className="tag mono">{info.project_code}</span>}
             {project?.bottleneck_tag && <Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} wrap className="self-center">{dayWord(project.bottleneck_tag, true)}</Word>}
           </div>
+          <span className="light-beam-rule" data-tone={headTone} aria-hidden="true" />
           {incubating && <p className="page-d">의견과 자료를 모아 제안서로 키우는 아이디어방</p>}
           {/* 머리 3줄: 라벨 t5 fg-muted · 값 t4-sub fg */}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-t4-sub text-fg">

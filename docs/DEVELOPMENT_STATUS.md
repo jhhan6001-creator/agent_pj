@@ -8,6 +8,12 @@
 
 미검증: 실제 Slack 에서 멘션 · DM 판정, 평가 창, 작성 담당 DM, 3,000자 근처 본문 등록. 다음 행동: 배포 뒤 팀장이 App Home [절차 추가]에 우선 10건을 붙여 넣고 작성 담당을 고른다. 본문이 올라온 절차부터 DM 으로 물어 보고, 「등록된 절차 없음」 질문이 팀장 목록에 쌓이는지 확인한다.
 
+## Platform 4.45.1 · 내 업무 데스크 할 일 상자 제거 및 제목줄 분광선 위치 교정 · Antigravity · 7802e09(#126) 위 · fix/desk-title-clean-4451
+
+`DeskNow`와 `ProjectWorkspace`의 가로 `flex-wrap` 머리줄 내부에 있던 `.light-beam-rule`을 머리줄 바깥 아래로 분리하고 `1px` 전체 폭 구분선(청록 → `--c-line`)으로 정돈해 제목 옆 허공에 선이 뜨던 현상을 해결했다. 또한 `.trail .stop[data-lead] > .trail-row`에 덧씌워졌던 분홍 테두리 상자와 이중 색 광점 고리, `.hotspot-row`의 상시 배경색을 제거해 4.30.0 흰 실험대 여백을 복원했다. 서버 · DB 변경 없음.
+
+자동: `design-lint --strict` 0건, `lint:impeccable -- --strict` 0건, `npm run build`, 브라우저 캡처 및 관련 pytest 통과.
+
 ## Platform 4.45.0 · AX 알림 · 승인을 Slack DM 에서 처리 · Claude Code · f2c4beb(#125) 위 · claude/platform-4450-slack-actions
 
 [ADR 056](adr/056-slack-dm-actions.md). 4.4 계획안의 「4.44 알림 · 승인 이관」 단계. 새 모듈 `core/slack_actions.py` · `adapters/slack_actions.py`. 표 변경 없음. 게이트 열림(`engine._set_gate`) · 결정(`engine.resume`)에 Slack 훅을, `notify_person` 에 블록 · ref 를 더했다.

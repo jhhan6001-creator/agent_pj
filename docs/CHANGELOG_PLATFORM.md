@@ -10,6 +10,13 @@ Engine 4.12.0, Connect 0.14.0 유지. [ADR 057](adr/057-process-helper-procedure
 - 절차 문서 관리: 팀장 App Home 에서 절차 이름 붙여 넣기, 작성 담당 고르기, 이름 · 별칭 고치기, 답변에서 빼기. 작성 담당은 [양식 받기] [본문 등록] DM 과 App Home 으로 본문을 올린다.
 - 웹 API: `/api/procedures` 조회 · 묻기 · 평가 · 본문 등록, `/api/admin/procedures` 관리 · 검토 닫기. `PROCEDURE_HELPER_ENABLED=false` 로 끈다.
 
+## 4.45.1 · Antigravity · 내 업무 데스크 할 일 상자 제거 및 제목줄 분광선 위치 교정
+
+Engine 4.12.0, Connect 0.14.0 유지. 서버 · DB 변경 없음.
+
+- 내 업무 데스크(`DeskNow`) 및 과제 작업실(`ProjectWorkspace`): 제목 줄(`flex-wrap`) 안쪽에 `max-width`가 걸린 `.light-beam-rule`이 놓여 「지금 할 일 1건」 오른쪽 허공에 선이 뜨던 문제를 바로잡아 제목 블록 아래 전체 폭(`1px`) 구분선으로 내렸다. 청록에서 파란빛으로 튀던 중간 색을 걷어 내고 EASYTEM 청록이 기본 경계선(`--c-line`)으로 자연스럽게 이어지게 다듬었다.
+- 할 일의 길(`.trail`) 및 주목 행(`.hotspot-row`): 1순위 할 일(`.stop[data-lead] > .trail-row`)을 감싸던 분홍·청록 테두리 상자와 청록 광점 둘레의 붉은 이중 고리를 걷어 내 4.30.0 「상자는 두르지 않는다」 원칙을 복원했다. 표와 목록의 `.hotspot-row`도 평상시 흰 바탕을 유지하고 포인터를 올렸을 때만 옅게 비춘다.
+
 ## 4.45.0 · Claude Code · AX 알림 · 승인을 Slack DM 에서 처리
 
 Engine 4.12.0, Connect 0.14.0 유지. [ADR 056](adr/056-slack-dm-actions.md). 4.44.1(#125) 위에 올린다. 4.4 계획안의 「4.44 알림 · 승인 이관」 단계다. 표 변경 없음.

@@ -297,7 +297,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
                   aria-label={`스튜디오 그림 고르기: ${p.title}`}
                   className="press flex w-full flex-col items-center gap-1 rounded-lg border border-line bg-surface p-1.5 text-left hover:bg-surface-hover">
                   <img src={p.url} alt="" loading="lazy" decoding="async" draggable={false} className="aspect-square w-full rounded-md border border-line object-cover" />
-                  <span className="w-full truncate text-xs font-medium text-fg-strong">{p.title}</span>
+                  <span className="line-clamp-2 w-full break-keep text-xs font-medium leading-snug text-fg-strong">{p.title}</span>
                 </button>
               </li>
             ))}
