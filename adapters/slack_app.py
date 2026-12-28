@@ -20,6 +20,7 @@ from typing import Any, Optional
 import httpx
 from slack_sdk.errors import SlackApiError
 
+from core import deep_links
 from core.versions import CURRENT
 from core.blackboard import safe_upload_name
 from core.change_log import by_ai, derived, set_who
@@ -72,9 +73,10 @@ def bottleneck_blocks(row: dict[str, Any], public_url: str = "") -> list[dict[st
         if row.get("status") != "escalated":
             elements.append({"type": "button", "action_id": "bottleneck_escalate",
                              "text": {"type": "plain_text", "text": "팀장 개입 요청"}, "value": row["id"]})
-        if public_url:
+        link = deep_links.calendar(public_url, str(row.get("id") or ""), str(row.get("reported_date") or ""))
+        if link:  # 4.47.0: 달력 첫 화면이 아니라 그 병목의 일정 시트로
             elements.append({"type": "button", "action_id": "bottleneck_view", "text": {"type": "plain_text", "text": "달력에서 보기"},
-                             "url": f"{public_url.rstrip('/')}/#calendar"})
+                             "url": link})
         blocks.append({"type": "actions", "elements": elements})
     else:
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"해소됨 · {row.get('resolution_note') or ''}"}]})
@@ -96,9 +98,10 @@ def gate_blocks(result: EngineResult, public_url: str = "") -> list[dict[str, An
     if len(text) > _SECTION_LIMIT:
         text = text[:_SECTION_LIMIT] + "\n…(생략, 전체는 산출물 경로 확인)"
     blocks: list[dict[str, Any]] = [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
-    if public_url:  # v0.62.1: 외부 주소가 있으면 지휘통제실 바로가기 (Cloudflare Access 로그인 후 열림)
+    link = deep_links.project(public_url, result.project_id) or deep_links.home(public_url)
+    if link:  # v0.62.1 바로가기 · 4.47.0: 첫 화면이 아니라 그 과제 화면으로 (Cloudflare Access 로그인 후 열림)
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text":
-                       f"🖥️ <{public_url.rstrip('/')}/|AX 현황 대시보드에서 산출물·슬라이드 미리보기>"}]})
+                       f"🖥️ <{link}|AX 과제 화면에서 산출물·슬라이드 미리보기>"}]})
     return blocks + [
         {
             "type": "actions",

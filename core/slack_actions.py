@@ -55,9 +55,10 @@ def visible(engine: Any, user: dict[str, Any], project_id: str) -> bool:
     return project_id not in engine.ops.private_projects() or can(engine, user, "view_private_projects")
 
 
-def project_link(engine: Any, project_id: str, suffix: str = "") -> str:
-    url = getattr(engine.settings, "public_url", "")
-    return f"{url}/#p/{project_id}{suffix}" if url and project_id else ""
+def project_link(engine: Any, project_id: str, **query: str) -> str:
+    from .deep_links import project
+
+    return project(engine.settings, project_id, **query)
 
 
 def project_name(engine: Any, project_id: str) -> str:
@@ -173,7 +174,7 @@ def collab_blocks(engine: Any, item: dict[str, Any], role: str, text: str) -> Op
     buttons = collab_buttons(item, role)
     if not buttons:
         return None
-    link = project_link(engine, item.get("project_id", ""), f"?collab={item.get('id')}")
+    link = project_link(engine, item.get("project_id", ""), collab=str(item.get("id") or ""))
     if link:
         buttons.append(link_button(link))
     return [_section(escape(summary(text))), {"type": "actions", "elements": buttons}]
@@ -226,7 +227,9 @@ def notify_bottleneck(engine: Any, row: dict[str, Any], actor_email: str = "") -
         return False
     text = bottleneck_text(row)
     elements = [button("해소 처리", BOTTLENECK, action_value(id=row.get("id")), style="primary")]
-    link = project_link(engine, row.get("project_id") or "")
+    from .deep_links import calendar
+
+    link = calendar(engine.settings, str(row.get("id") or ""), str(row.get("reported_date") or ""))  # 4.47.0: 그 병목의 일정 시트
     if link:
         elements.append(link_button(link))
     engine.notices.submit(owner, "bottleneck", text, slack_user_id=user["slack_user_id"],

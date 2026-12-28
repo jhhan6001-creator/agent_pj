@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.47.0 · Slack 알림 링크를 과제 · 항목 단위로 · Claude Code · 03e4cbd(#128) 위 · claude/platform-4470-slack-deeplinks
+
+모바일 UI/UX 검토 1단계 3번. 새 모듈 `core/deep_links.py`, 화면은 `layouts/AppShell.tsx`(주소 뒤 값 허용) · `pages/ScheduleCalendarPage.tsx`(`?item=&date=`) · `components/UrgentTaskPanel.tsx`(`?task=`)만 고쳤다. 모바일 검토의 나머지 1단계(햅틱 · 스와이프 등)는 다른 작업에서 같은 화면 파일을 고칠 수 있으니 병합 순서를 맞춘다.
+
+자동: `tests/test_platform_4470_slack_deeplinks.py` 4건, `tests/test_v0621.py` 링크 기대값 갱신. 대시보드 빌드 · 디자인 검사 통과.
+
+미검증: Slack 앱 안 브라우저에서 링크를 열 때 Cloudflare Access 로그인 뒤 주소 뒤 값이 유지되는지, 휴대폰에서 달력 시트가 바로 열리는지. 다음 행동: 배포 뒤 병목 하나를 등록해 [달력에서 보기]를 휴대폰 Slack에서 눌러 본다.
+
 ## Platform 4.46.0 · @AX 프로세스 도우미와 회사 절차 문서 · Claude Code · 7802e09(#126) 위 · claude/platform-4460-process-helper
 
 [ADR 057](adr/057-process-helper-procedures.md). 4.4 계획안의 「4.45 프로세스 도우미」 단계. 새 모듈 `core/procedures.py` · `core/procedure_helper.py` · `adapters/slack_procedures.py`, 새 표 `procedures` · `procedure_asks`. 멘션(`adapters/slack_app.py`)과 Assistant DM(`adapters/slack_assistant.py`) 앞단에서 절차 질문만 가로챈다.
