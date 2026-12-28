@@ -390,7 +390,7 @@ const checks = {
     const both = [];
     for (let i = 0; i < 12; i++) { both.push(await page.evaluate(() => `${!!document.querySelector(".copilot-panel")}/${!!document.querySelector(".copilot-scrim")}`)); await page.waitForTimeout(60); }
     ok("시트와 배경이 함께 사라진다", both.every((x) => x === "true/true" || x === "false/false") && both.at(-1) === "false/false", both.join(" "));
-    ok("본문 위에 떠 있는 호출 단추가 없다", await page.evaluate(() => [...document.querySelectorAll("[data-copilot-open]")].every((n) => n.closest("header"))));
+    ok("본문 위에 떠 있는 호출 단추가 없다", await page.evaluate(() => [...document.querySelectorAll("[data-copilot-open]")].every((n) => n.closest("header, nav[aria-label=\"하단 메뉴\"]"))));
     await ctx.close();
   },
   async "reopen"(ok) {

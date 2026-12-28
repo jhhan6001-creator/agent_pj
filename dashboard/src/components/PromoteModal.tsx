@@ -10,6 +10,7 @@ import { OpticalPrism } from "./fx";
 import { TactileIcon } from "./fx/TactileIcon";
 import LoadState from "./LoadState";
 import { SheetDialog, useSheet } from "./SheetDialog";
+import { haptic } from "../lib/haptics";
 import { Word } from "./ui";
 
 const list = (v?: string[]) => (v ?? []).join(", ");
@@ -58,6 +59,7 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
         brief_updates: { title: f.title, necessity: f.necessity, background: f.background, evidence: parseEv(f.evidence),
           core_technologies: split(f.tech), materials_parts: split(f.materials), total_weeks: Number(f.weeks) || 8 },
       });
+      haptic("success"); // 4.55.0
       toast(`정식 프로젝트로 등록했습니다.${f.research ? " 심층리서치부터 시작합니다." : ""}`, "ok");
       onDone();
       sheet.close();

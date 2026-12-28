@@ -7,6 +7,7 @@ import { MobileTactileCard } from "./fx";
 import { TrackIcon } from "./Glyphs";
 import { ProjectTag, ProjectThumb } from "./ProjectThumb";
 import SegmentedTrackBar from "./SegmentedTrackBar";
+import { openProjectQuick, useLongPress } from "../lib/projectQuick";
 import { clean, Dots, Word } from "./ui";
 
 /** 승인 대기 · 답변 대기 · 보완 필요. 휴대폰 목록 · 판단함 · 오른쪽 상세 창이 같은 글자와 색을 쓴다 */
@@ -22,7 +23,9 @@ export function ProjectRow({ p, seg, next = "", size = 48, onOpen }: {
   const now = seg?.segments[seg.current_index];
   const st = statusMeta(projectStatus(p));
   const issue = clean(p.issues?.[0]);
+  const hold = useLongPress(() => openProjectQuick(p.project_id)); // 4.55.0: 길게 누르면 빠른 메뉴
   return (
+    <div {...hold} className="hold-target">
     <MobileTactileCard
       title={p.project_name}
       media={<ProjectThumb id={p.project_id} size={size} />}
@@ -37,6 +40,7 @@ export function ProjectRow({ p, seg, next = "", size = 48, onOpen }: {
       }
       track={seg && seg.segments.length > 0 ? <SegmentedTrackBar fluid segments={seg.segments} pct={seg.progress_pct} /> : undefined}
       onPress={onOpen} />
+    </div>
   );
 }
 

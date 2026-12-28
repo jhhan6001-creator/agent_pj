@@ -4,7 +4,7 @@
 //  - 화면 끝 24px 에서 시작한 몸짓과 대각선 이동은 받지 않는다(iOS 뒤로가기 · 세로 스크롤 우선)
 //  - 4.30.0 (ADR 050): 뒤에 남은 장의 가장자리가 보인다. 밀거나 단추를 누르면 카드가 그쪽으로 빠지고 다음 장이 올라온다.
 //    손을 놓았는데 모자라면 밀던 속도를 이어받아 제자리로 돌아온다. 여는 단추는 휴대폰 현황의 채운 단추 하나다
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, dayWord, type BnList, type Bottleneck, type PendingAction } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { ReviseSheet } from "./GateSheets";
@@ -62,6 +62,15 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
   const due = all.filter((c) => !undo.pending(c.key)); // 아직 판단하지 않은 것. 「다음」으로 넘긴 카드도 남아 있다
   const cards = due.filter((c) => !skipped.includes(c.key));
   const card = cards[0];
+  // 이번 화면에서 처리한(밀어 낸) 장수. 5초 뒤 확정되면 목록에서 빠지므로 가장 큰 값을 기억한다
+  const [handled, setHandled] = useState(0);
+  const pendingNow = all.length - due.length;
+  useEffect(() => { setHandled((n) => Math.max(n, pendingNow)); }, [pendingNow]);
+  const cheered = useRef(false);
+  useEffect(() => {
+    if (open && !due.length && handled > 0 && !cheered.current) { cheered.current = true; haptic("success"); }
+    if (due.length) cheered.current = false;
+  }, [open, due.length, handled]);
   // 앞 장이 떠난 뒤에만 다음 장이 올라온다(처음 열 때는 시트가 이미 움직인다)
   const last = useRef("");
   useLayoutEffect(() => {
@@ -176,12 +185,21 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
               <span className="block">카드를 오른쪽으로 밀면 {labels(card)[1]}, 왼쪽으로 밀면 {labels(card)[0]}.</span> <span className="block">처리한 뒤 5초 안에 되돌릴 수 있습니다.</span></p>
           </div>
         ) : (
+          <>
+          {/* 4.55.0: 마지막 장을 처리하면 남은 장수 고리가 닫히고 처리한 건수를 보인다 */}
+          {!due.length && handled > 0 && (
+            <div className="pt-4 text-center" role="status">
+              <svg className="deck-ring" viewBox="0 0 40 40" aria-hidden><circle className="bg" cx="20" cy="20" r="16" /><circle className="fg" cx="20" cy="20" r="16" pathLength={100} /><path d="M13 20.5l4.5 4.5L27 15.5" pathLength={20} /></svg>
+              <p className="text-t3 font-semibold text-fg-strong num">오늘 {handled}건 처리</p>
+            </div>
+          )}
           <Empty art={due.length ? "pending" : "done"} title={due.length ? "끝까지 살펴봤습니다" : "오늘 판단할 일을 모두 마쳤습니다"}
             action={<div className="flex gap-2">
               {due.length > 0 && <button type="button" className="btn-ghost" onClick={() => setSkipped([])}>남은 {due.length}건 다시 보기</button>}
               <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>닫기</button></div>}>
             {due.length ? "넘긴 카드는 판단하지 않은 채로 남아 있습니다." : "처리한 내용은 5초 안에 되돌릴 수 있습니다."}
           </Empty>
+          </>
         )}
       </MobileBottomSheet>
       <ReviseSheet project={revise} onClose={() => setRevise(null)} nested toast={toast}

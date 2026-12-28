@@ -1,0 +1,35 @@
+/* Platform 4.55.0 · 일이 끝나는 순간의 짧은 보상(모바일 UI/UX 검토 2단계 10번)
+   · 한 번만 움직이고 멈춘다(1초 이내). 점수 · 폭죽 · 반복 없음
+   · 움직임 줄이기에서는 옅게 나타나기만 한다 */
+
+/* 1. 계획 단계 완료: 끝낸 단계의 점에 체크가 그려지고 둘레가 한 번 퍼진다. 광점은 flip 으로 다음 단계로 간다 */
+.stop[data-reward] > .trail-dot { animation: reward-dot var(--dur-sheet) var(--ease-spring) both; }
+.stop[data-reward] > .trail-dot::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid rgb(var(--c-accent-600));
+  animation: reward-ring var(--dur-changed) var(--ease-out) both; pointer-events: none; }
+@keyframes reward-dot { 0% { transform: scale(0.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes reward-ring { from { opacity: 0.9; transform: scale(0.6); } to { opacity: 0; transform: scale(1.6); } }
+
+/* 2. 판단 카드 마지막 장: 남은 장수 고리가 닫힌다 */
+.deck-ring { --p: 1; width: 4rem; height: 4rem; display: block; margin: 0 auto 0.75rem; }
+.deck-ring circle { fill: none; stroke-width: 4; }
+.deck-ring .bg { stroke: rgb(var(--c-line-control)); }
+.deck-ring .fg { stroke: rgb(var(--c-accent-600)); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 0; transform: rotate(-90deg); transform-origin: center;
+  animation: reward-close var(--dur-changed) var(--ease-out) both; }
+.deck-ring path { fill: none; stroke: rgb(var(--c-accent-600)); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 20; stroke-dashoffset: 0;
+  animation: reward-check var(--dur-meter) var(--dur-sheet) var(--ease-out) both; }
+@keyframes reward-close { from { stroke-dashoffset: 70; } to { stroke-dashoffset: 0; } }
+@keyframes reward-check { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+
+/* 3. AI 결과 도착: 새 줄이 위에서 들어온다 */
+[data-arrive] { animation: reward-arrive var(--dur-meter) var(--ease-out) both; }
+@keyframes reward-arrive { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+/* 4. 긴급업무 내 몫 완료: 채워진 점이 한 번 커졌다 돌아온다 */
+.item-ticks > i[data-on][data-fresh] { animation: reward-dot var(--dur-sheet) var(--ease-spring) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stop[data-reward] > .trail-dot, .item-ticks > i[data-fresh], [data-arrive] { animation: reward-fade var(--dur-meter) ease both; }
+  .stop[data-reward] > .trail-dot::after { display: none; }
+  .deck-ring .fg, .deck-ring path { animation: none; }
+}
+@keyframes reward-fade { from { opacity: 0; } to { opacity: 1; } }

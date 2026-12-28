@@ -2537,6 +2537,11 @@ small[data-tuck] { display: none; }
   .page-tabs.ws-view-tabs { display: none; }
   .ws-view-pick { display: block; min-height: 44px; }
 }
+/* 4.55.0: 휴대폰은 선택 상자 대신 가로로 미는 탭 줄(무엇이 있는지 보인다). 본문을 밀어도 옆 탭으로 간다 */
+@media (max-width: 767px) {
+  .page-tabs.ws-view-tabs { display: flex; }
+  .ws-view-pick { display: none; }
+}
 .ws-course { padding: 1rem; }
 .ws-course:empty { display: none; }
 .ws-links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -2936,3 +2941,19 @@ label.duty-row:active { background-color: rgb(var(--c-surface-press)); }
 .status-legend li > svg { align-self: start; margin-top: 0.5rem; }
 .status-legend b { font-weight: 600; color: rgb(var(--c-fg-strong)); }
 .status-legend span { color: rgb(var(--c-fg-muted)); word-break: keep-all; }
+
+/* 4.55.0: 하단 메뉴 가운데의 AI 비서(layouts/MobileAppShell CopilotTab). 둥근 조리개 판 하나에 개수 · 새 답 점이 얹힌다 */
+.tab-ai-orb { position: relative; display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; margin-top: -0.75rem;
+  border-radius: var(--radius-round); color: rgb(var(--c-accent-strong)); background: rgb(var(--c-surface));
+  box-shadow: 0 0 0 1px rgb(var(--c-accent-line) / 0.6), var(--shadow-e2); }
+.tab-ai-orb[data-busy] { box-shadow: 0 0 0 2px rgb(var(--c-accent-led)), var(--shadow-e2); }
+.tab-ai-orb > .corner-n { right: -0.375rem; top: -0.375rem; }
+.tab-ai { -webkit-touch-callout: none; user-select: none; }
+
+/* 4.55.0: 과제 줄 길게 누르기 빠른 메뉴(layouts/MobileAppShell). 한 줄에 하나, 손끝 52px */
+.quick-menu { display: grid; padding: 0 0.25rem 0.5rem; }
+.quick-menu > :is(button, a) { display: flex; align-items: center; gap: 0.875rem; min-height: 3.25rem; padding: 0 0.75rem; border-radius: var(--radius-control);
+  font-size: 1rem; font-weight: 500; color: rgb(var(--c-fg-strong)); text-align: left; }
+.quick-menu > :is(button, a) > :first-child { color: rgb(var(--c-accent-icon)); }
+.quick-menu > :is(button, a):active { background: rgb(var(--c-surface-hover)); }
+.hold-target { -webkit-touch-callout: none; }
