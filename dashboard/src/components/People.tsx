@@ -1,13 +1,14 @@
 // Platform 1.9.0: 달력 · 연간 보기의 담당자 · 작성자 표시와 담당자 고르기
 // Platform 4.29.0: 사람을 늘 같은 모양으로 — 동그란 얼굴 자리(이름 두 글자) + 이름. 나는 짙은 바탕, AI 는 둥근 네모
 import { useEffect, useState } from "react";
-import { api, type ChangeRow, type MadeBy, type Person } from "../api/client";
+import { accountAvatarUrl, api, type ChangeRow, type MadeBy, type Person } from "../api/client";
 import { useAccount } from "../hooks/useAccount";
 import { authorName } from "../lib/library";
 import { initials, roleName } from "../lib/people";
 import { useTeamNow } from "../lib/teamNow";
 import { AxMark } from "./fx/AxMark";
 import { IconSettings } from "./icons/AxIcons";
+import FileImage from "./FileImage";
 
 const rem = (px: number) => `${px / 15}rem`; // 글자 크기 「크게」 에서 함께 커진다
 
@@ -15,10 +16,13 @@ const rem = (px: number) => `${px / 15}rem`; // 글자 크기 「크게」 에�
 export function PersonAvatar({ name, size = 32, me = false, online = false, className = "" }: {
   name: string; size?: number; me?: boolean; online?: boolean; className?: string;
 }) {
+  const account = useAccount();
+  const photo = me && account?.avatarSha;
   return (
     <span aria-hidden="true" data-initials={initials(name, size >= 32 ? 2 : 1)} style={{ width: rem(size), height: rem(size) }}
       className={`relative inline-grid shrink-0 select-none place-items-center rounded-full border text-aux font-semibold leading-none before:content-[attr(data-initials)] ${
         me ? "border-fg bg-fg text-surface" : "border-line-strong bg-surface text-fg-secondary"} ${className}`}>
+      {photo && <FileImage src={accountAvatarUrl(photo)} lost={null} alt="" className="absolute inset-0 h-full w-full rounded-full object-cover" />}
       {online && <span className="absolute -bottom-px -right-px h-2.5 w-2.5 rounded-full border-2 border-surface bg-ok-led" />}
     </span>
   );

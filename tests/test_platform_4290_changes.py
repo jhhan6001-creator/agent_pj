@@ -405,9 +405,81 @@ def test_team_now_shows_who_is_here_and_where(client):
 
 def test_account_tells_which_login_and_whether_it_is_registered(client):
     me = ok(client.get("/api/auth/me", headers=K))["account"]
-    assert me == {"email": KIM, "name": "김연구", "member": True}
+    assert me == {"email": KIM, "name": "김연구", "member": True, "avatar_sha": ""}
     stranger = ok(client.get("/api/auth/me", headers=N))["account"]
     assert stranger["email"] == NEW and stranger["member"] is False  # 등록 안 된 이메일로 들어온 것을 화면이 알린다
+
+
+def test_account_avatar_is_owned_by_current_identity(client):
+    from core.project_thumbs import PRESET_DIR
+
+    png = (PRESET_DIR / "rf_handpiece.webp").read_bytes()
+    url = "/api/me/avatar"
+    upload = {"file": ("sample.webp", png, "image/webp")}
+    sha = ok(client.post(url, files=upload, headers=K))["sha"]
+    assert sha and ok(client.get("/api/auth/me", headers=K))["account"]["avatar_sha"] == sha
+    photo = client.get(url, headers=K)
+    assert photo.status_code == 200 and photo.headers["cache-control"] == "private, no-store"
+    assert client.get(url, headers=P).status_code == 404
+    assert client.post(url, files={"file": ("bad.png", b"bad", "image/png")}, headers=K).status_code == 400
+    assert client.get(url, headers=K).content == photo.content
+    ok(client.delete(url, headers=P))
+    assert client.get(url, headers=K).status_code == 200
+    ok(client.delete(url, headers=K))
+    assert client.get(url, headers=K).status_code == 404
+
+
+def test_project_ai_thumbnail_is_a_preview_and_respects_edit_rights(client, monkeypatch):
+    from core.project_thumbs import PRESET_DIR
+
+    pid = new_room(client, "센서 프로토타입")
+    url = f"/api/projects/{pid}/thumb"
+    engine = client.engine
+    engine.ax.save_brief(pid, {"purpose": "센서 헤드 개요", "evidence": "미전송 자료"})
+    engine.settings.mock_llm = False
+    engine.settings.api_keys = {"gemini": "synthetic-key"}
+    png = (PRESET_DIR / "biosensor_probe.webp").read_bytes()
+    calls = []
+
+    async def generate(prompt, *, reference_webp):
+        calls.append((prompt, reference_webp))
+        return png, "image/webp", {"provider": "gemini", "model": "gemini-3-pro-image"}
+
+    monkeypatch.setattr(engine.llm, "generate_image", generate)
+    body = {"preset": "biosensor_probe"}
+    ok(client.put("/api/admin/permissions", headers=L, json={"member": {"edit_project_plans": False}}))
+    assert client.post(f"{url}/generate", json=body, headers=P).status_code == 403
+    assert client.post(f"{url}/generate", json={"preset": "../private"}, headers=K).status_code == 400
+    assert not calls
+    result = client.post(f"{url}/generate", json=body, headers=K)
+    assert result.status_code == 200 and result.headers["content-type"] == "image/webp"
+    assert calls[0][1] == png
+    assert "센서 헤드 개요" in calls[0][0] and "미전송 자료" not in calls[0][0]
+    assert ok(client.get(url, headers=K))["thumb"] is None
+    assert ok(client.post(url, files={"file": ("generated.webp", result.content, "image/webp")}, headers=K))["thumb"]["sha"]
+
+
+def test_reference_is_forwarded_to_the_gemini_image_model(settings, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace as Row
+    from core.llm_clients import LLMClient
+
+    settings.api_keys = {"gemini": "synthetic-key"}
+    client = LLMClient(settings)
+    reference = b"reference-webp"
+
+    async def content(**kwargs):
+        prompt, image = kwargs["contents"]
+        assert prompt == "studio prompt"
+        assert image.inline_data.data == reference
+        assert image.inline_data.mime_type == "image/webp"
+        assert kwargs["model"] == settings.image_model
+        assert kwargs["config"].image_config.aspect_ratio == "1:1"
+        return Row(candidates=[Row(content=Row(parts=[Row(inline_data=Row(data=b"generated", mime_type="image/png"))]))])
+
+    monkeypatch.setattr(client, "_gem", lambda: Row(aio=Row(models=Row(generate_content=content))))
+    data, mime, usage = asyncio.run(client.generate_image("studio prompt", reference_webp=reference))
+    assert (data, mime, usage["billed_to"]) == (b"generated", "image/png", "team")
 
 
 def test_activity_before_this_feature_is_listed_without_guessing(client):
@@ -446,10 +518,10 @@ NOT_RECORDED = {
         delete_my_mail_contact add_my_mail_contact import_my_mail_contacts import_my_mail_contacts_file sync_my_mail_contacts
         generate_my_mail_draft update_my_mail_draft save_my_mail_draft_imap send_my_mail_draft save_my_mail_signature
         extract_my_mail_signature test_my_mail_account issue_token revoke_token my_next_action_feedback quick_ask put_prefs
-        put_my_worker issue_worker_token""",
+        put_my_worker issue_worker_token upload_avatar delete_avatar""",
     "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
-                            "parts_recommend design_view_make",
+                            "parts_recommend design_view_make generate_thumb",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue""",

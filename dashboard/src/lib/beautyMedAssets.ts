@@ -22,7 +22,7 @@ export const BEAUTY_MED_PRESETS: readonly BeautyMedPreset[] = [
     title: "RF 고주파 핸드피스",
     domain: "고주파 · 바이폴라 · 사파이어 팁",
     url: `${BEAUTY_MED_BASE}/presets/rf_handpiece.webp`,
-    keywords: /고주파|\brf\b|바이폴라|모노폴라|플라즈마|리프팅|타이트닝|핸드피스/i,
+    keywords: /고주파|\brf\b|바이폴라|모노폴라|플라즈마|핸드피스/i,
   },
   {
     id: "hifu_transducer",
@@ -80,10 +80,9 @@ export const BEAUTY_MED_SPOTS = {
 /** 직접 올린 썸네일이 아직 없는 과제에 제목 · 의도 키워드로 선행연구 스튜디오 그림을 자동 매칭한다 */
 export function matchBeautyMedPreset(project?: Pick<Project, "project_name" | "latest_intent" | "track_name"> | null): BeautyMedPreset | null {
   if (!project) return null;
-  const hay = `${project.project_name || ""} ${project.latest_intent || ""}`;
-  if (!hay.trim()) return null;
-  for (const preset of BEAUTY_MED_PRESETS) {
-    if (preset.keywords.test(hay)) return preset;
-  }
-  return null;
+  const title = project.project_name || "";
+  const intent = project.latest_intent || "";
+  return BEAUTY_MED_PRESETS.find((preset) => preset.keywords.test(title))
+    ?? BEAUTY_MED_PRESETS.find((preset) => preset.keywords.test(intent))
+    ?? null;
 }

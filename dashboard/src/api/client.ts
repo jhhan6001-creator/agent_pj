@@ -133,7 +133,7 @@ export interface Project {
 // ---- 4.29.0 과제 썸네일 · 변경 이력 · 지금 누가 (서버 core/project_thumbs.py · change_routes.py)
 export interface TeamPerson { email: string; name: string; role: string; discipline: string }
 export interface ThumbImage { sha: string; /** 올린 사람 이름 */ by: string; at: string }
-export interface ThumbState { thumb: ThumbImage | null; past: ThumbImage[]; can_edit: boolean }
+export interface ThumbState { thumb: ThumbImage | null; past: ThumbImage[]; can_edit: boolean; can_generate?: boolean }
 export interface FieldChange {
   field: string; label: string; kind: "text" | "long" | "date" | "time" | "person" | "project" | "choice" | "list" | "image";
   before: string; after: string;
@@ -652,7 +652,7 @@ export interface AuthMe {
   roles: string[];
   labels: Record<string, string>;
   /** 4.29.0: 이 화면에서 한 일이 남는 계정. member = 팀원 목록에 있는 계정 */
-  account?: { email: string; name: string; member: boolean };
+  account?: { email: string; name: string; member: boolean; avatar_sha?: string };
 }
 
 export type StageStatus = "done" | "in_progress" | "conflict" | "waiting" | "todo";
@@ -947,7 +947,7 @@ export type CopilotEvent =
   | { event: "client_action"; data: CopilotAction }
   | { event: "background_job"; data: CopilotJob }
   | { event: "error"; data: { message: string } }
-  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string; tier?: string } };
+  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string; tier?: string; recovery?: string } };
 export interface CopilotChatBody {
   message: string; session_id?: string; view_context: CopilotViewContext; history: { role: "user" | "assistant"; content: string }[];
 }
@@ -1002,6 +1002,11 @@ async function ssePost(path: string, body: unknown, onEvent: (e: { event: string
     res = await fetch(API_BASE_URL + path, { method: "POST", credentials: "same-origin", headers, body: JSON.stringify(body), signal });
   } catch (e) {
     if ((e as Error)?.name === "AbortError") throw e;
+    if (path === "/api/copilot/chat") {
+      throw new Error(navigator.onLine === false
+        ? "인터넷 연결이 끊겼습니다. 연결한 뒤 다시 시도하세요."
+        : "코파일럿 서버에 연결하지 못했습니다. 페이지를 새로 열어 로그인과 서버 상태를 확인하세요.");
+    }
     onFetchFailure();
     throw new Error(SESSION_EXPIRED);
   }
@@ -1296,7 +1301,29 @@ async function sendFile<T>(url: string, file: Blob, name: string): Promise<T> {
   throw new Error(typeof msg === "string" && msg && !msg.startsWith("<") ? msg : `올리지 못했습니다 (${res.status}).`);
 }
 
+export function accountAvatarUrl(sha: string): string {
+  return `${API_BASE_URL}/api/me/avatar?v=${enc(sha)}`;
+}
+
+async function generateThumb(projectId: string, preset: string, signal: AbortSignal): Promise<Blob> {
+  const url = `/api/projects/${enc(projectId)}/thumb/generate`;
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (devRole()) headers["X-Dev-Role"] = devRole();
+  const res = await fetch(API_BASE_URL + url, {
+    method: "POST", credentials: "same-origin", headers, body: JSON.stringify({ preset }), signal,
+  });
+  if (checkSession(res, url)) throw new Error(SESSION_EXPIRED);
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new Error(typeof err?.detail === "string" ? err.detail : "이미지를 만들지 못했습니다. 잠시 뒤 다시 시도하세요.");
+  }
+  return res.blob();
+}
+
 export const api = {
+  generateThumb,
+  uploadAvatar: (image: Blob) => sendFile<{ sha: string }>("/api/me/avatar", image, "avatar"),
+  deleteAvatar: () => req<{ sha: string }>("DELETE", "/api/me/avatar"),
   // ---- 4.29.0 과제 썸네일 · 변경 이력 · 지금 누가
   thumb: (projectId: string) => load<ThumbState>(`/api/projects/${enc(projectId)}/thumb`, "past"),
   uploadThumb: (projectId: string, image: Blob) => sendFile<{ thumb: ThumbImage | null }>(`/api/projects/${enc(projectId)}/thumb`, image, "thumb.jpg"),

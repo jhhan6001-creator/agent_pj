@@ -1,10 +1,10 @@
 // 4.29.0 내 계정과 함께 일하는 사람 (ADR 049): 지금 어느 계정으로 들어와 있고 누가 무엇을 하는지 어느 화면에서나 보이게 한다.
 //  · PC 는 사이드바 로고 바로 아래, 휴대폰은 머리줄 오른쪽 동그라미. 같은 내용을 창 · 시트로 나눠 보여 준다
 //  · 여기 보이는 이름이 변경 이력에 남는 이름이다. 팀원 목록에 없는 계정으로 들어왔으면 바로 알린다
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, ChevronsUpDown, Eye, LogOut } from "lucide-react";
 import { ACCESS_LOGOUT } from "../lib/accessLogout";
-import type { TeamNowPerson } from "../api/client";
+import { api, type TeamNowPerson } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useAccount, type Account } from "../hooks/useAccount";
 import type { Route } from "../layouts/AppShell";
@@ -14,7 +14,7 @@ import { useTeamNow } from "../lib/teamNow";
 import { useSessionState } from "../lib/viewState";
 import { clockOf, whenText } from "../lib/when";
 import { AnchoredPopover } from "./AnchoredPopover";
-import { IconHistory, IconSettings } from "./icons/AxIcons";
+import { IconHistory, IconImage, IconSettings } from "./icons/AxIcons";
 import MobileBottomSheet from "./MobileBottomSheet";
 import { AvatarStack, PersonAvatar, RoleBadge } from "./People";
 import { CloseButton, Soft } from "./ui";
@@ -74,7 +74,7 @@ function AccountMenu({ go }: { go: Go }) {
   return (
     <div className="py-1.5">
       {can("view_team_pulse") && <MenuRow icon={<IconHistory className={icon} />} onClick={() => go({ page: "history", by: "me" })}>내 작업 이력</MenuRow>}
-      <MenuRow icon={<IconSettings className={icon} />} onClick={() => go({ page: "settings" })}>내 설정</MenuRow>
+      <MenuRow icon={<IconSettings className={icon} />} onClick={() => go({ page: "settings" })}>내 설정 · 프로필 사진</MenuRow>
       {me?.local && <MenuRow icon={<Eye className={icon} />} onClick={() => setPreview(me.preview ? null : "member")}>
         {me.preview ? "팀원 화면 미리보기 끝내기" : "팀원 화면 미리보기"}</MenuRow>}
       {account?.canLogout && <MenuRow icon={<LogOut className={icon} />} href={LOGOUT}>다른 계정으로 로그인</MenuRow>}
@@ -192,9 +192,63 @@ export function AccountHead({ go, connected }: { go: Go; connected: boolean }) {
   );
 }
 
+function AccountPhotoControls({ hasPhoto }: { hasPhoto: boolean }) {
+  const { reload } = useAuth();
+  const input = useRef<HTMLInputElement>(null);
+  const [chosen, setChosen] = useState<{ file: File; url: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  useEffect(() => () => { if (chosen) URL.revokeObjectURL(chosen.url); }, [chosen]);
+
+  const apply = async (file?: File) => {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      if (file) await api.uploadAvatar(file);
+      else await api.deleteAvatar();
+      setChosen(null);
+      const refreshed = await reload();
+      setMessage(refreshed ? (file ? "프로필 사진을 바꿨습니다." : "기본 아이콘으로 돌아왔습니다.")
+        : "변경을 저장했습니다. 화면을 새로 고쳐 확인하세요.");
+    } catch (e) {
+      setError((e as Error).message || "사진을 변경하지 못했습니다.");
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="w-full space-y-2">
+      <input type="file" ref={input} className="hidden" accept="image/jpeg,image/png,image/webp" onChange={(e) => {
+        const file = e.currentTarget.files?.[0];
+        e.currentTarget.value = "";
+        if (!file) return;
+        setError("");
+        setMessage("");
+        setChosen(null);
+        if (file.size > 8 * 1024 * 1024) { setError("사진을 8MB 이하로 줄여 주세요."); return; }
+        setChosen({ file, url: URL.createObjectURL(file) });
+      }} />
+      <div className="flex flex-wrap items-center gap-2">
+        {chosen ? <>
+          <img src={chosen.url} alt="프로필 사진 미리보기" className="h-14 w-14 rounded-full border border-line object-cover"
+            onError={() => { setChosen(null); setError("사진을 열 수 없습니다. JPG · PNG · WebP 파일을 선택하세요."); }} />
+          <button type="button" className="btn-primary" disabled={busy} onClick={() => void apply(chosen.file)}>{busy ? "저장 중" : "사진 저장"}</button>
+          <button type="button" className="btn-ghost" disabled={busy} onClick={() => setChosen(null)}>취소</button>
+        </> : <>
+          <button type="button" className="btn-ghost" disabled={busy} onClick={() => input.current?.click()}><IconImage className="h-4 w-4" aria-hidden />프로필 사진 바꾸기</button>
+          {hasPhoto && <button type="button" className="btn-ghost" disabled={busy} onClick={() => void apply()}>기본 아이콘으로</button>}
+        </>}
+      </div>
+      {error && <p role="alert" className="text-t5 text-danger">{error}</p>}
+      {message && <p role="status" className="text-t5 text-fg-secondary">{message}</p>}
+    </div>
+  );
+}
+
 /** 내 설정의 「내 계정」: 로그인한 계정 · 역할 · 등록 여부 */
 export function AccountPanel({ go }: { go: Go }) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const account = useAccount();
   if (!account) return null;
   const rows: [string, ReactNode, string][] = [
@@ -212,6 +266,7 @@ export function AccountPanel({ go }: { go: Go }) {
         {rows.map(([label, value, tone]) => [
           <dt key={label} className="text-fg-muted">{label}</dt>, <dd key={label + "v"} className={tone || "text-fg-strong"}>{value}</dd>])}
       </dl>
+      {me?.active && !me.preview && <AccountPhotoControls key={account.email} hasPhoto={!!account.avatarSha} />}
       <div className="flex w-full flex-wrap items-center gap-2 border-t border-line pt-4">
         <p className="min-w-0 flex-1 basis-64 break-keep text-t5 text-fg-muted">여기서 한 일은 이 이름으로 변경 이력에 남습니다. 이름과 역할은 팀장이 지식·기준 관리에서 바꿉니다.</p>
         {can("view_team_pulse") && <button type="button" className="btn-ghost" onClick={() => go({ page: "history", by: "me" })}><IconHistory className="h-4 w-4" aria-hidden />내 작업 이력</button>}

@@ -2,7 +2,7 @@
 import { useAuth } from "../context/AuthContext";
 import { canSwitchAccount } from "../lib/accessLogout";
 
-export interface Account { name: string; /** 로그인 없이 연 화면이면 빈 값 */ email: string; role: string; /** 팀원 목록에 있는 계정 */ member: boolean; canLogout: boolean }
+export interface Account { name: string; /** 로그인 없이 연 화면이면 빈 값 */ email: string; role: string; /** 팀원 목록에 있는 계정 */ member: boolean; canLogout: boolean; avatarSha?: string }
 
 export function useAccount(): Account | null {
   const { me } = useAuth();
@@ -10,6 +10,6 @@ export function useAccount(): Account | null {
   const email = me.account?.email ?? me.email ?? "";
   return {
     name: me.account?.name || me.display_name || email, email: email === "local" ? "" : email, role: me.role,
-    member: me.account?.member ?? true, canLogout: canSwitchAccount(me),
+    member: me.account?.member ?? true, canLogout: canSwitchAccount(me), avatarSha: me.account?.avatar_sha,
   };
 }

@@ -50,3 +50,4 @@
 | [048 공학 툴체인은 서버 PC 한 곳에 버튼 한 번으로](048-server-toolchain-one-button.md) | 시험 적용 |
 | [049 변경 이력 · 내 계정과 접속 중인 사람 · 과제 썸네일](049-change-history-accounts-thumbnails.md) | 시험 적용 |
 | [050 광점 하나 · 디자인 스킬 5종을 AX에 맞춰 반영](050-one-light-point.md) | 시험 적용 |
+| [051 과제 대표 이미지의 생성과 적용](051-project-image-preview.md) | 시험 적용 |

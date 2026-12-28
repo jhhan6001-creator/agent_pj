@@ -527,6 +527,61 @@ html[data-hidden] .step[data-state="now"] > .step-n::after {
   box-shadow: inset 0 0 0 1px rgb(var(--c-danger-icon) / 0.3);
 }
 
+/* 현황 홈에서 실제 조작이 가능한 패널의 제목선만 반응시킨다. */
+.status-home :is(.panel, .card, .light-studio):has(:is(button:enabled, a[href], [role="button"])) > .sec-h::after {
+  background-size: 190% 100%;
+  background-position: 100% 0;
+  transition: background-position var(--dur-move) var(--ease-out),
+    transform var(--dur-move) var(--ease-out), opacity var(--dur-hover) var(--ease-out);
+}
+.status-home :is(.panel, .card, .light-studio):has(:focus-visible) > .sec-h::after {
+  background-position: 0 0;
+  transform: scaleX(1.16);
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .status-home :is(.panel, .card, .light-studio):has(:is(button:enabled, a[href], [role="button"])):hover > .sec-h::after {
+    background-position: 0 0;
+    transform: scaleX(1.16);
+    opacity: 1;
+  }
+}
+
+.copilot-float {
+  right: clamp(1.25rem, 3vw, 4rem);
+  bottom: clamp(1.25rem, 3vh, 2.5rem);
+}
+.copilot-launch {
+  min-width: 3.75rem;
+  min-height: 3.75rem;
+}
+.copilot-launch[data-attention] {
+  border-color: rgb(var(--c-accent-led));
+}
+.copilot-launch[data-attention]::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  pointer-events: none;
+  border: 2px solid rgb(var(--c-accent-led));
+  border-radius: inherit;
+  box-shadow: 0 0 0.85rem rgb(var(--c-accent-led) / 0.55);
+  opacity: 0.9;
+  animation: copilot-attention-dim 2.4s var(--ease-in-out) 2;
+}
+@keyframes copilot-attention-dim {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.28; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-home .sec-h::after { transition: none; }
+  .copilot-launch[data-attention]::after { animation: none; }
+}
+@media (forced-colors: active) {
+  .copilot-launch[data-attention]::after { border-color: Highlight; }
+}
+
 /* 선행연구 스튜디오 스팟 비주얼 카드 (설계함 · 리서치 근거 DB · 프리셋 갤러리) */
 .studio-spot-card {
   display: grid;

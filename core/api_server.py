@@ -960,7 +960,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return {**ctx.to_dict(), "account_status": state, "cf_access_required": settings.require_cf_access, "roles": rbac.store.roles(),
                 "labels": PERMISSION_LABELS,
                 # 4.29.0 계정 표시: 이 화면에서 한 일이 남는 이름과 계정. member=팀원 목록이나 LEAD_EMAILS 에 있는 계정
-                "account": {"email": me, "name": who_name(request), "member": bool(me) and (me in settings.lead_emails or ops.get_user(me) is not None)}}
+                "account": {"email": me, "name": who_name(request), "member": bool(me) and (me in settings.lead_emails or ops.get_user(me) is not None),
+                            "avatar_sha": avatar_version(me) if ctx.active else ""}}
 
     # ------------------------------------------------------------ 관제
     @app.get("/api/health")
@@ -2313,7 +2314,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                                         project_names=lambda: project_names(), identity=identity, lead_only_ids=lead_only_ids)
     from .project_thumbs import install as install_project_thumbs  # 4.29.0: 과제 썸네일
     project_thumbs = install_project_thumbs(app, engine, ensure_visible=ensure_visible, project_or_404=project_or_404,
-                                            identity=identity, audit=audit)
+                                            identity=identity, audit=audit, rate_limited=rate_limited)
+    from .account_avatars import install as install_account_avatars
+    avatar_version = install_account_avatars(app, settings.db_path.parent / "account_avatars", ctx_of=ctx_of, identity=identity)
 
     def mcp_url() -> str:
         if settings.public_mcp_url:
@@ -4285,9 +4288,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                     if not show_cost:
                         data = {k: v for k, v in data.items() if k not in ("cost_usd", "usage")}
                     yield copilot_sse(ev.get("event", "delta"), data)
-            except Exception as exc:  # noqa: BLE001
+            except Exception:  # noqa: BLE001
                 log.warning("코파일럿 SSE 실패", exc_info=True)
-                yield copilot_sse("error", {"message": f"코파일럿 응답 중 오류: {exc}"})
+                yield copilot_sse("error", {"message": "코파일럿 서버에서 처리 중 오류가 발생했습니다. 작업 상태를 확인한 뒤 다시 시도하세요."})
                 yield copilot_sse("done", {"sources": [], "followups": [], "tools": [], "mode": "error"})
 
         return StreamingResponse(gen(), media_type="text/event-stream",

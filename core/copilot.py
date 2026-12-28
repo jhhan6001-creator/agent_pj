@@ -28,6 +28,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
+from .llm_clients import LLMTimeout, is_quota_or_auth_error, is_transient_error
+
 from .retrieval import bm25_scores, rank_by, rrf_fuse
 
 log = logging.getLogger("rdax.copilot")
@@ -1002,6 +1004,7 @@ class Copilot:
         blocked = self._budget()
         llm = getattr(self.engine, "llm", None)
         streamed_any = False
+        provider_failure = ""
         if not blocked and llm is not None and hasattr(llm, "stream_text"):
             msgs: list[dict[str, Any]] = [
                 {"role": h.get("role", "user"), "content": str(h.get("content") or "")[:2000]}
@@ -1021,8 +1024,10 @@ class Copilot:
                         streamed_any = True
                         yield ev
                 except Exception as exc:  # noqa: BLE001
-                    log.warning("코파일럿 Balanced 승격 실패 → Fast: %s", exc)
-                    if not streamed_any:
+                    log.warning("코파일럿 Balanced 승격 실패 (%s)", type(exc).__name__)
+                    if streamed_any:
+                        yield {"event": "error", "data": {"message": "심층 답변이 도중에 끊겼습니다. 받은 내용은 대화에 남아 있습니다."}}
+                    else:
                         tier = "fast"
             try:
                 for rnd in range(MAX_TOOL_ROUNDS + 1):
@@ -1034,7 +1039,7 @@ class Copilot:
                                                     tools=TOOLS if rnd < MAX_TOOL_ROUNDS else None, max_tokens=900):
                         et = ev.get("type")
                         if et == "delta" and ev.get("text"):
-                            streamed_any = True
+                            streamed_any = streamed_any or bool(ev["text"].strip())
                             text_acc += ev["text"]
                             yield {"event": "delta", "data": {"text": ev["text"]}}
                         elif et == "tool_call":
@@ -1089,12 +1094,21 @@ class Copilot:
                     msgs.append({"role": "user", "content": "[도구 결과]\n" + "\n".join(results)
                                  + "\n\n위 결과를 바탕으로 사용자에게 2~3문장으로 답하라. 사실을 지어내지 마라."})
             except Exception as exc:  # noqa: BLE001
-                log.warning("코파일럿 스트리밍 실패 → 규칙 폴백: %s", exc)
+                log.warning("코파일럿 스트리밍 실패 (%s)", type(exc).__name__)
+                if isinstance(exc, (TimeoutError, LLMTimeout)):
+                    provider_failure = "model_timeout"
+                elif is_quota_or_auth_error(exc):
+                    provider_failure = "model_auth"
+                elif is_transient_error(exc):
+                    provider_failure = "model_busy"
+                else:
+                    provider_failure = "model_error"
                 if streamed_any:
-                    yield {"event": "delta", "data": {"text": "\n(답변 도중 연결이 끊겼습니다. 다시 시도해 주세요.)"}}
+                    yield {"event": "error", "data": {"message": "모델의 답변이 도중에 끊겼습니다. 받은 내용은 아래 대화에 남아 있습니다."}}
             self._record(usages, ctx.email, started)
+        failure = blocked or provider_failure or ("model_empty" if not streamed_any else "")
         if not streamed_any:
-            async for ev in self._fallback(ctx, message, view, blocked, sources, followups, used_tools):
+            async for ev in self._fallback(ctx, message, view, failure, sources, followups, used_tools):
                 yield ev
         elapsed = int((time.monotonic() - started) * 1000)
         if not followups:
@@ -1102,7 +1116,8 @@ class Copilot:
         tiers = [str(u.get("tier") or "") for u in usages if u]
         yield {"event": "done", "data": {
             "session_id": session_id, "elapsed_ms": elapsed, "sources": sources[:5], "followups": followups[:3],
-            "tools": used_tools, "mode": "llm" if usages else "rules", "budget": blocked or "ok",
+            "tools": used_tools, "mode": "llm" if streamed_any else "rules", "budget": blocked or "ok",
+            "recovery": failure if not streamed_any and not used_tools else "",
             "tier": "balanced" if "balanced" in tiers else "fast"}}
 
     async def _balanced(self, llm: Any, system: str, msgs: list[dict[str, Any]],
@@ -1118,7 +1133,7 @@ class Copilot:
                     break
                 et = ev.get("type")
                 if et == "delta" and ev.get("text"):
-                    emitted = True
+                    emitted = emitted or bool(ev["text"].strip())
                     yield {"event": "delta", "data": {"text": ev["text"]}}
                 elif et == "done":
                     usages.append({**(ev.get("usage") or {}), "tier": "balanced"})
@@ -1143,10 +1158,19 @@ class Copilot:
             return
         intent = detect_intent(message)
         if intent is None:
-            reason = {"quick_limit": "오늘 즉답 한도를 다 써서", "no_team_key": "팀 공용 AI 키가 없어",
-                      "daily_limit": "오늘 비용 한도에 닿아", "team_limit": "팀 공용 한도에 닿아",
-                      "copilot_off": "코파일럿이 꺼져 있어"}.get(blocked, "AI 응답을 받지 못해")
-            text = f"{reason} 바로 답하지 못했습니다. 화면 이동 · 검색 · 메일 초안 · 긴급업무 · 병목 요청은 지금도 처리할 수 있습니다."
+            text = {
+                "quick_limit": "오늘 즉답 한도를 다 썼습니다. 한도가 초기화된 뒤 다시 시도하거나 관리자에게 한도 확인을 요청하세요.",
+                "daily_limit": "오늘 AI 비용 한도에 도달했습니다. 관리자에게 사용량과 일일 한도를 확인해 달라고 요청하세요.",
+                "team_limit": "팀 공용 AI 한도에 도달했습니다. 관리자에게 팀 사용량을 확인해 달라고 요청하세요.",
+                "no_team_key": "즉답에 사용할 팀 공용 AI 키 또는 모델이 없습니다. 관리자에게 공용 AI 설정을 확인해 달라고 요청하세요.",
+                "model_auth": "AI 공급자가 인증 또는 결제를 거절했습니다. 관리자에게 공용 키·결제·모델 접근 권한 확인을 요청하세요.",
+                "model_busy": "AI 공급자 연결 또는 호출 한도에 문제가 있습니다. 잠시 뒤 다시 시도하세요.",
+                "model_timeout": "AI 응답 시간이 초과됐습니다. 잠시 뒤 다시 시도하거나 질문을 한 가지로 좁혀 보세요.",
+                "model_empty": "모델에서 답변 본문을 받지 못했습니다. 질문을 짧게 바꿔 다시 시도해 보세요.",
+                "copilot_off": "코파일럿 즉답이 꺼져 있습니다. 관리자에게 기능 설정 확인을 요청하세요.",
+                "quick_off": "팀 즉답 사용 한도가 꺼져 있습니다. 관리자에게 한도 설정을 확인해 달라고 요청하세요.",
+            }.get(blocked, "AI 응답을 처리하지 못했습니다. 잠시 뒤 다시 시도하고 반복되면 관리자에게 문의하세요.")
+            text += " 화면 이동 · 검색 · 메일 초안 · 긴급업무 · 병목 요청은 지금도 처리할 수 있습니다."
             pid = str(view.get("project_id") or "")
             if pid and ctx.visible(pid) and ctx.can("run_commands"):
                 text += " 과제 작업이 필요하면 과제 AI 지시로 넘길 수 있습니다."
