@@ -240,7 +240,8 @@ p, li, dd { text-wrap: pretty; }
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --tabbar-h: calc(56px + var(--safe-bottom));
+  --tabbar-row-h: 58px;
+  --tabbar-h: calc(var(--tabbar-row-h) + var(--safe-bottom) + 1px);
 }
 .h-app { height: 100vh; height: 100dvh; }
 .min-h-app { min-height: 100vh; min-height: 100dvh; }
@@ -624,7 +625,8 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
 .page-tabs { container: tabs / inline-size; display: flex; align-items: flex-end; gap: 0.75rem; border-bottom: 1px solid rgb(var(--c-line)); }
 .page-tabs-row { position: relative; display: flex; gap: 1.4667rem; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .page-tabs-row::-webkit-scrollbar { display: none; }
-@container tabs (max-width: 52rem) { .page-tabs-row { gap: 1.0667rem; } } /* 과제 탭 아홉 개가 1024px 에서도 한 줄에 선다 */
+@container tabs (max-width: 52rem) { .page-tabs-row { gap: 1.0667rem; } }
+@container tabs (max-width: 24rem) { .research-tabs .page-tabs-row { gap: 0.45rem; } } /* 과제 탭 아홉 개가 1024px 에서도 한 줄에 선다 */
 /* 4.30.0: 옆에 더 있으면 그쪽 끝이 흐려진다(hooks/useRowScroll.ts) */
 :is(.page-tabs-row, .seg-bar, .row-scroll)[data-more="start"] { -webkit-mask-image: var(--fade-edge-start); mask-image: var(--fade-edge-start); }
 :is(.page-tabs-row, .seg-bar, .row-scroll)[data-more="end"] { -webkit-mask-image: var(--fade-edge-end); mask-image: var(--fade-edge-end); }

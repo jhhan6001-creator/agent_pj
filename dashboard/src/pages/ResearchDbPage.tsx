@@ -40,7 +40,7 @@ export default function ResearchDbPage({ projects, tick, onOpen, toast }: {
     <div className="space-y-5">
       <PageHeader title="리서치 · 근거 DB" desc={cur.desc} />
       {/* 4.15.0 10.6: 직접 구현 밑줄 탭 → 공통 PageTabs */}
-      <PageTabs label="리서치 · 근거 DB 구역" idBase="rs" value={tab} onChange={setTab} items={TABS.map((t) => ({ id: t.id, label: t.label }))} />
+      <PageTabs className="research-tabs" label="리서치 · 근거 DB 구역" idBase="rs" value={tab} onChange={setTab} items={TABS.map((t) => ({ id: t.id, label: t.label }))} />
       <div {...pageTabPanelProps("rs", tab)} className="focus:outline-none">
       {tab === "docs" && <EvidenceTab projects={projects} tick={tick} onOpen={onOpen} toast={toast} />}
       {tab === "rules" && <DesignRules tick={tick} projects={projects} toast={toast} />}

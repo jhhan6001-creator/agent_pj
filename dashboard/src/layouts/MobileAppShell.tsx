@@ -206,7 +206,7 @@ export default function MobileAppShell({ route, go, projects, connected, childre
 
       {/* 4.14.0 10.13: 유리 하단 메뉴 + 흰 활성 알약(200ms --ease-in-out), 아이콘은 들리거나 커지지 않는다 */}
       <nav className="glass-thin pb-safe fixed inset-x-0 bottom-0 z-dock border-t border-line" aria-label="하단 메뉴">
-        <div className="relative grid h-[58px] px-2 py-1" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
+        <div className="relative grid h-[var(--tabbar-row-h)] px-2 py-1" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
           {shown.some((x) => x.on) && (
             <span
               aria-hidden
