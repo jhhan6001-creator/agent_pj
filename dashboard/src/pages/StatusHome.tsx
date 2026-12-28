@@ -54,6 +54,7 @@ import NewProjectKickoffModal from "../components/NewProjectKickoffModal";
 import { requestProjectTab } from "../lib/copilotBus";
 import { useDeskLayout } from "../lib/deskLayout";
 import { useFlip } from "../lib/flip";
+import PullToRefresh, { pullPause } from "../components/PullToRefresh";
 
 /** 4.30.0 「정식 과제」 머리: 제목과 이 화면의 가장 큰 숫자 하나. 누르면 오른쪽에 목록이 열린다 */
 function KpiCell({ label, value, onClick }: { label: string; value: number; onClick: () => void }) {
@@ -124,6 +125,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const mobile = useIsMobile();
   // 3.2.0: 첫 화면 [내 업무 데스크](기본) | [팀 전체 현황] — 마지막 선택을 기억한다
   const [homeTab, setHomeTabState] = useState<HomeTab>(() => readHomeTab());
+  const [pulled, setPulled] = useState(0); // 4.47.0: 휴대폰 내 업무 데스크를 당겨서 새로고침한 횟수
   const setHomeTab = (t: HomeTab) => { setHomeTabState(t); writeHomeTab(t); };
   const homeTabs = <SegTabs<HomeTab> label="첫 화면 보기" value={homeTab} onChange={setHomeTab} grow={mobile}
     items={[{ id: "desk", label: "내 업무 데스크" }, { id: "team", label: "팀 전체 현황" }]} />;
@@ -245,11 +247,13 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
   if (mobile && mobileView === "today" && homeTab === "desk") {
     return (
+      <PullToRefresh onRefresh={async () => { setPulled((n) => n + 1); await pullPause(); }}>
       <div className="min-h-app space-y-4 px-3.5 pb-4 pt-3">
         {homeTabs}
-        <MorningDesk tick={tick} mobile onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} onProjects={() => onMobileView?.("projects")} toast={toast} />
+        <MorningDesk tick={tick + pulled} mobile onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} onProjects={() => onMobileView?.("projects")} toast={toast} />
         {modals}
       </div>
+      </PullToRefresh>
     );
   }
 

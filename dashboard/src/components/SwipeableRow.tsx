@@ -4,11 +4,14 @@
 //  - 되돌리기 어려운 처리는 useUndo().schedule() 로 5초 [실행 취소] 뒤에 서버에 확정
 //  - 4.30.0 (ADR 050): 놓으면 밀던 속도를 이어받아 제자리로 돌아온다(lib/spring.ts). 처리하면 밀던 쪽으로 빠져나가고 아래 줄이 올라온다.
 //    밀기가 없는 화면(키보드 · 마우스)에서는 오른쪽 ⋯ 를 누르면 같은 동작이 줄 아래에 펼쳐진다
+//  - 4.47.0: 진동은 lib/haptics.ts. 임계 도달은 tick, 오른쪽으로 빠져나가는 처리(승인 · 해소 · 완료)는 success, 나머지(미루기 · 숨김 포함)는 confirm.
+//    같은 동작을 줄 안의 단추로 이미 주는 화면은 menu={false} 로 ⋯ 를 두지 않는다(내 업무 데스크 · 긴급업무)
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { leave, settle, Velocity } from "../lib/spring";
 import { IconDue, IconMore, type AxIconType } from "./icons/AxIcons";
 import { Fold } from "./motion";
+import { haptic } from "../lib/haptics";
 
 export const SWIPE_THRESHOLD = 72;
 const LOCK_PX = 8;
@@ -36,8 +39,9 @@ export function lockAxis(dx: number, dy: number): "x" | "y" | null {
   return Math.abs(dx) >= 2 * Math.abs(dy) ? "x" : "y";
 }
 
-export default function SwipeableRow({ children, onRight, onLeft, className = "", flipId }: {
+export default function SwipeableRow({ children, onRight, onLeft, className = "", flipId, menu: withMenu = true }: {
   children: ReactNode; onRight?: SwipeAction; onLeft?: SwipeAction; className?: string; /** lib/flip.ts 의 고유 값 */ flipId?: string;
+  /** false: 같은 동작을 줄 안의 다른 단추로 이미 준다. ⋯ 를 두지 않는다 */ menu?: boolean;
 }) {
   const [x, setX] = useState(0);
   /** 밀리는 동안 · 돌아오는 동안 뒤에 깔리는 동작(1 = 오른쪽으로 민다) */
@@ -77,7 +81,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
     moved.current = true;
     if (Math.abs(nextX) >= SWIPE_THRESHOLD && !crossed.current) {
       crossed.current = true;
-      try { navigator.vibrate?.(10); } catch { /* ignore */ }
+      haptic("tick");
     } else if (Math.abs(nextX) < SWIPE_THRESHOLD - 6) {
       crossed.current = false;
     }
@@ -88,7 +92,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
     start.current = null;
     axis.current = null;
     if (!act) { back(x, vel.current.at(e.timeStamp)); return; }
-    try { navigator.vibrate?.(12); } catch { /* ignore */ }
+    haptic(act.exits && (act.tone ?? (x > 0 ? "ok" : "warn")) === "ok" ? "success" : "confirm"); // 끝내는 처리(승인 · 해소 · 완료)만 success
     if (act.exits) leave(row.current, x, Math.sign(x) * (row.current?.offsetWidth ?? 0), at, () => { act.run(); setX(0); setSide(0); });
     else { back(x, 0); act.run(); }
   };
@@ -103,7 +107,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
   const behind = side > 0 ? onRight : side < 0 ? onLeft : undefined;
   const Mark = behind?.icon ?? (side > 0 ? Check : IconDue);
   return (
-    <div className={`relative overflow-hidden ${acts.length ? "swipe-acts" : ""} ${className}`} data-flip={flipId}>
+    <div className={`relative overflow-hidden ${acts.length && withMenu ? "swipe-acts" : ""} ${className}`} data-flip={flipId}>
       {behind && (
         <div className={`absolute inset-0 flex items-center gap-1.5 px-4 text-sm font-semibold ${side < 0 ? "flex-row-reverse" : ""} ${TONE[behind.tone ?? (side > 0 ? "ok" : "warn")]}`} aria-hidden>
           <Mark className={`h-4 w-4 shrink-0 transition-transform duration-hover ${past ? "scale-125" : "scale-95"}`} />
@@ -113,7 +117,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
       <div ref={row} className="relative bg-surface" style={{ transform: at(x), touchAction: "pan-y" }}
         onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onCancel}
         onClickCapture={(e) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false; } }}>
-        {acts.length > 0 ? (
+        {acts.length > 0 && withMenu ? (
           <div className="flex items-stretch">
             <div className="min-w-0 flex-1">{children}</div>
             <button type="button" className="press w-[44px] shrink-0 text-fg-subtle active:bg-surface-press" data-lit={menu || undefined}
@@ -122,7 +126,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
             </button>
           </div>
         ) : children}
-        {acts.length > 0 && (
+        {acts.length > 0 && withMenu && (
           <Fold id={menuId} open={menu}>
             <div className="flex gap-2 px-4 pb-3">
               {acts.map((a) => (

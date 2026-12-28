@@ -12,6 +12,7 @@ import { useAuth } from "../context/AuthContext";
 import { useScrolled } from "../hooks/useScrolled";
 import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
+import PullToRefresh, { pullPause } from "../components/PullToRefresh";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import { AccountButton, AccountNotice } from "../components/AccountCard";
 import { ProjectThumb } from "../components/ProjectThumb";
@@ -27,6 +28,7 @@ import { named } from "../lib/text";
 import AiQuickSheet from "../components/AiQuickSheet";
 import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "../components/MobileAiCommandSheet";
+import { haptic } from "../lib/haptics";
 
 const PAGE_TITLE: Record<string, string> = {
   home: "선행연구팀 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 및 달력", research: "리서치 · 근거 DB",
@@ -108,7 +110,7 @@ export default function MobileAppShell({ route, go, projects, connected, childre
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
 
   const openAiSheet = useCallback((target?: string, prompt?: string) => {
-    try { navigator.vibrate?.(8); } catch { /* ignore */ }
+    haptic("select");
     setAiTargetId(target ?? projectId ?? "");
     setAiInitPrompt(prompt ?? "");
     setAiOpen(true);
@@ -154,6 +156,7 @@ export default function MobileAppShell({ route, go, projects, connected, childre
   const backToProjects = route.page === "project" || route.page === "urgent";
   const fromToday = backToProjects && cameFrom() === "home"; // 「오늘」에서 들어왔으면 누른 행으로 돌아간다
   const scrolled = useScrolled();
+  const pullable = route.page === "calendar" || route.page === "urgent" || route.page === "project"; // 「오늘」 · 과제 목록은 화면이 직접 둔다
 
   return (
     <div className="min-h-app bg-canvas text-fg">
@@ -199,7 +202,10 @@ export default function MobileAppShell({ route, go, projects, connected, childre
       )}
 
       <main className="pb-tabbar min-w-0 overflow-x-clip">
-        {bleed ? children : <div className="px-4 py-4">{children}</div>}
+        {/* 4.47.0: 달력 · 긴급업무 · 과제 화면도 당겨서 새로고침. 홈 화면 앱(standalone)에는 브라우저 새로고침이 없다 */}
+        {pullable
+          ? <PullToRefresh onRefresh={async () => { onChanged?.(); await pullPause(); }}>{bleed ? children : <div className="px-4 py-4">{children}</div>}</PullToRefresh>
+          : bleed ? children : <div className="px-4 py-4">{children}</div>}
       </main>
 
       {/* 1.24.0: 별도 「AI 지시」 버튼은 두지 않는다 — 모바일 AI 진입점은 머리줄 「AI 비서」 하나. 지시 시트는 비서가 openMobileAiComposer로 연다 */}
@@ -218,7 +224,7 @@ export default function MobileAppShell({ route, go, projects, connected, childre
             />
           )}
           {shown.map(({ r, label, icon: Icon, on }) => (
-            <button key={label} onClick={() => { try { navigator.vibrate?.(5); } catch { /* ignore */ } go(r); }}
+            <button key={label} onClick={() => { haptic("tick"); go(r); }}
               aria-current={on ? "page" : undefined}
               className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors press ${
                 on ? "text-fg-strong" : "text-fg-muted"}`}>

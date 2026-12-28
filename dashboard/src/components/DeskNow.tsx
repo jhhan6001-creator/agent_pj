@@ -4,6 +4,8 @@
 //  · 본문 안쪽이 960px 이상일 때만 두 열(65:35). AI 작업함은 확인할 결과 · 실패가 있으면 오른쪽 맨 위
 //  4.30.0 (ADR 050): 할 일은 위에서 아래로 한 줄의 길이다. 광점은 첫 일에만 놓이고, 처리하면 다음 일이 그 자리로 올라온다(useFlip).
 //    종류는 바탕 없는 글자로, 두 번째 줄부터의 단추는 조용하게. 휴대폰은 줄 전체를 눌러 연다
+//  4.47.0 (모바일 UI/UX 검토 1단계): 휴대폰의 두 번째 줄부터는 밀어서 처리한다. 오른쪽 = 이 줄의 기본 동작(누르기와 같음),
+//    왼쪽 = 브리핑은 「오늘 숨김」, 할 일은 「내일 다시」(이 기기에서만 다음 날까지 내려 둔다, lib/deskSnooze.ts). 같은 동작은 펼친 단추에도 있다
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { IconNext } from "./icons/AxIcons";
@@ -22,6 +24,8 @@ import CollabCard from "./CollabCard";
 import { ProjectTagFor } from "./ProjectThumb";
 import { Word } from "./ui";
 import { taskIcon } from "../lib/workIcons";
+import SwipeableRow, { useUndo } from "./SwipeableRow";
+import { snoozeRow, snoozedIds } from "../lib/deskSnooze";
 
 type Tone = "info" | "ok" | "err";
 
@@ -37,7 +41,15 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
 }) {
   const { can } = useAuth();
   const canApprove = can("approve_gates");
-  const latest = useMemo(() => deskRows(desk, canApprove), [desk, canApprove]);
+  const undo = useUndo();
+  const [snoozeVer, setSnoozeVer] = useState(0);
+  const latest = useMemo(() => {
+    const all = deskRows(desk, canApprove);
+    if (!mobile) return all;
+    const off = snoozedIds();
+    const rows = all.rows.filter((r) => !off.has(r.id));
+    return { ...all, rows, total: all.total - (all.rows.length - rows.length) };
+  }, [desk, canApprove, mobile, snoozeVer]); // eslint-disable-line react-hooks/exhaustive-deps
   const [held, setHeld] = useState(latest);
   const mine = useRef(false); // 내가 누른 처리 뒤의 갱신은 바로 반영한다
   const changes = rowChanges(held.rows.map((r) => r.id), latest.rows.map((r) => r.id));
@@ -47,7 +59,14 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
     if (!changes || mine.current || document.hidden || !held.rows.length) { mine.current = false; setHeld(latest); }
   }, [latest]); // eslint-disable-line react-hooks/exhaustive-deps
   // 같은 목록이면 내용(기한 · 상태)은 제자리에서 새 값으로 그린다
-  const { rows, total } = changes ? held : latest;
+  const shownSet = changes ? held : latest;
+  // 「내일 다시」를 기다리는 줄(5초 실행 취소)은 바로 빠지고 다음 일이 올라온다
+  const rows = shownSet.rows.filter((r) => !undo.pending(`snooze:${r.id}`));
+  const total = shownSet.total - (shownSet.rows.length - rows.length);
+  const snooze = (id: string, title: string) => {
+    mine.current = true;
+    undo.schedule(`snooze:${id}`, `'${title}' 내일 다시`, () => { snoozeRow(id); setSnoozeVer((v) => v + 1); });
+  };
 
   const waiting = desk.collab_waiting ?? [];
   const groups = (["answer", "work"] as const).map((id) => ({ id, rows: rows.map((r, i) => ({ r, i })).filter((x) => deskGroup(x.r, canApprove) === id) }))
@@ -93,6 +112,7 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
               onChanged={() => { mine.current = true; reload(); }} toast={toast} />
           ) : (
             <Row key={r.id} r={r} lead={i === 0} mobile={mobile} armed={armed === r.id} busy={busy === r.id} onDisarm={onDisarm} onPlan={onPlan}
+              onSnooze={mobile && i > 0 && g.id === "work" && r.type === "focus" && r.f.kind !== "gate" ? () => snooze(r.id, deskTitle(r.f.title)) : undefined}
               onRun={(a) => { if (r.type !== "focus") return; mine.current = a.kind === "handoff"; onRun(r.f, a); }}
               onBrief={(o) => { if (r.type !== "brief") return; mine.current = o === "dismissed"; onBrief(r.b, o); }} />
           ))}
@@ -134,9 +154,10 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
   );
 }
 
-function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }: {
+function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm, onSnooze }: {
   r: Exclude<DeskRow, { type: "collab" }>; lead: boolean; mobile: boolean; armed: boolean; busy: boolean;
   onRun: (a: DeskAction) => void; onBrief: (o: "executed" | "dismissed") => void; onPlan: (pid: string) => void; onDisarm: () => void;
+  /** 휴대폰 · 두 번째 줄부터의 할 일: 「내일 다시」 */ onSnooze?: () => void;
 }) {
   const [more, setMore] = useState(false);
   const f = r.type === "focus" ? r.f : null;
@@ -157,7 +178,7 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
     else if (openAct || !pid) onRun(openAct ?? { kind: "open", label, prompt: "" });
     else onPlan(pid);
   };
-  const extra = rest.length > 0 || !!handoff || !!b;
+  const extra = rest.length > 0 || !!handoff || !!b || !!onSnooze;
   const title = deskTitle(f?.title ?? b?.title);
   const home = kind === "urgent" ? "" : f?.project_name || b?.project_name || "공통"; // 제목이 과제명으로 시작하면 위 줄에는 그림만 두고, 긴급업무는 종류가 곧 소속이다
   const text = (
@@ -193,6 +214,7 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
             return <button key={a.kind + a.label} type="button" className="btn-ghost" onClick={() => onRun(a)} title="코파일럿에 맡기기"><Icon className="h-4 w-4" aria-hidden />{a.label}</button>;
           })}
           {b && <button type="button" className="btn-ghost" aria-label={`오늘 숨김: ${b.title}`} onClick={() => onBrief("dismissed")}>오늘 숨김</button>}
+          {onSnooze && <button type="button" className="btn-ghost" aria-label={`내일 다시: ${title}`} onClick={onSnooze}>내일 다시</button>}
           {handoff && (
             <button type="button" disabled={busy} onClick={() => onRun(handoff)} onBlur={() => { if (armed) onDisarm(); }} data-armed={armed || undefined}
               className={`btn-ghost ${armed ? "border-accent-line text-accent-strong" : ""}`}>
@@ -204,10 +226,7 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
       )}
     </>
   );
-  return (
-    <li className="stop" data-hl={r.id} data-flip={r.id} data-lead={lead || undefined}>
-      <span className="trail-dot" data-tone={k.tone} aria-hidden />
-      <div className="trail-row">
+  const head = (
       <div className="flex items-center gap-x-3">
         {!lead && mobile
           ? <button type="button" className="min-w-0 flex-1 text-left" onClick={go}>{text}<span className="sr-only">, {label}</span></button>
@@ -219,6 +238,19 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
           </div>
         ))}
       </div>
+  );
+  const swipe = mobile && !lead; // 첫 줄은 채운 단추로 처리한다
+  return (
+    <li className="stop" data-hl={r.id} data-flip={r.id} data-lead={lead || undefined}>
+      <span className="trail-dot" data-tone={k.tone} aria-hidden />
+      <div className="trail-row">
+      {swipe ? (
+        <SwipeableRow menu={false}
+          onRight={{ label, icon: IconNext, run: go }}
+          onLeft={b ? { label: "오늘 숨김", exits: true, run: () => onBrief("dismissed") } : onSnooze ? { label: "내일 다시", exits: true, run: onSnooze } : undefined}>
+          {head}
+        </SwipeableRow>
+      ) : head}
       {lead ? work : extra && <Fold open={more}>{work}</Fold>}
       </div>
     </li>
