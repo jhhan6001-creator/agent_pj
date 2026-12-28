@@ -4,9 +4,9 @@
 //  ├ AI 진입점은 머리줄 「AI 비서」 하나 — 시트의 「AI에게 지시」가 MobileAiCommandSheet를 연다 (전 화면)
 //  │  (4.19.0: 떠 있던 단추가 본문 단추 · 마지막 줄을 가려 머리줄로 옮겼다. 내 AI 연결 확인은 시트의 「연결 정보」와 더보기)
 //  └ 4탭 바: 오늘 · 과제 · 일정 · 더보기 (리서치·근거 DB는 더보기로)
-import { useCallback, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, Menu } from "lucide-react";
-import { IconCalendar, IconHome, IconMore, IconProjects } from "../components/icons/AxIcons";
+import { IconBottleneck, IconCalendar, IconCamera, IconHome, IconMore, IconNext, IconOpen, IconProjects } from "../components/icons/AxIcons";
 import { api, pickLabel, type Bottleneck, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useScrolled } from "../hooks/useScrolled";
@@ -28,6 +28,7 @@ import { named } from "../lib/text";
 import AiQuickSheet from "../components/AiQuickSheet";
 import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "../components/MobileAiCommandSheet";
+import { onProjectQuick } from "../lib/projectQuick";
 import { haptic } from "../lib/haptics";
 
 const PAGE_TITLE: Record<string, string> = {
@@ -66,18 +67,23 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
 }
 
 /** 4.19.0 모바일 AI 호출 단추: 머리줄에 고정한다. 본문 단추를 가리지 않고, 시트를 닫으면 초점이 여기로 돌아온다 */
-function CopilotButton({ connected }: { connected: boolean }) {
+/** 4.55.0: AI 비서는 하단 메뉴 가운데(엄지 자리). 누르면 비서가 열리고, 길게 누르면(450ms) 음성 메모로 바로 들어간다 */
+function CopilotTab({ connected, onHold }: { connected: boolean; onHold: () => void }) {
   const s = useCopilotStatus();
+  const hold = useRef(0), held = useRef(false);
+  const start = () => { held.current = false; hold.current = window.setTimeout(() => { held.current = true; haptic("tick"); onHold(); }, 450); };
+  const stop = () => window.clearTimeout(hold.current);
   return (
-    <button type="button" data-copilot-open onClick={openCopilot} aria-haspopup="dialog" aria-expanded={s.open}
-      aria-label={named("AI 비서 열기", s.count > 0 && `제안 ${s.count}건`, s.answers > 0 && `새 답변 ${s.answers}건`, !connected && "서버 재연결 중")}
-      className="btn-ghost relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-accent-strong">
-      <OpticalAperture size={18} strokeWidth={1.75} state={s.sending ? "focus" : "idle"} />
-      <span className="whitespace-nowrap max-[359px]:hidden">AI 비서</span>
-      {/* 4.30.0: 개수와 새 답변은 모서리에 얹는다. 단추 폭이 바뀌지 않아 옆의 로고가 줄어들지 않는다 */}
-      {s.count > 0 && <span className="corner-n num" data-n={s.count > 9 ? "9+" : s.count} aria-hidden />}
-      {s.answers > 0 && <span className="led absolute -bottom-0.5 -right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
-      {!connected && <span className="led absolute -bottom-0.5 -left-0.5" data-tone="warn" title="재연결 중" aria-hidden />}
+    <button type="button" data-copilot-open onClick={() => { if (held.current) { held.current = false; return; } haptic("select"); openCopilot(); }}
+      onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
+      aria-haspopup="dialog" aria-expanded={s.open}
+      aria-label={named("AI 비서 열기", s.count > 0 && `제안 ${s.count}건`, s.answers > 0 && `새 답변 ${s.answers}건`, !connected && "서버 재연결 중", "길게 누르면 음성 메모")}
+      className="tab-ai relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta press">
+      <span className="tab-ai-orb" data-busy={s.sending || undefined}><OpticalAperture size={22} strokeWidth={1.75} state={s.sending ? "thinking" : "idle"} />
+        {s.count > 0 && <span className="corner-n num" data-n={s.count > 9 ? "9+" : s.count} aria-hidden />}
+        {s.answers > 0 && <span className="led absolute -bottom-0.5 -right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
+        {!connected && <span className="led absolute -bottom-0.5 -left-0.5" data-tone="warn" title="재연결 중" aria-hidden />}</span>
+      <span className="font-semibold text-accent-strong">AI 비서</span>
     </button>
   );
 }
@@ -116,6 +122,12 @@ export default function MobileAppShell({ route, go, projects, connected, childre
     setAiOpen(true);
   }, [projectId]);
 
+  // 4.55.0: 과제 줄을 길게 누르면 그 과제의 빠른 메뉴
+  const [quickPid, setQuickPid] = useState("");
+  useEffect(() => onProjectQuick((id) => setQuickPid(id)), []);
+  const quickP = quickPid ? projects.find((p) => p.project_id === quickPid) : undefined;
+  const quickSlack = quickP?.main_channel_id && quickP.thread_ts ? `https://app.slack.com/archives/${encodeURIComponent(quickP.main_channel_id)}/p${quickP.thread_ts.replace(".", "")}` : "";
+
   useMobileAiTrigger(useCallback((detail) => {
     openAiSheet(detail.projectId, detail.prompt);
   }, [openAiSheet]));
@@ -151,6 +163,7 @@ export default function MobileAppShell({ route, go, projects, connected, childre
     { r: { page: "more" }, label: "더보기", icon: IconMore, show: true, on: ["more", "models", "improve", "research", "office", "settings", "history"].includes(route.page) },
   ];
   const shown = tabs.filter((t) => t.show);
+  const AI_AT = Math.min(2, shown.length); // 오늘 · 과제 · [AI 비서] · 일정 · 더보기
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
   const bleed = ["home", "projects", "more", "urgent", "models"].includes(route.page); // 스스로 여백을 두는 화면
   const backToProjects = route.page === "project" || route.page === "urgent";
@@ -188,7 +201,6 @@ export default function MobileAppShell({ route, go, projects, connected, childre
           )}
           <div className="flex shrink-0 items-center gap-1.5 pr-1">
             <AiHeaderChip open={(id) => go({ page: "project", id })} />
-            <CopilotButton connected={connected} />
             <AiQuickSheet onOpenFull={() => go({ page: "models" })} />
             <AccountButton go={go} />
           </div>
@@ -212,28 +224,41 @@ export default function MobileAppShell({ route, go, projects, connected, childre
 
       {/* 4.14.0 10.13: 유리 하단 메뉴 + 흰 활성 알약(200ms --ease-in-out), 아이콘은 들리거나 커지지 않는다 */}
       <nav className="glass-thin pb-safe fixed inset-x-0 bottom-0 z-dock border-t border-line" aria-label="하단 메뉴">
-        <div className="relative grid h-[var(--tabbar-row-h)] px-2 py-1" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
+        <div className="relative grid h-[var(--tabbar-row-h)] px-2 py-1" style={{ gridTemplateColumns: `repeat(${shown.length + 1}, minmax(0, 1fr))` }}>
           {shown.some((x) => x.on) && (
             <span
               aria-hidden
               className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-surface shadow-raised-pill transition-transform duration-tab ease-in-out motion-reduce:transition-none"
               style={{
-                width: `calc((100% - 1rem) / ${shown.length})`,
-                transform: `translateX(${activeTabIdx * 100}%)`,
+                width: `calc((100% - 1rem) / ${shown.length + 1})`,
+                transform: `translateX(${(activeTabIdx >= AI_AT ? activeTabIdx + 1 : activeTabIdx) * 100}%)`,
               }}
             />
           )}
-          {shown.map(({ r, label, icon: Icon, on }) => (
-            <button key={label} onClick={() => { haptic("tick"); go(r); }}
+          {shown.map(({ r, label, icon: Icon, on }, i) => (
+            <Fragment key={label}>
+            {i === AI_AT && <CopilotTab connected={connected} onHold={() => setMode("voice")} />}
+            <button onClick={() => { haptic("tick"); go(r); }}
               aria-current={on ? "page" : undefined}
               className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors press ${
                 on ? "text-fg-strong" : "text-fg-muted"}`}>
               <Icon className={`h-[19px] w-[19px] ${on ? "text-accent-icon" : ""}`} />
               <span className={on ? "font-semibold text-fg-strong" : "font-medium"}>{label}</span>
             </button>
+            </Fragment>
           ))}
         </div>
       </nav>
+
+      <MobileBottomSheet open={!!quickP} onClose={() => setQuickPid("")} title={quickP?.project_name ?? "과제"}>
+        <div className="quick-menu" role="group" aria-label="빠른 메뉴">
+          <button type="button" onClick={() => { const id = quickPid; setQuickPid(""); openAiSheet(id); }}><OpticalAperture size={20} />AI 에게 지시</button>
+          <button type="button" onClick={() => { setQuickPid(""); setMode("photo"); }}><IconCamera className="h-5 w-5" aria-hidden />현장 사진</button>
+          {can("report_bottlenecks") && <button type="button" onClick={() => { setBnInit({ project_id: quickPid }); setQuickPid(""); setBn(true); }}><IconBottleneck className="h-5 w-5" aria-hidden />병목 · 지연 보고</button>}
+          {quickSlack && <a href={quickSlack} target="_blank" rel="noreferrer" onClick={() => setQuickPid("")}><IconOpen className="h-5 w-5" aria-hidden />Slack 스레드 열기</a>}
+          <button type="button" onClick={() => { const id = quickPid; setQuickPid(""); go({ page: "project", id }); }}><IconNext className="h-5 w-5" aria-hidden />과제 열기</button>
+        </div>
+      </MobileBottomSheet>
 
       <ProjectSwitchSheet open={switcher} onClose={() => setSwitcher(false)} projects={projects} current={projectId} go={go} />
 

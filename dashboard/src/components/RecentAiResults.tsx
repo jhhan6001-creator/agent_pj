@@ -35,6 +35,7 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
 
   const live = useMemo(() => progress.filter((e) => e.type === "result").map(eventToResult), [progress]);
   const items = useMemo(() => mergeResults(stored ?? [], live), [stored, live]);
+  const liveIds = useMemo(() => new Set(live.map((r) => r.run_id || r.created_at)), [live]); // 4.55.0: 이번에 도착한 줄은 위에서 들어온다
   const shown = all ? items : items.slice(0, limit);
   const nameOf = (pid: string) => projects.find((p) => p.project_id === pid)?.project_name || (pid ? "과제" : "공통");
 
@@ -48,7 +49,8 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
           const t = resultTone(r.kind);
           const [tone, shape] = WORD[t.tone];
           return (
-            <button key={`${r.run_id || r.created_at}-${i}`} type="button" onClick={() => setSel(r)} className="m-hit press-card">
+            <button key={`${r.run_id || r.created_at}-${i}`} type="button" onClick={() => setSel(r)} className="m-hit press-card"
+              data-arrive={liveIds.has(r.run_id || r.created_at) || undefined}>
               <span className="m-body">
                 <span className="flex items-start gap-2.5">
                   <span className="line-clamp-2 min-w-0 flex-1 break-keep text-t4 font-semibold text-fg-strong">{resultLine(r)}</span>

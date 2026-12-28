@@ -112,7 +112,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
   const behind = side > 0 ? onRight : side < 0 ? onLeft : undefined;
   const Mark = behind?.icon ?? (side > 0 ? Check : IconDue);
   return (
-    <div className={`relative overflow-hidden ${acts.length && withMenu ? "swipe-acts" : ""} ${className}`} data-flip={flipId}>
+    <div className={`relative overflow-hidden ${acts.length && withMenu ? "swipe-acts" : ""} ${className}`} data-flip={flipId} data-swipe-row="">
       {behind && (
         <div className={`absolute inset-0 flex items-center gap-1.5 px-4 text-sm font-semibold ${side < 0 ? "flex-row-reverse" : ""} ${TONE[behind.tone ?? (side > 0 ? "ok" : "warn")]}`} aria-hidden>
           <Mark className={`h-4 w-4 shrink-0 transition-transform duration-hover ${past ? "scale-125" : "scale-95"}`} />

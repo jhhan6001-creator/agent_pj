@@ -42,6 +42,7 @@ import ProjectDialogPanel from "../components/ProjectDialogPanel";
 import { useTeamPeople, OwnerSelect } from "../components/People";
 import { ProjectHistory } from "../components/ChangeHistory";
 import { ViewersNow, LastEdited } from "../components/ProjectPeople";
+import { useSwipeTabs } from "../hooks/useSwipeTabs";
 import { ThumbButton } from "../components/ProjectThumb";
 
 type Sub = "brief" | "plan" | "spec" | "ecad" | "design" | "fw" | "files" | "flow" | "history";
@@ -251,6 +252,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const refreshAll = () => { reload(); load(); };
   const answerNow = () => { if (mobile) setSheet("answer"); else { setSub("brief"); flashHighlight("dialog-answer"); } };
   /** 이미 그 탭이면 본문으로 데려간다: 눌러도 아무 일이 없는 단추를 두지 않는다 */
+  const swipeTabs = useSwipeTabs(mobile, (dir) => {
+    const i = tabs.findIndex((t) => t.id === curSub), next = tabs[i + dir];
+    if (next) { setSub(next.id); window.scrollTo({ top: 0, behavior: "auto" }); }
+  });
   const openTab = (t: Sub) => (t === curSub ? revealElement(document.getElementById(pageTabPanelProps("ws", t).id), "start") : setSub(t));
   const track = tracks.find((t) => t.track_type === info?.brief?.recommended_track)?.name;
   const goIdea = (at: IdeaSpot, say?: string) => { setSub("brief"); setIdeaGo({ at, say }); };
@@ -409,7 +414,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         </LastRunStrip>
       )}
 
-      <div {...pageTabPanelProps("ws", curSub)} className="space-y-5 focus:outline-none">
+      {/* 4.55.0: 휴대폰은 본문을 좌우로 밀어 이웃 탭으로(도면 · 표 · 가로 스크롤 위에서는 받지 않는다) */}
+      <div {...pageTabPanelProps("ws", curSub)} {...swipeTabs} className="space-y-5 focus:outline-none">
 
       {curSub === "brief" && (
         <div className="space-y-5">

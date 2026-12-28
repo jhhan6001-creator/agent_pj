@@ -28,6 +28,7 @@ import { PersonTag, useTeamPeople } from "./People";
 import TaskRow, { TaskList } from "./TaskRow";
 import SwipeableRow from "./SwipeableRow";
 import { useAuth } from "../context/AuthContext";
+import { haptic } from "../lib/haptics";
 import { Empty, Meter, PageHeader, Word } from "./ui";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -100,6 +101,7 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
     toggle: async (t, i, stay = false) => {
       const next = i.status === "done" ? "open" : "done"; // 목표 상태를 적어 보내 두 번 눌러도 한 번만 반영된다
       if (!stay) setOpenId(t.id);
+      if (next === "done") { freshItem = i.id; haptic("confirm"); window.setTimeout(() => { if (freshItem === i.id) freshItem = ""; }, 1200); } // 4.55.0: 끝낸 점이 한 번 커진다
       put(withItem(t, i.id, next));
       try { put(await api.toggleUrgentItem(t.id, i.id, next)); onChanged?.(); if (stay) toast(`「${i.title}」을 끝냈습니다.`, "ok"); }
       catch (e: any) { put(t); toast(e.message, "err"); }
@@ -113,7 +115,7 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
       catch (e: any) { toast(e.message, "err"); return false; }
     },
     finish: async (t) => {
-      try { const done = await api.updateUrgentTask(t.id, { status: "done", complete_all_items: true }); setOpenId(t.id); flip.capture(); put(done); onChanged?.(); }
+      try { const done = await api.updateUrgentTask(t.id, { status: "done", complete_all_items: true }); setOpenId(t.id); flip.capture(); put(done); haptic("confirm"); onChanged?.(); }
       catch (e: any) { toast(e.message, "err"); }
     },
     remove: async (t) => {
@@ -188,10 +190,12 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
   );
 }
 
+let freshItem = ""; // 방금 끝낸 할 일(눈금 보상 한 번)
+
 /** 눈금 하나 = 할 일 하나. 너무 많으면 막대로 바꾼다 */
 function ItemTicks({ task: t }: { task: UrgentTask }) {
   if (t.total_count > 16) return <Meter value={t.progress_pct} label={`${t.title} 진행률`} className="w-16" />;
-  return <span className="item-ticks" aria-hidden>{t.items.map((i) => <i key={i.id} data-on={i.status === "done" || undefined} />)}</span>;
+  return <span className="item-ticks" aria-hidden>{t.items.map((i) => <i key={i.id} data-on={i.status === "done" || undefined} data-fresh={(i.status === "done" && freshItem === i.id) || undefined} />)}</span>;
 }
 
 /** 색인 한 줄: 언제까지 → 무엇을 누가 → 얼마나. 붉은 글자는 지난 기한에만 쓴다 */

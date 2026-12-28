@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.55.0 · 모바일 2단계 · Claude Code · claude/platform-4550-mobile-stage2
+
+「RD-AX 모바일 UI/UX 검토」 2단계 6 ~ 10번: AI 비서를 하단 메뉴 가운데로, 과제 탭 칩과 본문 밀기, 달력 밀기, 과제 줄 길게 누르기 빠른 메뉴, 완료 보상. 대시보드만 바꿨다(새 `hooks/useSwipeTabs.ts` · `lib/projectQuick.ts` · `styles/reward.css`). 새 라이브러리 없음.
+
+자동: `tests/test_platform_4550_mobile_stage2.py` 4건, 전체 pytest, `npm run build`, `design-lint --strict` 0건. 결과는 PR 본문과 CI를 따른다.
+
+미검증: 실제 iPhone · Android 에서 길게 누르기와 스크롤의 구분, 본문 밀기와 iOS 뒤로가기 몸짓의 충돌, Android 진동 세기. 다음 행동: 배포 뒤 휴대폰에서 과제 줄을 길게 눌러 빠른 메뉴를 열고, 과제 화면 본문을 좌우로 밀어 탭이 바뀌는지 확인한다.
+
 ## Platform 4.54.0 · 레이아웃 3단계 · Claude Code · 4.53.0(#134) 위 · claude/platform-4530-layout-stage3
 
 근거: 「RD-AX 레이아웃·가독성·디테일 검토」 3단계. 상태 표시 안내(`components/StatusLegend.tsx`), 지식·기준 관리 탐색 한 겹(대기함이 왼쪽 목록의 첫 구역), 문장 13px → 14px(13곳, DESIGN.md 기준). 서버 · DB 변경 없음.

@@ -29,6 +29,7 @@ import { useAuth } from "../context/AuthContext";
 import useLoad from "../hooks/useLoad";
 import AiPulseBanner from "./AiPulseBanner";
 import PlanDiffList from "./PlanDiffList";
+import { haptic } from "../lib/haptics";
 import CollabCard from "./CollabCard";
 
 const STATUS_LABEL: Record<PlanStageStatus, string> = { todo: "대기", active: "진행", blocked: "막힘", done: "완료" };
@@ -194,15 +195,15 @@ function observeSeen(el: Element, id: string, onSeen: (id: string) => void) {
 }
 
 /** 단계 한 줄. 위는 늘 읽는 내용, 아래(children)는 펼쳤을 때의 도구와 의견이다 */
-function Stage({ s, agreed, open, onToggle, talk, fresh, children }: {
-  s: PlanStage; agreed: boolean; open: boolean; onToggle: () => void; /** 의견 수 · 새 의견 수 */ talk: number; fresh: number; children: ReactNode;
+function Stage({ s, reward, agreed, open, onToggle, talk, fresh, children }: {
+  s: PlanStage; reward?: boolean; agreed: boolean; open: boolean; onToggle: () => void; /** 의견 수 · 새 의견 수 */ talk: number; fresh: number; children: ReactNode;
 }) {
   const id = useId();
   const done = agreed && s.status === "done", here = agreed && !!s.is_current, blocked = agreed && s.status === "blocked";
   const due = s.due_date ? dday(s.due_date) : null;
   const missing = [!s.stage_deliverable && "산출물", !s.handoff_criteria && "완료 기준"].filter(Boolean).join(" · ");
   return (
-    <li data-hl={`plan-stage-${s.stage_id}`} data-flip={`plan:${s.stage_id}`} data-path={done || undefined} data-lead={here || undefined} data-state={blocked ? "blocked" : undefined} className="stop">
+    <li data-hl={`plan-stage-${s.stage_id}`} data-flip={`plan:${s.stage_id}`} data-path={done || undefined} data-lead={here || undefined} data-state={blocked ? "blocked" : undefined} data-reward={reward || undefined} className="stop">
       <span className="trail-dot" data-flip={here ? "plan:light" : undefined} data-tone={done ? "on" : blocked ? "danger" : undefined} aria-hidden />
       <div className="trail-row">
         <button type="button" className="plan-head" aria-expanded={open} aria-controls={id} onClick={onToggle}>
@@ -298,6 +299,9 @@ export default function PlanReviewBoard({ projectId, data, lost, reload, onData,
       return false;
     } finally { setBusy(false); }
   };
+  // 4.55.0: 방금 끝낸 단계의 점에 한 번 보상(styles/reward.css). 진동은 성공 한 번
+  const [rewarded, setRewarded] = useState("");
+  const reward = (id: string) => { haptic("success"); setRewarded(id); window.setTimeout(() => setRewarded((cur) => (cur === id ? "" : cur)), 1200); };
   const base = plan?.updated_at ?? "";
   const byStage = useMemo(() => {
     const m: Record<string, PlanComment[]> = {};
@@ -354,7 +358,7 @@ export default function PlanReviewBoard({ projectId, data, lost, reload, onData,
     const talk = byStage[s.stage_id] ?? [];
     const name = `${s.seq}단계`;
     return (
-      <Stage key={s.stage_id} s={s} agreed={agreed} open={open} talk={talk.filter((c) => !c.resolved).length} fresh={talk.filter((c) => unread.has(c.id)).length}
+      <Stage key={s.stage_id} s={s} reward={rewarded === s.stage_id} agreed={agreed} open={open} talk={talk.filter((c) => !c.resolved).length} fresh={talk.filter((c) => unread.has(c.id)).length}
         onToggle={() => { setShut((cur) => ({ ...cur, [s.stage_id]: open })); if (editing === s.stage_id) setEditing(""); }}>
         {editing === s.stage_id ? (
           <StageForm init={s} people={people} busy={busy} onCancel={() => setEditing("")}
@@ -366,7 +370,7 @@ export default function PlanReviewBoard({ projectId, data, lost, reload, onData,
                 onChange={(to) => { if (to !== s.status) void run(() => api.planProgress(projectId, s.stage_id, to), undefined, true); }} />}
               {canEdit && agreed && s.is_current && (
                 <button type="button" className="btn-ghost" disabled={busy}
-                  onClick={() => run(() => api.planHandoff(projectId), `${s.seq}단계를 완료로 표시하고 다음 단계로 전환했습니다.`, true)}>
+                  onClick={async () => { if (await run(() => api.planHandoff(projectId), `${s.seq}단계를 완료로 표시하고 다음 단계로 전환했습니다.`, true)) reward(s.stage_id); }}>
                   <Check className="h-4 w-4" />단계 완료 · 다음 전환</button>
               )}
               <span className="plan-acts">

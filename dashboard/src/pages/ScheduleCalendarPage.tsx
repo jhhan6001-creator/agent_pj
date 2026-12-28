@@ -36,6 +36,7 @@ import { dateText, dayOf, whenText } from "../lib/when";
 import { ProjectThumb } from "../components/ProjectThumb";
 import NewItemModal from "../components/NewItemModal";
 import { ask } from "../lib/ask";
+import { SWIPE_SKIP_LOOSE, useSwipeTabs } from "../hooks/useSwipeTabs";
 import { tie } from "../lib/text";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -298,6 +299,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   );
   const picked = Number(!!pid) + Number(!!owner);
 
+  const swipeCal = useSwipeTabs(mobile && view !== "annual", (dir) => setDay(shiftPeriod(unit, cursor, dir, today)), SWIPE_SKIP_LOOSE);
   return (
     <div className="md:space-y-4">
       <PageHeader title="일정 및 달력" desc={mobile ? undefined : "날짜를 누르면 그날에 등록하고, 끌면 그 기간을 요약합니다."}
@@ -306,7 +308,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           {canPlan && <button type="button" className="btn-primary" onClick={() => setNewDate(atToday ? today : period.start)}><Plus className="h-4 w-4" />일정 등록</button>}
         </>} />
 
-      <section className="panel cal" data-view={view} aria-label="일정 및 달력" aria-busy={(!!key && !ready && !failed) || undefined}>
+      {/* 4.55.0: 휴대폰은 달력을 좌우로 밀어 이전 · 다음 주(달)로. 연간은 막대를 끌어 기간을 고르므로 받지 않는다 */}
+      <section className="panel cal" data-view={view} aria-label="일정 및 달력" aria-busy={(!!key && !ready && !failed) || undefined} {...swipeCal}>
         <header className="cal-top">
           <h2 className="cal-title num" aria-live="polite">{periodText(unit, cursor, today)}</h2>
           <div className="cal-step" role="group" aria-label="기간 옮기기">
