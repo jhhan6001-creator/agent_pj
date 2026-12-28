@@ -371,7 +371,9 @@ def test_mock_plan_schema_is_known():
 def test_dashboard_plan_screens_wired():
     ws = read("pages/ProjectWorkspace.tsx")
     assert '"plan"' in ws and "<ProjectGpsBanner" in ws and "<PlanReviewBoard" in ws and "<TrackStepper" in ws and "<BriefView" in ws
-    assert ws.count("{gpsBar}") == 2  # 데스크톱 · 모바일 머리 모두
+    assert 'const overview = curSub === "brief";' in ws
+    assert "overview && gpsBar && (mobile ?" in ws  # 개요에서 데스크톱·모바일 모두 진행 요약을 볼 수 있다
+    assert ws.index('<PageTabs label="과제 화면"') < ws.index("overview && gpsBar && (mobile ?")
     board = read("components/PlanReviewBoard.tsx")
     for s in ("AI에게 의견 반영해 계획 재정리", "프로세스 확정 (Lock v", "단계 완료 · 다음 전환", "맞춤 계획으로 전환", "status === 409"):
         assert s in board, s
