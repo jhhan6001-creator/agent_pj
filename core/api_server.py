@@ -64,6 +64,7 @@ from .gates import gate_question, gate_words
 from .notify_outbox import public as outbox_public
 from .personal_notices import KINDS as NOTICE_KINDS, public as notice_public
 from .slack_blocks import render_notices
+from . import slack_actions
 from .slack_mapping import build_mapping_report
 from .llm_clients import set_requester
 from .bottlenecks import CATEGORY_LABELS as BN_CATEGORY_LABELS, _span_end as bn_span_end, inline_tag as bottleneck_inline_tag, parse_bottleneck_report
@@ -2855,6 +2856,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         audit(request, "병목 보고", row["project_id"], row["title"])
         _bn_broadcast(row, f"병목 보고: {row['title']}")
         await _bn_slack(row, "보고")
+        slack_actions.notify_bottleneck(engine, with_names([row])[0], identity(ctx))  # 4.45.0 담당자 DM
         return with_names([row])[0]
 
     async def _bn_slack(row: dict[str, Any], verb: str) -> None:
@@ -2894,6 +2896,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             audit(request, label, row["project_id"], row["title"])
             if body.status == "escalated":
                 await _bn_slack(row, "팀장 개입 요청")
+        if row["status"] == "resolved" and cur["status"] != "resolved":
+            slack_actions.bottleneck_resolved(engine, row, who_name(request))
+        elif (row.get("owner_email") or "").lower() != (cur.get("owner_email") or "").lower():
+            slack_actions.close_ref(engine, slack_actions.bottleneck_ref(row), "담당이 바뀜", who_name(request))
+            slack_actions.notify_bottleneck(engine, with_names([row])[0], identity(ctx_of(request)))
         _bn_broadcast(row, f"병목 갱신: {row['title']} → {row['status_label']}")
         return with_names([row])[0]
 
@@ -2905,6 +2912,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         assert row is not None
         audit(request, "병목 해소", row["project_id"], row["title"])
         _bn_broadcast(row, f"병목 해소: {row['title']} ({row['d_label']})")
+        slack_actions.bottleneck_resolved(engine, row, who_name(request))
         await _bn_slack(row, "해소")
         return with_names([row])[0]
 
@@ -4980,7 +4988,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         except Exception:  # noqa: BLE001
             return project_id
 
-    def notify_person(email: str, project_id: str, text: str, *, kind: str, payload: Optional[dict[str, Any]] = None) -> None:
+    def notify_person(email: str, project_id: str, text: str, *, kind: str, payload: Optional[dict[str, Any]] = None,
+                      blocks: Optional[list[dict[str, Any]]] = None, ref: str = "") -> None:
         """3.5.0: 한 사람에게만 보내는 알림 — 그 사람 화면(실시간) + Slack DM(연결돼 있으면)."""
         em = (email or "").strip().lower()
         if not em:
@@ -4993,8 +5002,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if link and kind == "collab" and (payload or {}).get("collab", {}).get("id"):
             link += "?collab=" + str(payload["collab"]["id"])
         engine.notices.submit(em, kind, text, slack_user_id=(user or {}).get("slack_user_id") or "",
-                              project_id=project_id, link=link)
+                              project_id=project_id, link=link, blocks=blocks, ref=ref)
         spawn(flush_notices())
+
+    engine.collab_notifier = lambda item, action, actor: notify_collab(item, action, actor)  # 4.45.0: Slack DM 버튼 처리 뒤
 
     async def flush_notices() -> dict[str, int]:
         """지금 보낼 때가 된 알림을 바로 보낸다. 보류된 것은 정시 발송 스케줄러가 1분마다 다시 본다."""
@@ -5036,12 +5047,19 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if action == "comment":
             for em in (item["assignee_email"], item["requester_email"]):
                 targets.append((em, f"💬 「{item['title']}」 협조 요청에 새 의견이 있습니다."))
+        # 4.45.0: 이전 DM 의 처리 버튼을 거두고, 이제 차례인 사람에게 버튼이 달린 DM 을 보낸다 (ADR 056)
+        if action not in ("comment", "scheduled", "request"):
+            slack_actions.collab_changed(engine, item, action, (ops.get_user(actor) or {}).get("display_name", "") if actor else "")
+        assignee = (item.get("assignee_email") or "").lower()
         sent: set[str] = set()
         for em, text in targets:
             em = (em or "").lower()
             if em and em != (actor or "").lower() and em not in sent:
                 sent.add(em)
-                notify_person(em, item["project_id"], text + note, kind="collab", payload=payload)
+                role = "assignee" if em == assignee else "requester"
+                notify_person(em, item["project_id"], text + note, kind="collab", payload=payload,
+                              blocks=slack_actions.collab_blocks(engine, {**item, "last_action": action}, role, text + note),
+                              ref=slack_actions.collab_ref(item))
         # 과제 계획 탭을 보고 있는 다른 팀원 화면도 협조 요청 목록을 다시 불러오게 (본문 없이 상태만)
         engine.events.broadcast({"type": "collab", "project_id": item["project_id"], "collab_id": item.get("id"),
                                  "status": item.get("status")})

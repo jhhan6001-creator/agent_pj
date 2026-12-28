@@ -195,8 +195,10 @@ class PersonalNotices:
                           "AND sent_at>=? ORDER BY sent_at DESC LIMIT 1", (email, kind, project_id, _iso(since)))
         return rows[0] if rows else None
 
-    def decide(self, email: str, kind: str, project_id: str, now: datetime) -> tuple[str, str, datetime]:
-        """(status, reason, deliver_after). status 는 queued(바로 또는 나중) · muted."""
+    def decide(self, email: str, kind: str, project_id: str, now: datetime, *,
+               bundle: bool = True) -> tuple[str, str, datetime]:
+        """(status, reason, deliver_after). status 는 queued(바로 또는 나중) · muted.
+        bundle=False: 처리 버튼이 달린 알림(4.45.0)은 묶지 않는다. 버튼은 한 건에만 붙일 수 있기 때문이다."""
         k = kind_of(kind)
         if not self.enabled(email, kind):
             return "muted", "수신 꺼짐", now
@@ -204,7 +206,8 @@ class PersonalNotices:
         if p.quiet(now):
             return "queued", "조용한 시간", next_workday_at(now, p.quiet_end)
         if not k.scheduled:
-            last = self._last_sent(email, f"{kind}|{project_id}", now - timedelta(minutes=p.bundle_minutes))
+            last = self._last_sent(email, f"{kind}|{project_id}", now - timedelta(minutes=p.bundle_minutes)) \
+                if bundle else None
             if last:
                 window_end = datetime.fromisoformat(last["sent_at"]) + timedelta(minutes=p.bundle_minutes)
                 return "queued", "묶음", max(window_end.astimezone(KST), now)
@@ -219,7 +222,7 @@ class PersonalNotices:
         """알림 한 건을 대기열에 넣는다. 바로 보낼 것도 queued 로 들어가며 deliver_after 가 지금이다."""
         now = (now or self.clock()).astimezone(KST)
         em = (email or "").strip().lower()
-        status, reason, after = self.decide(em, kind, project_id, now)
+        status, reason, after = self.decide(em, kind, project_id, now, bundle=not blocks)
         if not slack_user_id and status == "queued":
             status, reason = "muted", "Slack 미연결"
         nid = f"pn_{uuid.uuid4().hex[:12]}"
@@ -238,7 +241,8 @@ class PersonalNotices:
                           "ORDER BY created_at", (_iso(now),))
         groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
         for r in rows:
-            key = (r["email"], r["kind"], r["project_id"]) if not kind_of(r["kind"]).scheduled else (r["email"], r["id"], "")
+            alone = kind_of(r["kind"]).scheduled or bool(r["blocks_json"])  # 정기 발송 · 처리 버튼 알림은 한 건씩
+            key = (r["email"], r["id"], "") if alone else (r["email"], r["kind"], r["project_id"])
             groups.setdefault(key, []).append(r)
         return list(groups.values())
 
@@ -285,6 +289,11 @@ class PersonalNotices:
         return counts
 
     # ------------------------------------------------------------------ 조회
+    def merged_into(self, notice_id: str) -> int:
+        """이 알림 메시지에 함께 묶여 간 다른 알림 수 (묶인 메시지는 한 건 처리로 통째 고치지 않는다)."""
+        rows = self._rows("SELECT COUNT(*) AS n FROM personal_notices WHERE merged_into=?", (notice_id,))
+        return int(rows[0]["n"]) if rows else 0
+
     def by_ref(self, ref: str) -> list[dict[str, Any]]:
         return self._rows("SELECT * FROM personal_notices WHERE ref=? AND status IN ('sent','merged') "
                           "ORDER BY sent_at DESC", (ref,))

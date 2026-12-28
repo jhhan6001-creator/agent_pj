@@ -202,6 +202,9 @@ class SlackAssistant:
                         and item["project_id"] not in self.engine.ops.private_projects()):
                     self.engine.bottlenecks.resolve(item_id, "Slack App Home에서 해소")
                     self.engine.events.broadcast({"type": "bottleneck", "project_id": item["project_id"], "message": "병목 해소"})
+                    from core.slack_actions import bottleneck_resolved
+
+                    bottleneck_resolved(self.engine, item, row.get("display_name") or "")  # 4.45.0 담당 DM 도 정리
             await self.home(client, user)
 
     async def private_mention(self, client: Any, user: str, pid: str, file: str, message: str | None) -> None:
