@@ -4,7 +4,7 @@
 
 [ADR 058](adr/058-rare-moment-motion.md) 보완 2. 새 파일 `styles/motion-hover.css` · `styles/copilot-alive.css` · `lib/scramble.ts` · `lib/copilotLife.ts` · `components/Scramble.tsx`. 서버 · DB 변경 없음, 새 라이브러리 없음. 효과 3종(Rectangle out · Wobble bottom · Text scramble)은 원본 코드가 가입해야 보여 설명을 기준으로 직접 만들었다.
 
-자동: `tests/test_platform_4510_home_motion.py` 6건, 배지 색 시험 1건 갱신. 전체 pytest 1,279건 중 실패 2건(`test_platform_4300_design.py`의 기한 날짜에 묶인 2건, 변경 전 main 에서도 같이 실패), 디자인 검사 2종 통과, 캡처 110장 가로 넘침 0, 조작 검사 실패 5건(main 과 같은 5건). 실제 Chromium 에서 바탕 채움 · 아이콘 흔들림 · 글자 뒤섞임 · 판 손전등 · 줄 펼침 · 그림 기울기, 코파일럿 인사 · 깜빡임 · 두리번거림 · 깡충 · 움츠림을 확인했다. 현황 홈 두 열 제목 위치 차이 7px → 1px.
+자동: `tests/test_platform_4510_home_motion.py` 6건, 배지 색 시험 1건 갱신. 전체 pytest 통과. 자정 넘어 실패하던 날짜 시험 2건은 `core/bottlenecks.py`가 서버 시간대 날짜를 써서 생긴 문제라 서울 날짜로 고쳤고, 같은 가정을 하던 `test_v085.py` · `test_v09.py`의 오늘도 서울 날짜로 맞췄다(TZ=UTC · Asia/Seoul 양쪽 통과), 디자인 검사 2종 통과, 캡처 110장 가로 넘침 0, 조작 검사 실패 5건(main 과 같은 5건). 실제 Chromium 에서 바탕 채움 · 아이콘 흔들림 · 글자 뒤섞임 · 판 손전등 · 줄 펼침 · 그림 기울기, 코파일럿 인사 · 깜빡임 · 두리번거림 · 깡충 · 움츠림을 확인했다. 현황 홈 두 열 제목 위치 차이 7px → 1px.
 
 미검증: 실제 Windows Edge · Chrome 의 체감, 새 답 도착 때의 깡충(시험에서는 속성을 직접 붙여 확인), 팀원의 사용감. 다음 행동: 배포 뒤 현황 홈에서 단추 · 메뉴 위에 마우스를 올려 보고, 코파일럿에 질문을 보내 끄덕임과 답 도착 때 깡충을 확인한다.
 
