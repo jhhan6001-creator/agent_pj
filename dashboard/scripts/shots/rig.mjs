@@ -115,6 +115,16 @@ export const FREEZE_CSS = `*, *::before, *::after { animation-duration: 0s !impo
 ::-webkit-scrollbar { display: none !important; } * { scrollbar-width: none !important; }`;
 
 /** 화면을 열고 다 그려질 때까지 기다린다. 넘침 · 콘솔 오류 · 글꼴 확인 결과를 돌려준다. */
+export async function chooseProjectView(page, name) {
+  const picker = page.getByRole("combobox", { name: "과제 화면", exact: true });
+  if (await picker.isVisible()) {
+    const option = picker.locator("option").filter({ hasText: name }).first();
+    await picker.selectOption(await option.getAttribute("value"), { timeout: 4000 });
+  } else {
+    await page.getByRole("tablist", { name: "과제 화면" }).getByRole("tab", { name }).first().click({ timeout: 4000 });
+  }
+}
+
 export async function openScreen(ctx, baseUrl, screen, { freeze = true } = {}) {
   const page = await ctx.newPage();
   const errors = [];
@@ -126,6 +136,7 @@ export async function openScreen(ctx, baseUrl, screen, { freeze = true } = {}) {
   await page.waitForLoadState("networkidle", { timeout: screen.scenario === "slow" ? 1500 : 30000 }).catch(() => {});
   await page.evaluate(() => document.fonts.ready).catch(() => {});
   for (const step of screen.steps || []) {
+    if (step.projectView) await chooseProjectView(page, step.projectView).catch(() => errors.push("과제 화면 선택 실패: " + step.projectView));
     if (step.click) await page.getByText(step.click, { exact: false }).first().click({ timeout: 4000 }).catch(() => errors.push(`step click 실패: ${step.click}`));
     // 4.30.0: 구역 목록(SubNav). 넓으면 세로 목록의 탭, 좁으면 고르기 하나다
     if (step.section) {

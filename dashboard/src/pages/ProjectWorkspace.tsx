@@ -179,6 +179,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "history", label: "변경 이력", show: true },
   ];
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
+  const overview = curSub === "brief";
   const idea = useIdeaRoom(projectId, tick, incubating || curSub === "brief");
   const bigTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => { // 4.30.0: 휴대폰은 과제 이름을 한 번만 보여 준다. 큰 이름이 화면에 있는 동안 위 줄의 이름을 감춘다(layouts/MobileAppShell)
@@ -240,6 +241,9 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   };
   const brief = info?.brief && Object.keys(info.brief).length ? info.brief : null;
   const planUnread = planRes?.unread_ids?.length ?? 0;
+  const tabs = subs.filter((s) => s.show).map((s) => ({
+    id: s.id, label: s.label, title: s.hint, count: s.id === "plan" ? planUnread : 0,
+  }));
   /* 멈춘 과제를 잇는 일. 휴대폰은 아래 엄지 자리에서, PC 는 승인할 것은 목표 탭에서 · 물은 것은 과제 대화에서 한다 */
   const gateKind = flow?.gate_kind || project?.gate_kind || "", asked = needsAnswer(gateKind);
   const thumbBar = mobile && !incubating && !busy && (asked ? can("run_commands") : can("approve_gates") && (!!gateKind || project?.signal === "gate_waiting"));
@@ -293,8 +297,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                   <h1 ref={bigTitle}>{name}
                     {can("run_commands") && <button type="button" className="pointer-coarse-44" aria-label="과제 이름 고치기" onClick={() => setEditName(name)}><IconEdit className="h-4 w-4" /></button>}</h1>
                 ) : (
-                  <span className="flex items-center gap-1.5">
-                    <input autoFocus className="input flex-1" maxLength={80} value={editName} aria-label="과제 이름"
+                  <span className="flex min-w-0 flex-wrap justify-end gap-1.5">
+                    <input autoFocus className="input min-w-0 basis-full" maxLength={80} value={editName} aria-label="과제 이름"
                       onChange={(e) => setEditName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveName(); if (e.key === "Escape") setEditName(null); }} />
                     <button type="button" className="btn-primary px-2.5" onClick={saveName} aria-label="이름 저장"><Check className="h-4 w-4" /></button>
                     <button type="button" className="btn-quiet is-icon" onClick={() => setEditName(null)} aria-label="취소"><X className="h-4 w-4" /></button>
@@ -305,14 +309,11 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               </div>
               <button type="button" className="btn-quiet is-icon" onClick={() => setMobileToolsOpen(true)} aria-label="과제 정보 및 추가 도구"><IconMore className="h-5 w-5" /></button>
             </div>
-            {project && <div className="ws-seen"><LastEdited short project={project} onOpen={() => setSub("history")} /><ViewersNow short projectId={projectId} /></div>}
-            {nextMs && <p className="ws-note"><span>다음 일정</span><b>{nextMs.title}</b><DueWord due={nextMs.due_date} /></p>}
+            {overview && project && <div className="ws-seen"><LastEdited short project={project} onOpen={() => setSub("history")} /><ViewersNow short projectId={projectId} /></div>}
+            {overview && nextMs && <p className="ws-note"><span>다음 일정</span><b>{nextMs.title}</b><DueWord due={nextMs.due_date} /></p>}
             {project?.bottleneck_tag && <p className="ws-note"><Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} wrap>{dayWord(project.bottleneck_tag, true)}</Word></p>}
             {behind && <p className="ws-note"><NotFresh lost={behind} /></p>}
-            {gpsBar && <div className="ws-course">{gpsBar}</div>}
-            {/* 1.24.0: 화면별 AI 버튼은 화면 오른쪽 아래 「AI 지시」 버튼 하나로 모았다 (이 과제가 대상으로 잡힌다) */}
           </div>
-          {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} asker={project?.busy_by?.name} />}
         </header>
       ) : (
         <header className="space-y-3">
@@ -369,12 +370,19 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           </div>
           </div>
           </div>
-          {gpsBar}
-          {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} asker={project?.busy_by?.name} />}
         </header>
       )}
 
-      {!incubating && flow && (mobile || !working || attention) && (
+      <PageTabs label="과제 화면" idBase="ws" value={curSub} onChange={setSub} className="ws-view-tabs w-full" items={tabs} />
+      <select className="input ws-view-pick w-full" aria-label="과제 화면" aria-controls="ws-panel"
+        value={curSub} onChange={(e) => setSub(e.target.value as Sub)}>
+        {tabs.map((t) => <option key={t.id} value={t.id}>{t.label}{t.count > 0 && " (" + t.count + ")"}</option>)}
+      </select>
+
+      {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} asker={project?.busy_by?.name} />}
+      {overview && gpsBar && (mobile ? <div className="card ws-course">{gpsBar}</div> : gpsBar)}
+
+      {!incubating && flow && (overview || attention) && (mobile || !working || attention) && (
         <LastRunStrip flow={flow} busy={busy} compact={mobile} onHistory={() => setSub("flow")} onSteps={() => setMobileStepsOpen(true)}
           note={canDesign && !flow.design_ready ? flow.design_reason : ""}
           track={planRes?.gps?.agreed && <SegmentedTrackBar fluid pct={pct} segments={flow.stages.map((st) => ({ key: st.key, label: st.label, status: st.status, artifact_count: st.artifact_count, rejections: 0, reject_reason: "" }))} />}>
@@ -396,10 +404,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           ) : null}
         </LastRunStrip>
       )}
-
-      {/* 4.19.0: 휴대폰도 같은 탭(44px 이상, 방향키 · 낭독기 규칙 동일). 결과를 어디서 여는지 헷갈리는 두 탭은 한 줄로 알려 준다 */}
-      <PageTabs label="과제 화면" idBase="ws" value={curSub} onChange={setSub} className={mobile ? "-mx-4 px-4" : "w-full"}
-        items={subs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label, title: s.hint, count: s.id === "plan" ? planUnread : 0 }))} />
 
       <div {...pageTabPanelProps("ws", curSub)} className="space-y-5 focus:outline-none">
 

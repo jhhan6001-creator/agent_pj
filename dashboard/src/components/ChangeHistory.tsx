@@ -7,7 +7,6 @@ import { api, pickLabel, projectLabel, thumbUrl, type ChangePage, type ChangeQue
 import { useProject, useProjects } from "../context/ProjectsContext";
 import { useAccount } from "../hooks/useAccount";
 import useLoad from "../hooks/useLoad";
-import { useRowScroll } from "../hooks/useRowScroll";
 import { whatText, whoText } from "../lib/changes";
 import { tie } from "../lib/text";
 import { clockOf, dateText, dayOf, dayText, whenText } from "../lib/when";
@@ -181,25 +180,28 @@ export function ChangeFilters({ page, actor, area, onActor, onArea, children }: 
 }) {
   const me = useAccount();
   const people = [...(page?.people ?? [])].sort((a, b) => Number(b.email === me?.email) - Number(a.email === me?.email));
-  const row = useRef<HTMLDivElement>(null);
-  useRowScroll(row, actor, people.length); // 휴대폰에서는 옆으로 민다. 더 있는 쪽 끝이 흐려진다
-  const chip = (on: boolean) => `inline-flex min-h-[2.2rem] shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-1.5 pr-3 text-t4 max-md:min-h-[44px] ${
+  const peopleOptions = people.map((p) => ({ ...p, value: p.email === me?.email ? "me" : p.email }));
+  const known = actor === "" || actor === "ai" || peopleOptions.some((p) => p.value === actor);
+  const chip = (on: boolean) => `inline-flex min-h-[2.2rem] shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-1.5 pr-3 text-t4 ${
     on ? "border-accent-line bg-accent-soft font-semibold text-accent-strong" : "border-line bg-surface text-fg-secondary hover:bg-surface-hover"}`;
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
-      <div ref={row} role="group" aria-label="사람으로 거르기" className="row-scroll flex max-w-full gap-1.5 max-md:overflow-x-auto max-md:pb-0.5 md:flex-wrap">
+      <div role="group" aria-label="사람으로 거르기" className="hidden max-w-full flex-wrap gap-1.5 md:flex">
         <button type="button" aria-pressed={!actor} className={`${chip(!actor)} pl-3`} onClick={() => onActor("")}>모든 사람</button>
-        {people.map((p) => {
-          const value = p.email === me?.email ? "me" : p.email;
-          return (
-            <button key={p.email} type="button" title={p.email} aria-pressed={actor === value} className={chip(actor === value)} onClick={() => onActor(value)}>
-              <PersonAvatar name={p.name} size={24} me={value === "me"} />{value === "me" ? "나" : p.name}
-            </button>
-          );
-        })}
+        {peopleOptions.map(({ email, name, value }) => (
+          <button key={email} type="button" title={email} aria-pressed={actor === value} className={chip(actor === value)} onClick={() => onActor(value)}>
+            <PersonAvatar name={name} size={24} me={value === "me"} />{value === "me" ? "나" : name}
+          </button>
+        ))}
         <button type="button" aria-pressed={actor === "ai"} className={chip(actor === "ai")} onClick={() => onActor("ai")}><AiAvatar size={24} />AX가 바꾼 것</button>
       </div>
-      <div className="flex gap-2 max-md:w-full">
+      <select className="input w-full min-h-[44px] md:hidden" aria-label="사람으로 거르기" value={actor} onChange={(e) => onActor(e.target.value)}>
+        <option value="">모든 사람</option>
+        {!known && <option value={actor}>{actor === "me" ? "나" : actor}</option>}
+        {peopleOptions.map(({ email, name, value }) => <option key={email} value={value}>{value === "me" ? "나" : name}</option>)}
+        <option value="ai">AX가 바꾼 것</option>
+      </select>
+      <div className="flex min-w-0 gap-2 max-md:w-full">
         <select className="input h-9 w-44 min-w-0 py-0 text-sm max-md:h-11 max-md:flex-1" aria-label="종류로 거르기" value={area} onChange={(e) => onArea(e.target.value)}>
           <option value="">모든 종류</option>
           {Object.entries(page?.areas ?? {}).map(([k, label]) => <option key={k} value={k}>{label}</option>)}

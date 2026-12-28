@@ -185,7 +185,7 @@ p, li, dd { text-wrap: pretty; }
 .fc .fc-event { border: 0; border-radius: var(--radius-chip); font-size: 0.9333rem; line-height: 1.4; cursor: pointer; }
 .fc .fc-daygrid-event-dot { display: none; }
 .fc .fc-event-title { font-weight: 600; }
-/* 4.26.0: 일정 제목은 자르지 않고 줄을 바꿔 다 보인다. 아래 줄은 살필 말 · 담당 · 과제명 */
+/* 날짜 칸의 제목과 부가 정보. 좁은 판의 요약은 모아 보기 규칙에서 적용한다. */
 .fc .fc-daygrid-event { white-space: normal; margin: 0 0.25rem 1px; padding: 0.2rem 0.35rem; }
 .fc .fc-daygrid-event-harness:last-of-type > .fc-daygrid-event { margin-bottom: 0.35rem; }
 .fc .fc-event:focus { box-shadow: none; } .fc .fc-event:focus::after { display: none; }
@@ -193,7 +193,8 @@ p, li, dd { text-wrap: pretty; }
 .cal-ev { display: grid; grid-template-columns: 0.6667rem minmax(0, 1fr); gap: 0 0.4rem; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .fc .cal-ev .fc-event-title { display: block; padding: 0; overflow: visible; white-space: normal; color: rgb(var(--c-fg-strong)); }
 .cal-ev[data-done] .fc-event-title { font-weight: 500; color: rgb(var(--c-fg-muted)); }
-.cal-ev-meta { display: block; font-size: 0.8667rem; line-height: 1.45; font-weight: 400; color: rgb(var(--c-fg-muted)); }
+.cal-ev-meta { display: flex; flex-wrap: wrap; column-gap: 0.45rem; font-size: 0.8667rem; line-height: 1.45; font-weight: 400; color: rgb(var(--c-fg-muted)); }
+.cal-ev-time { white-space: nowrap; }
 /* taste roster 「conflicts by texture and text」: 병목은 색이 아니라 모양(▲ ■)과 글자(7일째)로. 옅은 바탕은 며칠에 걸쳤는지만 보인다 */
 .fc .ev-bottleneck { background-color: rgb(var(--c-warn-tint)); }
 .fc .ev-bottleneck.ev-tone-danger { background-color: rgb(var(--c-danger-tint)); }
@@ -209,22 +210,24 @@ p, li, dd { text-wrap: pretty; }
 .fc .fc-daygrid-more-link { display: inline-block; margin: 0 0.25rem 0.35rem; padding: 0.1rem 0.35rem; border-radius: var(--radius-chip); font-size: 0.8667rem; font-weight: 500; color: rgb(var(--c-accent)); }
 @media (hover: hover) and (pointer: fine) { .fc .fc-daygrid-more-link:hover { background-color: rgb(var(--c-surface)); } }
 .fc .fc-popover { border: 1px solid rgb(var(--c-line-strong)); border-radius: var(--radius-card); overflow: hidden; background: rgb(var(--c-surface-raised)); box-shadow: var(--shadow-modal); }
-.fc .fc-more-popover { width: 21rem; }
+.fc .fc-more-popover { width: 21rem; max-width: calc(100vw - 1.5rem); }
+.fc .fc-more-popover .fc-popover-body { max-height: min(26rem, 60vh); overflow-y: auto; }
 .fc .fc-popover-header { padding: 0.5rem 0.6rem 0.35rem 0.85rem; background: transparent; font-size: 1rem; font-weight: 650; color: rgb(var(--c-fg-strong)); }
 .fc .fc-more-popover .fc-popover-body { min-width: 0; padding: 0.15rem 0.35rem 0.5rem; }
 .fc-more-popover :is(.cal-n, .cal-add) { display: none; } /* 날짜는 창의 제목에 이미 있다 */
-/* 4.26.0 휴대폰 월간: 48px 칸에서는 글자가 읽히지 않으므로 색 막대만 두고, 누른 날의 일정을 아래 목록으로 */
+/* 휴대폰 월간은 날짜, 유형 표시, 전체 건수가 같은 자리를 쓴다. */
 .cal-daypick .fc-daygrid-day-frame { min-height: 4rem; }
+.cal-daypick .fc-daygrid-day-events { display: none; }
 .cal-daypick .fc-col-header-cell-cushion { padding-inline: 0; text-align: center; }
-.cal-daypick .fc-daygrid-day-number { justify-content: center; padding-inline: 0; }
-.cal-daypick .fc-daygrid-event.fc-event { height: 5px; min-height: 0; margin: 0 5px 3px; padding: 0; border-radius: var(--radius-mark); background-color: rgb(var(--c-accent-icon)); }
-.cal-daypick .fc-daygrid-event.fc-event.ev-tone-neutral { background-color: rgb(var(--c-fg-secondary)); }
-.cal-daypick .fc-daygrid-event.fc-event.ev-tone-warn { background-color: rgb(var(--c-warn-icon)); }
-.cal-daypick .fc-daygrid-event.fc-event.ev-tone-danger { background-color: rgb(var(--c-danger-icon)); }
-.cal-daypick .fc-daygrid-event.fc-event.ev-tone-muted { background-color: rgb(var(--c-line-inspect)); }
-.cal-daypick .fc-daygrid-event, .cal-daypick .fc-daygrid-more-link { pointer-events: none; }
-.cal-daypick .fc .fc-daygrid-day-bottom { margin: 0; } /* 큰 글자 · 320px 에서도 「3건 더」가 칸 안에 다 들어간다 */
-.cal-daypick .fc-daygrid-more-link { margin: 0; padding: 0; width: 100%; text-align: center; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.cal-daypick .fc-daygrid-day-number {
+  display: grid; justify-items: center; align-content: start; width: 100%; min-height: 4rem; padding: 0.2rem 0;
+  grid-template-rows: 1.6rem auto; gap: 0.12rem; text-decoration: none;
+}
+.cal-daypick .fc-daygrid-day-number:focus-visible { outline-offset: -2px; }
+.cal-day-summary { display: grid; justify-items: center; font-size: 0.8667rem; line-height: 1.15; color: rgb(var(--c-fg-muted)); }
+.cal-day-marks { display: flex; gap: 0.15rem; height: 0.55rem; align-items: center; }
+.cal-day-marks .ev-mark { width: 0.45rem; height: 0.45rem; }
+.cal-day-marks svg { width: 100%; height: 100%; }
 .cal-daypick .fc .fc-daygrid-day.cal-picked { background-color: rgb(var(--c-accent-soft)); box-shadow: inset 0 0 0 1.5px rgb(var(--c-accent-icon)); }
 @media (prefers-reduced-motion: reduce) { .cal-add { transition: none; } }
 
@@ -237,7 +240,8 @@ p, li, dd { text-wrap: pretty; }
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --tabbar-h: calc(56px + var(--safe-bottom));
+  --tabbar-row-h: 58px;
+  --tabbar-h: calc(var(--tabbar-row-h) + var(--safe-bottom) + 1px);
 }
 .h-app { height: 100vh; height: 100dvh; }
 .min-h-app { min-height: 100vh; min-height: 100dvh; }
@@ -621,7 +625,8 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
 .page-tabs { container: tabs / inline-size; display: flex; align-items: flex-end; gap: 0.75rem; border-bottom: 1px solid rgb(var(--c-line)); }
 .page-tabs-row { position: relative; display: flex; gap: 1.4667rem; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .page-tabs-row::-webkit-scrollbar { display: none; }
-@container tabs (max-width: 52rem) { .page-tabs-row { gap: 1.0667rem; } } /* 과제 탭 아홉 개가 1024px 에서도 한 줄에 선다 */
+@container tabs (max-width: 52rem) { .page-tabs-row { gap: 1.0667rem; } }
+@container tabs (max-width: 24rem) { .research-tabs .page-tabs-row { gap: 0.45rem; } } /* 과제 탭 아홉 개가 1024px 에서도 한 줄에 선다 */
 /* 4.30.0: 옆에 더 있으면 그쪽 끝이 흐려진다(hooks/useRowScroll.ts) */
 :is(.page-tabs-row, .seg-bar, .row-scroll)[data-more="start"] { -webkit-mask-image: var(--fade-edge-start); mask-image: var(--fade-edge-start); }
 :is(.page-tabs-row, .seg-bar, .row-scroll)[data-more="end"] { -webkit-mask-image: var(--fade-edge-end); mask-image: var(--fade-edge-end); }

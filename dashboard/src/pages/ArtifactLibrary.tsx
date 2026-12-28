@@ -98,6 +98,8 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
     );
   }
 
+  const kinds = [{ id: "all", n: rows.length }, ...groups];
+  const selectKind = (group: string) => { flip.capture(); setGroup(group); };
   const text = open && <Reader item={open} doc={doc?.id === open.artifact_id ? doc : null} retry={() => read(open)} />;
   const tools = open && <ReaderTools item={open} canManage={!!lib?.can_manage} onVis={(v) => setVis(open, v)} pick={canShare ? pickOf(open.artifact_id) : null} />;
   return (
@@ -106,24 +108,29 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
         <div className="sec-h">
           <h2>세부 산출물</h2>{lib && <span className="sec-n">{rows.length}건</span>}
           {lib && <NotFresh lost={lost} />}
-          {lockProject === undefined && (
-            <select className="input w-52 text-sm font-normal" aria-label="과제" value={pid} onChange={(e) => { setOpenId(""); setPid(e.target.value); }}>
-              <option value="">전체 과제</option>
-              {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
-            </select>
-          )}
-          {groups.length > 1 && (
-            <SegTabs className="archive-kinds" label="산출물 분류" value={cur} onChange={(g) => { flip.capture(); setGroup(g); }}
-              items={[{ id: "all", n: rows.length }, ...groups].map(({ id, n }) => {
-                const Icon = id === "all" ? IconFiles : libraryIcon(id);
-                return { id, label: <><Icon className="h-4 w-4" />{id === "all" ? "전체" : groupName(id, lib?.groups)}</>, badge: <span className="num font-normal text-fg-muted">{n}</span> };
-              })} />
-          )}
           {canShare && (
             <button type="button" className="btn-quiet archive-pick" aria-pressed={picking} title="골라서 팀 밖으로 보낼 읽기 전용 링크를 만듭니다"
               onClick={() => (picking ? stopPicking() : setPicking(true))}><IconShare className="h-4 w-4" />골라서 공유</button>
           )}
         </div>
+        {(lockProject === undefined || groups.length > 1) && <div className="archive-filters">
+          {lockProject === undefined && (
+            <select className="input min-w-0" aria-label="과제" value={pid} onChange={(e) => { setOpenId(""); setPid(e.target.value); }}>
+              <option value="">전체 과제</option>
+              {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
+            </select>
+          )}
+          {groups.length > 1 && <>
+            <SegTabs className="archive-kinds" label="산출물 분류" value={cur} onChange={selectKind}
+              items={kinds.map(({ id, n }) => {
+                const Icon = id === "all" ? IconFiles : libraryIcon(id);
+                return { id, label: <><Icon className="h-4 w-4" />{id === "all" ? "전체" : groupName(id, lib?.groups)}</>, badge: <span className="num font-normal text-fg-muted">{n}</span> };
+              })} />
+            <select className="input archive-kind-pick" aria-label="산출물 분류" value={cur} onChange={(e) => selectKind(e.target.value)}>
+              {kinds.map(({ id, n }) => <option key={id} value={id}>{id === "all" ? "모든 산출물" : groupName(id, lib?.groups)} ({n})</option>)}
+            </select>
+          </>}
+        </div>}
         {!lib ? <LoadState what="산출물을" lost={lost} retry={load} rows={5} cols={[2.2, 14, 4]} skel="shelf-skel" /> : <div className="archive-body">
           <div className="min-w-0">
             <div ref={flip.ref} className="shelf-wrap">

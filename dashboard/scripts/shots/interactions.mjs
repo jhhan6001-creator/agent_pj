@@ -2,7 +2,7 @@
 //   node scripts/shots/interactions.mjs [--only 이름,이름] [--dist 경로]
 import fs from "node:fs";
 import path from "node:path";
-import { DASH, launch, newContext, parseArgs, serveDist } from "./rig.mjs";
+import { DASH, chooseProjectView, launch, newContext, parseArgs, serveDist } from "./rig.mjs";
 
 const args = parseArgs(process.argv.slice(2));
 const { server, url } = await serveDist(args.dist ? path.resolve(args.dist) : path.join(DASH, "dist"));
@@ -156,10 +156,14 @@ const checks = {
       await go.focus();
       const y1 = await page.evaluate(() => Math.round(Math.max(scrollY, document.body.scrollTop)));
       await go.press("Enter");
-      await page.locator("[data-stage-line]").first().waitFor();
+      await page.locator(".plan-wrap").waitFor();
       await rest(page, 500);
       ok(`${w}: 과제는 맨 위에서 제목 초점`, (await page.evaluate(() => Math.max(scrollY, document.body.scrollTop))) === 0 && (await active(page)).startsWith("H1:"), await active(page));
-      const tab = () => page.getByRole("tablist", { name: "과제 화면" }).locator("[aria-selected=true]").innerText();
+      const tab = async () => {
+        const picker = page.getByRole("combobox", { name: "과제 화면", exact: true });
+        return (await picker.isVisible()) ? picker.locator("option:checked").innerText()
+          : page.getByRole("tablist", { name: "과제 화면" }).locator("[aria-selected=true]").innerText();
+      };
       ok(`${w}: 단추가 말한 탭이 열린다`, (await tab()).includes("과제 계획"), await tab()); // 4.30.0: 과제 화면을 처음 불러오는 순간에도
       if (w > 768) await page.getByRole("button", { name: "오늘 할 일" }).click(); else await page.getByLabel("오늘 할 일로 돌아가기").click();
       await rest(page, 900);
@@ -167,7 +171,7 @@ const checks = {
       ok(`${w}: 돌아오면 같은 스크롤`, Math.abs(y2 - y1) < 3 && y1 > 0, `${y0} ${y1} ${y2}`);
       ok(`${w}: 돌아오면 누른 행에 초점`, (await active(page, 200)).includes("과제 계획 보기"), await active(page, 200));
       await page.goForward();
-      await page.getByRole("tab", { selected: true, name: "과제 계획" }).waitFor({ timeout: 8000 }).catch(() => {});
+      await page.locator(".plan-wrap").waitFor({ timeout: 8000 });
       ok(`${w}: 앞으로 가면 떠날 때 탭`, (await tab()).includes("과제 계획"), await tab());
       await ctx.close();
     }
@@ -191,6 +195,14 @@ const checks = {
     for (const size of [PC, PHONE]) {
       const { ctx, page } = await open(size, { hash: "p/P-SYN-001" });
       const w = size.width;
+      const picker = page.getByRole("combobox", { name: "과제 화면", exact: true });
+      if (await picker.isVisible()) {
+        await chooseProjectView(page, "변경 이력");
+        ok("휴대폰에서 끝 화면을 바로 고른다", (await picker.inputValue()) === "history");
+        ok("화면 선택 높이 44 이상", await picker.evaluate((element) => element.offsetHeight >= 44));
+        await ctx.close();
+        continue;
+      }
       const list = page.getByRole("tablist", { name: "과제 화면" });
       await list.waitFor();
       const bar = () => list.evaluate((l) => { const m = l.querySelector(".page-tab-bar").getBoundingClientRect(), t = l.querySelector("[aria-selected=true]").getBoundingClientRect(), b = l.getBoundingClientRect();
@@ -203,7 +215,7 @@ const checks = {
       await rest(page, 100);
       ok(`${w}: 먼 탭은 바로 놓이고 잘리지 않는다`, (await bar()).slide === "false" && (await bar()).seen && (await bar()).off <= 1, JSON.stringify(await bar()));
       ok(`${w}: 탭과 패널 연결`, await page.evaluate(() => { const t = document.querySelector('[role=tablist][aria-label="과제 화면"] [aria-selected=true]'); return document.getElementById(t.getAttribute("aria-controls"))?.getAttribute("aria-labelledby") === t.id; }));
-      if (w < 768) ok("휴대폰 탭 높이 44 이상", (await list.getByRole("tab").evaluateAll((n) => Math.min(...n.map((x) => x.offsetHeight)))) >= 44);
+
       await ctx.close();
     }
   },
@@ -661,7 +673,7 @@ const checks = {
       const { ctx, page, errors } = await open(size, { hash: "p/P-SYN-001", scenario: "flow42" });
       const sent = [];
       page.on("request", (r) => { if (/collab-requests\/.+\/(respond|schedule)$/.test(r.url())) sent.push([r.url().split("/").pop(), r.postDataJSON()]); });
-      await page.getByRole("tab", { name: /과제 계획/ }).click();
+      await chooseProjectView(page, "과제 계획");
       const card = page.locator("li").filter({ hasText: "드라이버 보호 회로 조건 확인" }).last();
       await card.waitFor({ timeout: 8000 });
       const t = await card.innerText();
@@ -793,7 +805,7 @@ const checks = {
       const { ctx, page, errors } = await open(size, { hash: "p/P-SYN-001", scenario: "plan-review" });
       const sent = [];
       page.on("request", (r) => { if (r.method() !== "GET" && /\/plan(\/|$)/.test(r.url()) && !/read/.test(r.url())) sent.push(`${r.method()} ${r.url().split("/plan").pop()}`); });
-      await page.getByRole("tab", { name: /과제 계획/ }).click();
+      await chooseProjectView(page, "과제 계획");
       const stop = (n) => page.locator(".plan-course .stop").nth(n), headOf = (n) => stop(n).locator(".plan-head");
       await headOf(0).waitFor({ timeout: 8000 });
       const isOpen = async (n) => (await headOf(n).getAttribute("aria-expanded")) === "true";
@@ -824,7 +836,7 @@ const checks = {
   },
   async "plan-diff"(ok) {
     const { ctx, page, errors } = await open(PC, { hash: "p/P-SYN-001", scenario: "flow42" });
-    await page.getByRole("tab", { name: /과제 계획/ }).click();
+    await chooseProjectView(page, "과제 계획");
     const t = page.getByRole("button", { name: /달라진 단계만/ });
     await t.click();
     const d = page.locator("[data-plan-diff]");
@@ -874,7 +886,7 @@ const checks = {
     let sent = 0;
     const ws = await open(PC, { hash: "p/P-SYN-001", scenario: "plan-review", routes: { "/plan/stages/[^/]+/move$": () => { sent++; return moved; } } });
     const page = ws.page;
-    await page.getByRole("tab", { name: /과제 계획/ }).click();
+    await chooseProjectView(page, "과제 계획");
     await page.locator(".plan-head").nth(1).click();
     ok("단계를 맨 위로 올리면 초점이 줄을 따라간다", (await press(page, page.getByRole("button", { name: "2단계 위로" }))) === "BUTTON:1단계 위로" && sent === 1, `${sent} ${await active(page)}`);
     await page.keyboard.press("Enter");
@@ -939,7 +951,7 @@ const checks = {
     await dialog("과제 썸네일").waitFor({ state: "hidden", timeout: 2000 }).catch(() => {});
     ok("썸네일 창을 닫으면 초점이 단추로 돌아온다", await pic.evaluate((e) => e === document.activeElement), await active(page));
 
-    await page.getByRole("tab", { name: "변경 이력" }).click();
+    await chooseProjectView(page, "변경 이력");
     const list = page.locator("main");
     await list.getByText("구동 전류 측정표 정리").first().waitFor();
     await list.getByText(/^이전 활동 기록/).waitFor(); // 따로 부르는 묶음이라 늦게 붙는다
@@ -1002,7 +1014,7 @@ const checks = {
     ok("옛 판을 볼 때는 고쳐 쓰기를 최신 판으로 안내한다", (await page.getByRole("article", { name: "제안서 v1" }).count()) === 1 && !(await ask.count()));
     await page.locator(".dlg-wait").getByRole("button", { name: "v2 보기" }).click();
     ok("최신 판으로 돌아오면 적던 글이 남아 있다", (await ask.inputValue()) === words);
-    await page.getByRole("tab", { name: "과제 계획" }).click();
+    await chooseProjectView(page, "과제 계획");
     await page.getByRole("tab", { name: /개요/ }).click();
     ok("다른 탭에 다녀와도 적던 글이 남고, 브라우저 저장소에는 두지 않는다", (await ask.inputValue()) === words
       && !(await page.evaluate((w) => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes(w), words)));
