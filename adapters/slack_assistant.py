@@ -12,6 +12,7 @@ from typing import Any
 
 from slack_bolt.async_app import AsyncAssistant
 
+from core.change_log import by_ai
 from core.worker_hub import ENGINES, ENGINE_SHORT, WorkerError
 from .slack_spark import LOCAL_REF, THREAD_LINK, SlackStream, escape, team_summary
 
@@ -330,7 +331,8 @@ class SlackAssistant:
                 text = await team_summary(self.engine, "기술적 결론·수치가 있으면 검토 기준 후보를 한 문장으로 정리한다. "
                                           "근거가 없으면 '근거 부족'만 출력한다.", row["text"])
                 if text and text != "근거 부족":
-                    self.engine.telemetry.propose_rule("general", text, pid, source_run_id=f"slack:{ts}")
+                    with by_ai():
+                        self.engine.telemetry.propose_rule("general", text, pid, source_run_id=f"slack:{ts}")
                     self.engine.events.broadcast({"type": "rule", "project_id": pid, "message": "검토 기준 승인 대기"})
                 return
             transcript = await self.spark.transcript(pid)

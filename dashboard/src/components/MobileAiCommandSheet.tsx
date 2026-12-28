@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { OpticalAperture } from "./fx";
+import { ProjectTag } from "./ProjectThumb";
 import { api, type Project } from "../api/client";
 import { markAccepted } from "../lib/aiActivity";
 import { useVisualViewport } from "../hooks/useVisualViewport";
@@ -269,14 +270,13 @@ export default function MobileAiCommandSheet({
                       key={p.project_id}
                       type="button"
                       onClick={() => setTargetId(p.project_id)}
-                      className={`min-h-[36px] max-w-[14rem] shrink-0 truncate rounded-full border px-3 text-xs font-medium transition press ${
+                      className={`inline-flex min-h-[36px] max-w-[14rem] shrink-0 items-center rounded-full border px-3 text-xs font-medium transition press ${
                         active
                           ? "border-accent-line bg-brand/20 text-accent"
                           : "border-line bg-overlay/[0.03] text-fg-secondary"
                       }`}
                     >
-                      {p.lifecycle_stage === "IDEA" && <Lightbulb className="mr-1 inline h-3.5 w-3.5" aria-hidden />}
-                      {p.project_name}
+                      <ProjectTag id={p.project_id} name={p.project_name} />
                     </button>
                   );
                 })}

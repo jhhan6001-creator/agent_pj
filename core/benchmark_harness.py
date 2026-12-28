@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from .change_log import by_ai
 from .safe_calc import safe_calculate
 from .schemas import Actor, IncomingEvent
 from .versions import CURRENT
@@ -199,7 +200,8 @@ async def run_recursive_improvement_cycle(
     promoted_rules: list[dict[str, Any]] = []
     for r in engine.telemetry.list_rules(status="proposed"):
         if int(r.get("evidence_count") or 0) >= max(1, min_evidence):
-            updated = engine.telemetry.set_rule_status(r["rule_id"], "approved")
+            with by_ai("재귀 개선"):
+                updated = engine.telemetry.set_rule_status(r["rule_id"], "approved")
             if updated:
                 promoted_rules.append(updated)
 
@@ -207,7 +209,8 @@ async def run_recursive_improvement_cycle(
     if auto_approve_retrieval:
         for prop in engine.ax.list_proposals(status="proposed", bucket="RETRIEVAL"):
             try:
-                res = engine.improver.approve(prop["id"])
+                with by_ai("재귀 개선"):
+                    res = engine.improver.approve(prop["id"])
                 applied_proposals.append({"id": prop["id"], "applied": res.get("applied", [])})
             except Exception:  # noqa: BLE001
                 continue

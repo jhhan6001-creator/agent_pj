@@ -13,6 +13,7 @@ import { jobsToCheck, useJobsSeen } from "../lib/jobsSeen";
 import { revealElement } from "../lib/motion";
 import CollabCard from "./CollabCard";
 import { OpticalAperture } from "./fx";
+import { ProjectTag } from "./ProjectThumb";
 
 type Tone = "info" | "ok" | "err";
 
@@ -154,7 +155,7 @@ function Row({ r, lead, armed, busy, onRun, onBrief, onPlan, onDisarm }: {
         <div className="min-w-0 flex-1 basis-56">
           <div className="flex items-center gap-2 text-xs">
             <span className="chip shrink-0" data-tone={k.tone}>{k.label}</span>
-            <span className="min-w-0 truncate text-fg-muted">{f?.project_name || b?.project_name || "공통"}</span>
+            <ProjectTag id={pid} name={f?.project_name || b?.project_name || "공통"} className="text-fg-muted" />
             {due && <span className={`num shrink-0 ${overdueLabel(due) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{due}</span>}
           </div>
           <p className={`mt-1 line-clamp-2 break-keep text-fg-strong ${lead ? "text-t3" : "text-t4 font-semibold"}`}>{f?.title ?? b?.title}</p>

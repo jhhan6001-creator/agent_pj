@@ -578,11 +578,66 @@ const checks = {
     ok("이력에서 해결 내용을 본다", /다른 업체 견적/.test(await h.innerText()) && /7일 걸림/.test(await h.innerText()), await h.innerText());
     await home.ctx.close();
   },
+  /** 4.29.0 (ADR 049): 내 계정 · 접속 중인 사람 · 과제 썸네일 · 변경 이력 */
+  async "people"(ok) {
+    const { ctx, page, errors } = await open(PC, { hash: "p/P-SYN-001" });
+    const side = page.locator("aside.app-sidebar"), me = side.getByRole("button", { name: /김도윤/ });
+    const dialog = (name) => page.getByRole("dialog", { name });
+    await page.evaluate(() => scrollTo(0, 700));
+    await page.waitForTimeout(200);
+    ok("긴 화면을 내려도 메뉴와 내 계정이 남는다", (await page.evaluate(() => scrollY)) > 0 && (await side.boundingBox()).y === 0);
+    await me.focus();
+    await page.keyboard.press("Enter");
+    await dialog("내 계정").waitFor();
+    ok("키보드로 연 내 계정 창이 초점을 받는다", await dialog("내 계정").evaluate((e) => e.contains(document.activeElement)));
+    await page.keyboard.press("Escape");
+    await dialog("내 계정").waitFor({ state: "hidden", timeout: 2000 }).catch(() => {});
+    ok("Esc 로 닫고 초점은 내 계정 칸으로 돌아온다", !(await dialog("내 계정").count()) && (await active(page)).includes("김도윤"), await active(page));
+
+    const shas = await page.locator('img[src*="/projects/P-SYN-001/thumb/"]').evaluateAll((n) => n.map((x) => x.src.match(/thumb\/([0-9a-f]+)/)[1]));
+    ok("과제 머리와 왼쪽 목록의 썸네일이 같은 그림", shas.length >= 2 && new Set(shas).size === 1, shas.join());
+    const pic = page.locator("main button[aria-label*='썸네일']").first();
+    await pic.scrollIntoViewIfNeeded();
+    await pic.click();
+    await dialog("과제 썸네일").waitFor();
+    ok("전에 쓰던 그림으로 되돌릴 수 있다", (await dialog("과제 썸네일").getByRole("button", { name: /이 그림으로 바꾸기/ }).count()) === 1);
+    await page.keyboard.press("Escape");
+    await dialog("과제 썸네일").waitFor({ state: "hidden", timeout: 2000 }).catch(() => {});
+    ok("썸네일 창을 닫으면 초점이 단추로 돌아온다", await pic.evaluate((e) => e === document.activeElement), await active(page));
+
+    await page.getByRole("tab", { name: "변경 이력" }).click();
+    const list = page.locator("main");
+    await list.getByText("구동 전류 측정표 정리").first().waitFor();
+    const text = await list.innerText();
+    ok("이력에 사람 · 앞뒤 값 · AI 를 시킨 사람이 보인다", /이수민/.test(text) && /12월 19일[\s\S]*12월 21일/.test(text) && /AI[\s\S]*요청 김도윤/.test(text), text);
+    ok("이력 이전의 활동은 이름을 지어내지 않는다", /기록 없음/.test(text), text.slice(-200));
+
+    await side.getByRole("button", { name: /접속 중/ }).click();
+    await dialog("접속 중인 사람").waitFor();
+    const now = await dialog("접속 중인 사람").innerText();
+    ok("누가 어느 과제에서 무엇을 하는지 보인다", /이수민[\s\S]*VCSEL 피부 리프팅 모듈 보는 중/.test(now) && /박서준[\s\S]*AI 작업 중/.test(now), now);
+    await dialog("접속 중인 사람").getByRole("button", { name: /이수민/ }).click();
+    await page.waitForFunction(() => location.hash.startsWith("#history"));
+    ok("사람을 누르면 그 사람의 이력으로 간다", /by=sumin\.lee/.test(page.url()), page.url());
+    ok("오류 없음", !errors.length, errors[0]);
+    await ctx.close();
+
+    const phone = await open(PHONE);
+    await phone.page.locator("header").getByRole("button", { name: /^내 계정/ }).click();
+    const sheet = phone.page.getByRole("dialog", { name: "내 계정" });
+    await sheet.waitFor();
+    ok("휴대폰: 머리줄에서 내 이메일과 접속 중인 사람을 본다", /doyun\.kim@example\.test[\s\S]*접속 중 3명/.test(await sheet.innerText()), await sheet.innerText());
+    await sheet.getByRole("button", { name: /이수민/ }).click();
+    await sheet.waitFor({ state: "hidden", timeout: 2000 }).catch(() => {});
+    ok("휴대폰: 사람을 누르면 창이 닫히고 그 사람의 이력으로 간다", !(await sheet.count()) && /#history\?by=sumin\.lee/.test(phone.page.url()), phone.page.url());
+    ok("휴대폰 오류 없음", !phone.errors.length, phone.errors[0]);
+    await phone.ctx.close();
+  },
   async "overflow"(ok) {
     for (const w of [320, 390, 767, 768, 1024, 1279, 1280, 1440]) {
       const { ctx, page } = await open({ width: w, height: 800 });
       const bad = [];
-      for (const h of ["home", "calendar", "p/P-SYN-001", "settings", "models"]) {
+      for (const h of ["home", "calendar", "p/P-SYN-001", "history", "settings", "models"]) {
         await page.evaluate((x) => { location.hash = x; }, h);
         await page.waitForTimeout(450);
         const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

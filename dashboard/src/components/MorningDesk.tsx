@@ -16,8 +16,7 @@ import { BorderBeam, OpticalAperture, SpotlightCard } from "./fx";
 import { Disclosure } from "./motion";
 import { SegTabs } from "./SegTabs";
 import { Led } from "./ui";
-import { TactileIcon } from "./fx/TactileIcon";
-import { trackAssetKey } from "../lib/tactileAssets";
+import { ProjectTag, ProjectThumb } from "./ProjectThumb";
 import { DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
 import { useDeskLayout } from "../lib/deskLayout";
 import DeskNow from "./DeskNow";
@@ -207,7 +206,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
               title={item.project_id ? "과제로 이동" : undefined}>
               <span className="mt-1.5 w-2 shrink-0">{item.level === 0 && <Led tone="danger" label="급함" />}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-t5 text-fg-muted">{item.project_name || "공통"}</span>
+                <ProjectTag id={item.project_id || ""} name={item.project_name || "공통"} className="text-t5 text-fg-muted" />
                 <span className="block truncate text-t4 font-semibold text-fg-strong group-hover:text-accent-strong">{item.title}</span>
                 {item.reason && <span className="mt-0.5 line-clamp-2 break-words text-t4-sub text-fg-secondary">{item.reason}</span>}
               </span>
@@ -349,7 +348,7 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
         {c.project_id ? (
           <button type="button" className="min-w-0 truncate text-fg-muted underline-offset-2 hover:text-fg hover:underline" onClick={onProject}
             title="과제 계획으로 이동">
-            {c.project_name}
+            <ProjectTag id={c.project_id} name={c.project_name} />
           </button>
         ) : <span className="min-w-0 truncate text-fg-muted">{c.project_name}</span>}
         <span className={`num ml-auto shrink-0 ${overdueLabel(c.d_label) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{c.d_label}</span>
@@ -395,12 +394,10 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
   const cur = stages.find((s) => s.is_current);
   const mine = stages.filter((s) => s.mine).map((s) => s.seq);
   const pct = p.has_plan && p.total ? Math.round(((p.done || 0) / p.total) * 100) : 0;
-  const track = trackAssetKey(p.track_type);
   return (
     <SpotlightCard onClick={onOpen} className="px-4 py-3">
       <div className="flex w-full items-start gap-3">
-      {/* 4.17.0 트랙 3D 아이콘(40px, 장식). 정식 과제만 — 아이디어방은 트랙이 아직 없다 */}
-      {track && p.lifecycle_stage !== "IDEA" && <TactileIcon track={track} size={40} className="mt-0.5" />}
+      <ProjectThumb id={p.project_id} size={48} className="mt-0.5" />
       <div data-gps-card={p.project_id} className="flex min-w-0 flex-1 flex-col gap-2 text-left">
         <span className="flex w-full items-baseline justify-between gap-2">
           <span className="min-w-0 line-clamp-2 break-keep text-t4 font-semibold text-fg-strong">{p.project_name}</span>

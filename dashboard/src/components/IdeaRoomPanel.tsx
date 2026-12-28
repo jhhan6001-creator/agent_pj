@@ -19,6 +19,7 @@ import { OpticalPrism } from "./fx";
 import { revealElement } from "../lib/motion";
 import { Disclosure } from "./motion";
 import { api, fmtAgo, type BusEvent, type IdeaDraft, type IdeaNote, type IdeaRoom } from "../api/client";
+import { PersonAvatar, PersonTag } from "./People";
 import { Card } from "./ui";
 import AiWorking from "./AiWorking";
 import PhotoLightbox from "./PhotoLightbox";
@@ -259,8 +260,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, v
         <span className="shrink-0 text-fg-muted">
           {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
         </span>
-        <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-xs font-semibold text-fg-secondary">
-          {(n.author_name || n.author_email || "?").trim().slice(0, 1).toUpperCase()}</span>
+        <PersonAvatar name={n.author_name || n.author_email || "?"} size={24} me={n.mine} />
         <span className="shrink-0 font-medium text-fg-strong">{n.author_name || n.author_email}</span>
         <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">{summaryLine}</span>
         {n.files.length > 0 && (
@@ -442,7 +442,7 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
                 const df = prev ? lineDiff(prev.content_md, shown.content_md) : null;
                 return df && prev ? <span className="num">v{prev.version} 대비 <span className="text-accent">+{df.added}줄</span> · <span className="text-fg-muted">−{df.removed}줄</span></span> : null;
               })()}
-              <span>{shown.author_name || shown.author_email} · {PROVIDER[shown.provider] || "개인 AI"}</span>
+              <span className="inline-flex items-center gap-1.5"><PersonTag email={shown.author_email} name={shown.author_name} className="text-fg-secondary" />{PROVIDER[shown.provider] || "개인 AI"}로 작성</span>
               <span>요청 때 의견 {shown.note_count}개를 보냄 · {fmtAgo(shown.finished_at || shown.created_at)}</span>
               {fresh > 0 && <span className="text-warn">{known ? `이후 올라온 의견 ${fresh}개는 아직 보내지 않음` : `이후 올라온 의견 약 ${fresh}개`}</span>}
               {!!shown.excluded_files?.length && <span className="text-fg-muted">내용 미확인 자료 {shown.excluded_files.length}건 제외</span>}
@@ -468,7 +468,7 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
               const cur = d.id === shown?.id;
               return <li key={d.id} className="space-y-1 text-sm">
                 {d.feedback && <p className="whitespace-pre-wrap break-words text-fg">
-                  <b>{d.author_name || d.author_email}</b> <span className="text-fg-muted">요청</span> · {d.feedback}
+                  <PersonTag email={d.author_email} name={d.author_name} className="font-semibold" /> <span className="text-fg-muted">요청</span> · {d.feedback}
                 </p>}
                 <button aria-current={cur ? "true" : undefined}
                   className={`inline-flex items-center gap-2 rounded-md text-left ${cur ? "text-fg-strong" : "text-accent hover:underline"}`}

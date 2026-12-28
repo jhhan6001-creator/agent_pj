@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from .change_log import by_ai
 from .schemas_v07 import ProjectBriefLLM
 from .tracks import TRACKS, get_track
 
@@ -210,11 +211,12 @@ class IntakeBriefEngine:
             self.build_prompt(project, attachments, message, instruction), ProjectBriefLLM)
         brief = out.model_dump()
         brief["updated_at"] = datetime.now(timezone.utc).isoformat()
-        self.store.save_brief(project_id, brief)
-        meta = self.store.project_meta(project_id)
-        if meta["lifecycle_stage"] == "IDEA":  # 발의 전에는 추천 트랙을 따라간다
-            self.store.set_track(project_id, brief.get("recommended_track", ""))
-        if brief.get("title") and project.project_name in ("", project.project_id):
-            project.project_name = brief["title"][:80]
-            self.bb.save_project(project)
+        with by_ai():
+            self.store.save_brief(project_id, brief, summary=instruction or message)
+            meta = self.store.project_meta(project_id)
+            if meta["lifecycle_stage"] == "IDEA":  # 발의 전에는 추천 트랙을 따라간다
+                self.store.set_track(project_id, brief.get("recommended_track", ""))
+            if brief.get("title") and project.project_name in ("", project.project_id):
+                project.project_name = brief["title"][:80]
+                self.bb.save_project(project)
         return brief, usage

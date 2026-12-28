@@ -17,6 +17,7 @@ import zipfile
 
 from fastapi import Depends, HTTPException, Request, Response
 
+from . import change_log
 from .blackboard import safe_name
 from .connect_jobs import online_devices, AUTO_ROUTE
 from .db_utils import connect, db_transaction
@@ -335,6 +336,10 @@ def install(app,settings,owner,identify,can_read,project_or_404,need,rate_limite
                     diff["conflict"] = True
                 conn.execute("UPDATE tool_transfers SET state='saved',edited=?,diff=?,base=NULL WHERE token=?",
                              (content, json.dumps(diff), ticket))
+                with change_log.acting(row["email"], via="pc"):
+                    change_log.write(conn, entity="pc_revision", action="create", area="file", label="내 PC 수정본", project_id=pid,
+                                     entity_id=row["revision"], title=row["name"], verb="올림",
+                                     summary="원본이 그 사이 바뀌어 따로 보관했습니다." if diff["conflict"] else "")
         if not diff["conflict"] and diff.get("candidates"):
             with closing(DesignIR(db)) as ir:
                 propose(ir, pid, row["revision"], diff["candidates"])
@@ -359,10 +364,18 @@ def install(app,settings,owner,identify,can_read,project_or_404,need,rate_limite
             if not row or json.loads(row["diff"])["conflict"] or digest(read_output(resolve(project_id,digest(row["name"].encode()))))!=row["sha"]:
                 raise HTTPException(409,"기준 판이 달라졌습니다.")
         with closing(DesignIR(db)) as ir:
+            node = ir.get_node(project_id, f"revision:{revision}:{index}") or {}
             try:
-                return approve(ir,project_id,revision,index,email)
+                out = approve(ir,project_id,revision,index,email)
             except ValueError as exc:
                 raise HTTPException(409,str(exc)) from exc
+        change = node["payload"]
+        what = f"배선 {change['node'][4:]}" if change["node"].startswith("net:") else f"부품 {change['node']}"
+        with closing(connect(db)) as conn, conn:
+            change_log.write(conn, entity="pc_revision", action="approve", area="command", label="내 PC 수정본", project_id=project_id,
+                             entity_id=revision, title=row["name"], verb="값 확정",
+                             changes=[change_log.change(what, change["before"], change["after"])])
+        return out
 
     @app.get(files+"/revisions/{revision}/download")
     def download_revision(project_id:str,revision:str,request:Request):

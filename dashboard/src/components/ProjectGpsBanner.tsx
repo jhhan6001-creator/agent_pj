@@ -3,6 +3,7 @@
 //   맞춤 계획이 없는 기존 과제는 트랙 스테퍼 · 개요서를 그대로 두고 「맞춤 계획으로 전환」만 보여 준다.
 import { ArrowRight, Flag, MapPin, Route } from "lucide-react";
 import type { PlanGps, PlanGpsStage, PlanResponse } from "../api/client";
+import { PersonTag } from "./People";
 
 const who = (s: PlanGpsStage | null) => {
   if (!s) return "";
@@ -71,7 +72,7 @@ export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converti
         </span>}
         {!mobile && c && !gps.all_done && (
           <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary">
-            <span className="truncate">{who(c)}</span>
+            {c.owner_email ? <PersonTag email={c.owner_email} name={who(c)} /> : <span className="truncate">{who(c)}</span>}
             {gps.next && <><ArrowRight className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden /><span className="truncate text-fg-muted">{who(gps.next)}</span></>}
           </span>
         )}

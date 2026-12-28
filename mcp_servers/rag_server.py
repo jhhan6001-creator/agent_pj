@@ -26,6 +26,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.blackboard import is_test_source, safe_name  # noqa: E402
+from core.change_log import derived  # noqa: E402
 from core.db_utils import is_test_env  # noqa: E402
 from core.mcp_response import guarded  # noqa: E402
 from core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
@@ -378,6 +379,9 @@ class QdrantWriter:
                 res = await asyncio.to_thread(fn, *args, **kwargs)
                 if not fut.done():
                     fut.set_result(res)
+            except asyncio.CancelledError:  # 서버를 끌 때 색인 중이면 여기서 취소된다. 삼키면 서버가 꺼지지 않는다
+                fut.cancel()
+                raise
             except BaseException as exc:  # noqa: BLE001
                 if not fut.done():
                     fut.set_exception(exc)
@@ -924,10 +928,11 @@ class RagService:
                                         domain=d["domain"], source_file=d["source_file"], chunk_count=d["chunks"],
                                         status=status, is_test=is_test)
         removed = 0
-        for row in await asyncio.to_thread(self.catalog.list_rag_docs):
-            if row["doc_id"] not in seen:
-                await asyncio.to_thread(self.catalog.delete_rag_doc, row["doc_id"])
-                removed += 1
+        with derived("지식창고의 실제 내용에 맞춤"):
+            for row in await asyncio.to_thread(self.catalog.list_rag_docs):
+                if row["doc_id"] not in seen:
+                    await asyncio.to_thread(self.catalog.delete_rag_doc, row["doc_id"])
+                    removed += 1
         return {"documents": len(docs), "removed_stale": removed}
 
     async def apply_test_flags(self) -> dict[str, Any]:
@@ -1038,6 +1043,7 @@ class RagService:
         await asyncio.to_thread(self._update_fts_chunk, str(found[0].id), text)
         await asyncio.to_thread(self.catalog.upsert_rag_doc, tier=row["tier"], project_id=row["project_id"],
                                 domain=row["domain"], source_file=row["source_file"], chunk_count=row["chunk_count"])
+        await asyncio.to_thread(self.catalog.record_rag_edit, doc_id, before, text)
         return {"doc_id": doc_id, "chunk_id": chunk_id, "before": before, "after": text, "reembedded": True,
                 "embedding": f"{self.embedder.provider}:{self.embedder.model}"}
 

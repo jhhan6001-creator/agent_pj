@@ -1,4 +1,5 @@
 import { EmptySearchResult } from "../components/EmptyArt";
+import { PersonTag } from "../components/People";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api, type HostedEngine, type ProviderOverview } from "../api/client";
@@ -57,7 +58,7 @@ export default function ProviderAdmin() {
     {data && !filtered.length && <div className="text-center"><EmptySearchResult />표시할 팀원이 없습니다.</div>}
     {filtered.map(m => <article key={m.email} className="overflow-hidden rounded-lg border border-line">
       <header className="flex flex-wrap items-center gap-3 bg-overlay/5 px-4 py-3">
-        <strong>{m.name}</strong><span className="break-all text-fg-muted">{m.email}</span>
+        <PersonTag email={m.email} name={m.name} size={24} className="font-semibold text-fg-strong" /><span className="break-all text-fg-muted">{m.email}</span>
         {!m.eligible && <span className="text-warn">역할 권한 제한</span>}
         {!m.enabled && <span className="text-warn">서버 구독 우선 사용 꺼짐</span>}
         <div className="ml-auto flex flex-wrap gap-4">

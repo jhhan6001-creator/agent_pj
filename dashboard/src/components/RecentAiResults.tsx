@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { api, fmtAgo, type BusEvent, type Project, type RecentResult } from "../api/client";
 import { mergeResults, resultHeadline, resultTone, RECENT_RESULTS_MAX } from "../lib/mobileToday";
 import MobileBottomSheet from "./MobileBottomSheet";
+import { ProjectTag } from "./ProjectThumb";
 import { clean } from "./ui";
 
 const TONE_BADGE = {
@@ -57,7 +58,7 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2 text-meta text-fg-muted">
                     <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${TONE_BADGE[t.tone]}`}>{t.label}</span>
-                    <span className="truncate">{nameOf(r.project_id)}</span>
+                    <ProjectTag id={r.project_id} name={nameOf(r.project_id)} />
                     <span className="ml-auto shrink-0">{fmtAgo(r.created_at)}</span>
                   </span>
                   <span className="mt-1 line-clamp-2 break-keep text-sm text-fg-strong">{clean(resultHeadline(r))}</span>

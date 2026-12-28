@@ -19,6 +19,7 @@ from typing import Any, Callable, Optional
 
 from fastapi import File, HTTPException, Request, UploadFile
 
+from . import change_log
 from .db_utils import connect, retry_locked
 
 CATEGORIES = {"inductor": "인덕터", "sense_resistor": "전류 감지 저항", "driver_ic": "구동 IC"}
@@ -286,10 +287,18 @@ class PartLibrary:
 
     @retry_locked
     def replace(self, rows: list[dict[str, Any]], who: str, name: str) -> dict[str, Any]:
+        prev = self.get()
+        old, new = ({r["mpn"]: r for r in x} for x in (prev["rows"], rows))
+        listed = [("원본 파일", prev["source_name"], name), ("부품 수", f"{len(prev['rows'])}개" if old else "", f"{len(rows)}개"),
+                  ("빠진 품번", ", ".join(sorted(old.keys() - new.keys())), ""),
+                  ("추가된 품번", "", ", ".join(sorted(new.keys() - old.keys()))),
+                  ("값이 바뀐 품번", "", ", ".join(sorted(k for k in old.keys() & new.keys() if old[k] != new[k])))]
         with closing(connect(self._db)) as conn, conn:
             conn.execute("INSERT INTO part_library VALUES (1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET rows_json=excluded.rows_json, "
                          "uploaded_by=excluded.uploaded_by, uploaded_at=excluded.uploaded_at, source_name=excluded.source_name",
                          (json.dumps(rows, ensure_ascii=False), who, datetime.now(timezone.utc).isoformat(), name[:200]))
+            change_log.write(conn, entity="parts", action="update" if old else "create", area="team", label="팀 부품표", title=name,
+                             verb="교체" if old else "", changes=[change_log.change(*x) for x in listed if x[1] != x[2]])
         return self.get()
 
 

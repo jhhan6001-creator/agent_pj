@@ -21,6 +21,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 
+from core.change_log import set_who
 from core.config import Settings
 from core.engine import Engine, EngineResult, format_result
 from core.schemas import Actor, IncomingEvent
@@ -63,7 +64,12 @@ class CliApp:
         )
         return await self.engine.handle_event(event, self._progress, project_name=self.project_id)
 
+    def _identify(self) -> None:
+        """변경 이력의 행위자: 서버 PC 에서 바로 연 대시보드와 같이 LEAD_EMAILS 의 팀장."""
+        set_who(next(iter(self.settings.lead_emails), "local"), via="cli")
+
     async def handle_line(self, line: str) -> Optional[EngineResult]:
+        self._identify()
         line = line.strip()
         if not line:
             return None
@@ -122,6 +128,7 @@ class CliApp:
 
     async def run_once(self, message: str, auto_approve: bool = False) -> EngineResult:
         """비대화형 1회 실행 (드라이런). auto_approve 면 PPT 승인 게이트까지 자동 진행."""
+        self._identify()
         result = await self.send(message)
         self._show(result)
         if auto_approve:

@@ -3,6 +3,8 @@ import React, { useState } from "react";
 export interface MobileTactileCardProps {
   /** 과제/항목 제목 — 1줄 말줄임 대신 최대 2줄 keep-all로 잘림 방지 */
   title: string;
+  /** 제목 왼쪽 그림 (4.29.0 과제 썸네일) */
+  media?: React.ReactNode;
   /** 제목 위 또는 옆에 표시되는 트랙·상태 보조 칩 */
   kicker?: React.ReactNode;
   /** 우측 상태 배지 (진행 중 · 승인 대기 · 병목 등) */
@@ -37,6 +39,7 @@ const TONE_RING: Record<NonNullable<MobileTactileCardProps["tone"]>, string> = {
  */
 export function MobileTactileCard({
   title,
+  media,
   kicker,
   statusBadge,
   summary,
@@ -98,17 +101,22 @@ export function MobileTactileCard({
             : "",
         ].join(" ")}
       >
-        <div className="flex items-start gap-2">
-          <h3 className="line-clamp-2 min-w-0 flex-1 break-keep text-[1.0625rem] font-semibold leading-[1.38] text-fg-strong">
-            {title}
-          </h3>
-          {statusBadge && <div className="shrink-0">{statusBadge}</div>}
-        </div>
-        {kicker && (
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-t5 text-fg-muted">
-            {kicker}
+        <div className="flex items-start gap-3">
+          {media}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start gap-2">
+              <h3 className="line-clamp-2 min-w-0 flex-1 break-keep text-[1.0625rem] font-semibold leading-[1.38] text-fg-strong">
+                {title}
+              </h3>
+              {statusBadge && <div className="shrink-0">{statusBadge}</div>}
+            </div>
+            {kicker && (
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-t5 text-fg-muted">
+                {kicker}
+              </div>
+            )}
           </div>
-        )}
+        </div>
 
         {summary && (
           <div className="mt-1.5 line-clamp-2 break-keep text-[0.875rem] leading-[1.55] text-fg-muted">

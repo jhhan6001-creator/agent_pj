@@ -14,6 +14,7 @@
   ],
   "tools": {
     "cadquery": {
+      "name": "CadQuery",
       "role": "기구 STEP · STL · GLB 생성 전용 Python 가상환경",
       "license": "CadQuery Apache-2.0 · OCCT LGPL-2.1 with exception",
       "license_open": true,
@@ -41,6 +42,7 @@
       }
     },
     "skidl": {
+      "name": "SKiDL",
       "role": "회로 연결표 → KiCad 회로도 생성 전용 Python 가상환경",
       "license": "MIT",
       "license_open": true,
@@ -70,6 +72,7 @@
       "install_hint": "관리자 「공학 툴체인」에서 「서버에 모두 설치」를 누르면 서버 PC에 설치된다."
     },
     "iar_arm_92": {
+      "name": "IAR for Arm 9.2",
       "role": "1순위 GD32F310 IAR 9.2 빌드 + .hex (iarbuild · ielftool)",
       "license": "상용(사내 보유 라이선스)",
       "license_open": false,
@@ -92,6 +95,7 @@
       "install_hint": "상용 툴이라 자동 설치하지 않는다. 서버 PC 에 IAR 9.2 를 설치하고 RDAX_IAR_DIR 에 common\\bin 경로를 지정한다."
     },
     "arm_none_eabi_gcc": {
+      "name": "Arm GCC",
       "role": "2순위(오픈 폴백) GD32F310 .elf/.hex/.bin 빌드",
       "license": "GPLv3 + GCC Runtime Library Exception",
       "license_open": true,
@@ -144,6 +148,7 @@
       "pin_source": "npm @xpack-dev-tools/arm-none-eabi-gcc 의 win32-x64 sha256 과 실제 받은 파일 대조(2026-12-23)"
     },
     "mingw_gcc": {
+      "name": "호스트 GCC",
       "role": "호스트 C99 상태기계 전수 모델 체커(BMC/CEGAR)",
       "license": "GPLv3 + MinGW-w64 ZPL",
       "license_open": true,
@@ -178,6 +183,7 @@
       "pin_source": "npm @xpack-dev-tools/gcc 의 win32-x64 sha256 과 실제 받은 파일 대조(2026-12-23)"
     },
     "ngspice": {
+      "name": "ngspice",
       "role": "회로 과도/AC SPICE 시뮬레이터 (.cir → CSV)",
       "license": "BSD 3-Clause",
       "license_open": true,
@@ -213,6 +219,7 @@
       "pin_source": "SourceForge 공식 목록의 MD5 와 대조한 파일에서 계산한 sha256(2026-12-23)"
     },
     "py_sci_stack": {
+      "name": "Python 과학 계산 스택",
       "role": "scipy · sympy (전달함수 · 필터 · 열해석 정밀 해)",
       "license": "BSD 3-Clause",
       "license_open": true,
@@ -226,6 +233,7 @@
       "optional": true
     },
     "ppt_renderer": {
+      "name": "PPT 렌더러",
       "role": "PPTX → 슬라이드 PNG 렌더",
       "license": "Office 보유 / MPL 2.0 (LibreOffice)",
       "license_open": true,
@@ -248,6 +256,7 @@
       "install_hint": "PowerPoint 가 없으면 팀장 승인 후 winget install TheDocumentFoundation.LibreOffice 로 설치한다."
     },
     "kicad_cli": {
+      "name": "KiCad",
       "role": "(선택) .kicad_sch → Netlist/BOM/SVG/PDF",
       "license": "GPLv3",
       "license_open": true,

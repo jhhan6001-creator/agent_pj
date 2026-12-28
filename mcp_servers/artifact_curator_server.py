@@ -26,6 +26,7 @@ if str(ROOT) not in sys.path:
 
 from core.versions import CURRENT  # noqa: E402
 from core.blackboard import Blackboard, safe_name  # noqa: E402
+from core.change_log import derived  # noqa: E402
 from core.mcp_response import guarded_sync  # noqa: E402
 from core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
 from core.ops_store import VISIBILITIES, OpsStore, library_group  # noqa: E402
@@ -320,7 +321,8 @@ class ArtifactCuratorService:
         for art in arts:  # 공유된 산출물은 표시만 바꾼다 (팀장 전용이던 것은 그대로 유지)
             cur = self.ops.artifact_meta(art.project_id).get(art.artifact_id, {})
             if cur.get("visibility") == "team":
-                self.ops.set_artifact_meta(art.artifact_id, visibility="shared_link")
+                with derived("공유 링크를 만듦"):
+                    self.ops.set_artifact_meta(art.artifact_id, visibility="shared_link")
         row = self.ops.create_share({"token": token, "title": title, "artifact_ids": ids,
                                      "project_id": arts[0].project_id, "html_path": str(html_path),
                                      "md_path": str(md_path), "created_by": created_by, "removed_lines": removed,

@@ -1,0 +1,192 @@
+"""Platform 4.29.0 · 과제 썸네일: 사람이 직접 올린 그림 하나를 모든 화면 · 모든 팀원에게 똑같이 보여 준다 (ADR 049).
+
+- 올린 그림은 서버가 다시 그려 저장한다(정사각형 WebP · 큰 그림 800px, 작은 그림 160px). 촬영 위치 같은 사진 정보는 남지 않고
+  투명한 곳은 흰색이 된다. 누가 어떤 그림을 올려도 목록 · 과제 화면 · 휴대폰에서 같은 모양이다.
+- 그림 주소에 내용 번호(sha)가 들어 있다. 바꾸면 모두의 화면이 새 주소를 받으므로 브라우저에 남은 예전 그림이 보이지 않는다.
+- 쓰던 그림 파일은 지우지 않는다. 변경 이력에 바꾸기 전 · 뒤 그림이 남고, 이전 그림을 다시 쓸 수 있다.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import io
+import os
+import re
+import threading
+from pathlib import Path
+from typing import Any, Callable
+
+from fastapi import File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from . import change_log
+from .blackboard import safe_name
+from .change_log import Entity, Field, tracking
+from .db_utils import connect as db_connect, retry_locked
+
+LARGE, SMALL = 800, 160
+MIN_SIDE = 64
+MAX_PIXELS = 50_000_000
+MAX_BYTES = 8 * 1024 * 1024
+FORMATS = ("JPEG", "PNG", "WEBP")
+SHA = re.compile(r"[0-9a-f]{32}")
+
+_DDL = """CREATE TABLE IF NOT EXISTS project_thumbs(
+    project_id TEXT PRIMARY KEY, sha TEXT NOT NULL DEFAULT '', set_by TEXT NOT NULL DEFAULT '', set_at TEXT NOT NULL)"""
+THUMB = Entity("thumb", "과제 썸네일", "info", "project_thumbs", (Field("sha", "썸네일", "image"),), pk="project_id",
+               title=lambda _row: "", blank={"sha": ""})
+
+
+class ThumbError(ValueError):
+    """사용자에게 그대로 보여 줄 안내."""
+
+
+def render(raw: bytes) -> tuple[bytes, bytes]:
+    """올린 파일 → (큰 그림, 작은 그림). 가운데를 정사각형으로 자르고 원본보다 크게 늘리지 않는다."""
+    from PIL import Image, ImageOps
+
+    try:
+        img = Image.open(io.BytesIO(raw), formats=FORMATS)
+        if img.width * img.height > MAX_PIXELS:
+            raise ThumbError("그림이 너무 큽니다. 5천만 화소 이하로 줄여 올려 주세요.")
+        img = ImageOps.exif_transpose(img)
+        if min(img.size) < MIN_SIDE:
+            raise ThumbError(f"그림이 너무 작습니다. 가로 · 세로 {MIN_SIDE}픽셀 이상인 그림을 올려 주세요.")
+        side = min(LARGE, *img.size)
+        img = ImageOps.fit(img.convert("RGBA"), (side, side), Image.Resampling.LANCZOS)
+    except ThumbError:
+        raise
+    except Exception:  # noqa: BLE001  손상된 파일은 Pillow 가 여러 종류의 오류를 낸다
+        raise ThumbError("그림 파일을 읽을 수 없습니다. JPG · PNG · WebP 파일인지 확인해 주세요.") from None
+    flat = Image.new("RGB", img.size, "white")
+    flat.paste(img, mask=img.getchannel("A"))
+
+    def webp(size: int) -> bytes:
+        buf = io.BytesIO()
+        (flat if size >= side else flat.resize((size, size), Image.Resampling.LANCZOS)).save(buf, "WEBP", quality=88, method=4)
+        return buf.getvalue()
+
+    return webp(LARGE), webp(SMALL)
+
+
+class ProjectThumbs:
+    def __init__(self, db_path: Path, workspace_dir: Path):
+        self._workspace = workspace_dir
+        self._lock = threading.RLock()
+        self._conn = db_connect(db_path)
+        with self._lock, self._conn:
+            self._conn.execute(_DDL)
+
+    def path(self, project_id: str, sha: str, *, small: bool = False) -> Path:
+        return self._workspace / safe_name(project_id) / "thumb" / f"{sha}{'_s' if small else ''}.webp"
+
+    def has(self, project_id: str, sha: str) -> bool:
+        return bool(SHA.fullmatch(sha)) and self.path(project_id, sha).is_file()
+
+    def save(self, project_id: str, raw: bytes) -> str:
+        """파일로 저장하고 내용 번호를 돌려준다. 같은 그림이면 이미 있는 파일을 쓴다."""
+        large, small = render(raw)
+        sha = hashlib.sha256(large).hexdigest()[:32]
+        for data, path in ((small, self.path(project_id, sha, small=True)), (large, self.path(project_id, sha))):
+            if not path.is_file():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                part = path.with_name(f"{path.name}.{threading.get_ident()}.part")
+                part.write_bytes(data)
+                os.replace(part, path)
+        return sha
+
+    @retry_locked
+    def use(self, project_id: str, sha: str, *, by: str, verb: str) -> bool:
+        """지금 쓰는 그림을 바꾼다 (빈 값 = 기본 그림). 이미 같은 그림이면 False."""
+        with self._lock, self._conn, tracking(self._conn, THUMB.at(project_id, verb=verb, project_id=project_id)):
+            if (THUMB.row(self._conn, project_id) or {}).get("sha", "") == sha:
+                return False
+            self._conn.execute(
+                "INSERT INTO project_thumbs(project_id, sha, set_by, set_at) VALUES (?,?,?,?) ON CONFLICT(project_id) "
+                "DO UPDATE SET sha=excluded.sha, set_by=excluded.set_by, set_at=excluded.set_at",
+                (project_id, sha, by, change_log.now_iso()))
+            return True
+
+    def current(self) -> dict[str, dict[str, Any]]:
+        """과제 → 직접 올린 그림 (기본 그림을 쓰는 과제는 없다)."""
+        with self._lock:
+            return {r["project_id"]: dict(r) for r in self._conn.execute("SELECT * FROM project_thumbs WHERE sha <> ''")}
+
+
+class UseBody(BaseModel):
+    sha: str = ""
+
+
+def install(app: Any, engine: Any, *, ensure_visible: Callable, project_or_404: Callable, identity: Callable,
+            audit: Callable) -> Callable[[], dict[str, dict[str, str]]]:
+    """주소를 달고, 과제 목록에 붙일 {과제: {sha, by, at}} 함수를 돌려준다."""
+    thumbs = ProjectThumbs(engine.settings.db_path, engine.settings.workspace_dir)
+
+    def shown(row: dict[str, Any]) -> dict[str, str]:
+        return {"sha": row["sha"], "by": engine.changes.name_of(row["set_by"]), "at": row["set_at"]}
+
+    def can_edit(ctx: Any, project_id: str) -> bool:
+        """계획을 고칠 수 있는 팀원, 또는 이 과제의 담당 · 만든 사람."""
+        me = identity(ctx)
+        made_by = (engine.ops.project_owners().get(project_id) or {}).get("created_by")
+        return ctx.can("edit_project_plans") or bool(me) and me in (engine.collab.pm_emails().get(project_id), made_by)
+
+    def editor(request: Request, project_id: str) -> str:
+        ctx = ensure_visible(request, project_id)
+        project_or_404(project_id)
+        if not can_edit(ctx, project_id):
+            raise HTTPException(403, "썸네일을 바꿀 권한이 없습니다. 과제 담당자나 팀장에게 요청하세요.")
+        return identity(ctx)
+
+    def changed(request: Request, project_id: str, sha: str, by: str, verb: str) -> dict[str, Any]:
+        if thumbs.use(project_id, sha, by=by, verb=verb):
+            audit(request, "과제 썸네일 변경", project_id, verb)
+            engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 썸네일 변경"})
+        row = thumbs.current().get(project_id)
+        return {"thumb": shown(row) if row else None}
+
+    @app.get("/api/projects/{project_id}/thumb")
+    async def thumb_info(project_id: str, request: Request) -> dict[str, Any]:
+        """지금 그림 · 전에 쓰던 그림(최근 것부터) · 내가 바꿀 수 있는지."""
+        ctx = ensure_visible(request, project_id)
+        project_or_404(project_id)
+        row = thumbs.current().get(project_id)
+        seen, past = {row["sha"] if row else ""}, []
+        for r in engine.changes.list(entity="thumb", entity_id=project_id, limit=200)[0]:
+            sha = r["changes"][0]["after"] if r["changes"] else ""
+            if sha not in seen and thumbs.has(project_id, sha):
+                past.append({"sha": sha, "by": r["actor"]["name"], "at": r["at"]})
+            seen.add(sha)
+        return {"thumb": shown(row) if row else None, "past": past[:12], "can_edit": can_edit(ctx, project_id)}
+
+    @app.post("/api/projects/{project_id}/thumb")
+    async def upload_thumb(project_id: str, request: Request, file: UploadFile = File(...)) -> dict[str, Any]:
+        """새 그림 올리기. 화면에서 고른 부분만 정사각형으로 잘라 보내지만, 아니어도 서버가 가운데를 자른다."""
+        me = editor(request, project_id)
+        raw = await file.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise HTTPException(413, f"그림 파일이 너무 큽니다({MAX_BYTES // 1_048_576}MB 이하).")
+        try:
+            sha = await asyncio.to_thread(thumbs.save, project_id, raw)
+        except ThumbError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return changed(request, project_id, sha, me, "올림")
+
+    @app.post("/api/projects/{project_id}/thumb/use")
+    async def use_thumb(project_id: str, body: UseBody, request: Request) -> dict[str, Any]:
+        """전에 쓰던 그림을 다시 쓰거나(sha) 기본 그림으로 되돌린다(빈 값)."""
+        me = editor(request, project_id)
+        if body.sha and not thumbs.has(project_id, body.sha):
+            raise HTTPException(404, "그 그림을 찾을 수 없습니다.")
+        return changed(request, project_id, body.sha, me, "이전 그림으로 바꿈" if body.sha else "기본 그림으로 되돌림")
+
+    @app.get("/api/projects/{project_id}/thumb/{sha}")
+    async def thumb_file(project_id: str, sha: str, request: Request, size: str = "l") -> FileResponse:
+        ensure_visible(request, project_id)
+        if not thumbs.has(project_id, sha):
+            raise HTTPException(404, "그림을 찾을 수 없습니다.")
+        return FileResponse(thumbs.path(project_id, sha, small=size == "s"), media_type="image/webp", headers={
+            "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"})
+
+    return lambda: {pid: shown(row) for pid, row in thumbs.current().items()}

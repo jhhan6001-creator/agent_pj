@@ -48,3 +48,4 @@
 | [046 펌웨어 검증 빌드 한 묶음](046-fw-verify-build-bundle.md) | 시험 적용 |
 | [047 회로 모듈 부품 추천 · LED 정전류 구동](047-led-driver-part-recommendation.md) | 시험 적용 |
 | [048 공학 툴체인은 서버 PC 한 곳에 버튼 한 번으로](048-server-toolchain-one-button.md) | 시험 적용 |
+| [049 변경 이력 · 내 계정과 접속 중인 사람 · 과제 썸네일](049-change-history-accounts-thumbnails.md) | 시험 적용 |

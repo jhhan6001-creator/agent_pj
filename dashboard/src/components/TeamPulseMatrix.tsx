@@ -5,6 +5,7 @@ import { clean } from "./ui";
 import { SkeletonRows } from "./motion";
 import { EmptyTeamActivity } from "./EmptyArt";
 import { RoleIcon, StatusMark } from "./Glyphs";
+import { PersonTag } from "./People";
 
 const MARK: Record<string, { shape: "ok" | "warn" | "idle"; cls: string; label: string }> = {
   active: { shape: "ok", cls: "text-ok-icon", label: "활동 중" },
@@ -105,10 +106,10 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
                 return (
                   <tr key={m.key} className="border-t border-line" title={clean(m.last_summary)}>
                     <th scope="row" className="sticky left-0 z-sticky bg-surface px-3 py-1.5 text-left font-normal">
-                      <button type="button" onClick={() => onMember?.(m)} className="flex w-44 items-center gap-1.5 text-fg hover:underline">
+                      <button type="button" onClick={() => onMember?.(m)} className="flex w-48 items-center gap-1.5 text-fg hover:underline">
                         <StatusMark shape={MARK[m.status]?.shape ?? "idle"} className={MARK[m.status]?.cls ?? "text-fg-subtle"}
                           live={m.status === "active"} title={MARK[m.status]?.label} />
-                        <span className="truncate font-medium">{m.name}</span>
+                        <PersonTag email={m.email} name={m.name} size={24} className="font-medium" />
                         {m.discipline && <span className="inline-flex shrink-0 items-center gap-1 text-xs text-fg-muted">
                           <RoleIcon role={m.discipline} size={14} />{DISCIPLINE_LABEL[m.discipline] ?? m.discipline}</span>}
                       </button>
