@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.49.0 · 레이아웃 · 가독성 1단계 · Claude Code · 696be16(#129) 위 · claude/platform-4490-layout-readability
+
+[Platform 이력](CHANGELOG_PLATFORM.md) 4.49.0. 대시보드만 바꿨다(코파일럿 단추 접기, `.measure` 설명 문단 폭, 손가락 화면 44px 규칙 `instruments.css` 32구역). 4.48.0 은 #130(Slack 알림 링크)이 쓰고 있어 4.49.0 으로 올렸다. 두 PR 은 대시보드 파일이 겹치지 않으며 버전 파일만 겹친다.
+
+자동: `tests/test_platform_4490_layout_readability.py` 3건, 전체 pytest 1,268건 통과 · 16건 건너뜀, `npm run build` 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 합성 자료와 Chromium 131로 캡처 157장 가로 넘침 0, 조작 검사 실패 5건은 수정 전 main(696be16)에서도 같은 5건이다. 내려 읽을 때 코파일럿 단추 폭 142 → 56px, 휴대폰 44px 미만 조작부 232 → 92개를 측정했다.
+
+미검증: 실제 휴대폰 · 태블릿(손가락 화면 판정과 버튼이 커진 줄의 배치), Windows 브라우저, 운영 배포. 다음 행동: 배포 뒤 PC에서 긴 화면을 내려 코파일럿 단추가 둥글게 접히는지, 휴대폰에서 과제 계획의 단계 버튼 · AI 칩을 눌러 본다.
+
 ## Platform 4.47.0 · 휴대폰 손맛 1단계 · Claude Code · 03e4cbd(#128) 위 · claude/mobile-stage1-haptics-swipe
 
 모바일 UI/UX 검토 1단계 중 네 건: 진동 공통 모듈과 끄기 설정, 내 업무 데스크 · 긴급업무 줄 밀기, 당겨서 새로고침 확대, 홈 화면 설치 카드. 새 파일 `lib/haptics.ts` · `lib/deskSnooze.ts` · `lib/install.ts`. 서버 · DB 변경 없음. Slack 알림 링크 통일은 4.4 Slack 작업에서 맡는다.

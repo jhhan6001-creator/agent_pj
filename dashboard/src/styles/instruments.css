@@ -648,6 +648,10 @@ label.shelf-open { cursor: pointer; }
 .part:last-child { padding-bottom: 1.25rem; }
 .part-h { margin-bottom: 0.35rem; font-size: 0.9333rem; line-height: 1.6; font-weight: 600; color: rgb(var(--c-fg-secondary)); }
 .part-note { text-wrap: pretty; font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; color: rgb(var(--c-fg-muted)); }
+/* 4.49.0: 넓은 판의 설명 문단은 한 줄을 약 44자에서 꺾는다. 폭 대신 오른쪽 여백으로 줄이므로 위아래 선(border-t)은 판 끝까지 이어진다 */
+.measure { padding-right: max(var(--measure-min, 0px), calc(100% - 44em)); }
+.measure.px-5 { --measure-min: 1.25rem; }
+@media (max-width: 767px) { .measure.px-5 { --measure-min: 1rem; } }
 .figs dd[data-zero] { font-weight: 500; color: rgb(var(--c-fg-subtle)); }
 
 .todo { margin-inline: -0.5rem; }
@@ -2901,4 +2905,16 @@ label.duty-row:active { background-color: rgb(var(--c-surface-press)); }
   .goal-bar::before, .goal-bar > i, :root:not([data-theme="dark"]) :is(.meter, .mem-bar, .volts-bar) > i { forced-color-adjust: none; background: Highlight; }
   .goal-bar::before, .goal-bar[data-side="over"] > i + i { background: CanvasText; }
   .meter, .mem-bar, .volts-bar { outline: 1px solid CanvasText; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   32. 손끝 크기 (4.49.0): 손가락으로 누르는 화면에서는 조용한 단추 · 아이콘 단추 · 칩 단추 · 입력 칸을 44px 이상으로 둔다.
+       마우스 화면의 밀도는 그대로다. 눈금(.bench-tick)은 훑기로 고르고, 라이브 오피스 캐릭터는 그림판이 가장 가까운 것을 고르므로 제외한다
+   ════════════════════════════════════════════════════════════════════════════ */
+@media (pointer: coarse) {
+  .btn-quiet { min-width: 44px; min-height: 44px; }
+  .btn-quiet.is-icon { width: 44px; min-width: 44px; }
+  :is(button, a).chip { min-height: 44px; }
+  .optical-push.h-9 { width: 44px; height: 44px; }
+  .input, .disclose-btn { min-height: 44px; }
 }

@@ -112,7 +112,7 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
           <SpendTable head="모델" total={total} rows={models.map((r) => ({ key: r.key, name: r.key, cost: r.cost_usd, calls: r.calls, input: r.input_tokens, output: r.output_tokens, tokens: r.input_tokens + r.output_tokens }))} />
           <SpendTable head="과제" total={total} rows={(costs.by_project ?? []).map((r) => ({ key: r.key, name: projName(r.key), cost: r.cost_usd, calls: r.calls, input: r.input_tokens, output: r.output_tokens, tokens: r.input_tokens + r.output_tokens }))} />
           <SpendTable head="비용을 낸 키" total={total} rows={payers.map((r) => ({ key: r.billed_to, name: r.billed_to === "team" ? "팀 공용 키" : `${payerName(r.billed_to)} 개인 키`, cost: r.cost_usd, calls: r.calls, tokens: r.tokens }))} />
-          <p className="border-t border-line px-5 py-3 text-xs leading-relaxed text-fg-muted max-md:px-4">
+          <p className="measure border-t border-line px-5 py-3 text-xs leading-relaxed text-fg-muted max-md:px-4">
             비용은 <code>core/telemetry.py</code> 의 모델별 단가로 계산한 추정치입니다. 모의(--mock) 실행은 0달러로 적고, PPT 화면 검수와 문서 읽기(MCP 서버 안의 호출)에 쓴 토큰은 들어 있지 않습니다.
           </p>
         </>

@@ -30,7 +30,7 @@ export default function ReferenceVaultPanel({ toast }: { toast: Toast }) {
   return (
     <Card title={<span className="flex items-center gap-2.5">사내 기준 자료실 <Word tone="lead" className="font-semibold"><IconLock className="h-4 w-4" aria-hidden />팀장 전용</Word></span>}
       right={<ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={load}>새로 고침</ActionButton>}>
-      <p className="px-5 pb-1 pt-3 text-sm text-fg-muted max-md:px-4">올린 자료는 이 PC 안에서만 구조를 읽어 색인합니다. 외부 AI와 에이전트 프롬프트로는 보내지 않고, 팀원에게는 읽기를 열어 준 자료만 보입니다.</p>
+      <p className="measure px-5 pb-1 pt-3 text-sm text-fg-muted max-md:px-4">올린 자료는 이 PC 안에서만 구조를 읽어 색인합니다. 외부 AI와 에이전트 프롬프트로는 보내지 않고, 팀원에게는 읽기를 열어 준 자료만 보입니다.</p>
       {!cats ? <LoadState what="기준 자료 목록을" lost={lost} retry={load} cols={[14, 6, 4]} /> : cats.map((c) => <Category key={c.category} cat={c} toast={toast} reload={load} />)}
     </Card>
   );
