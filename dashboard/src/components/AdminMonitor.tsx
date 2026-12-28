@@ -6,6 +6,7 @@
 //  서버 응답을 그대로 그리며 계산은 표시용(비율 · 정렬)만 한다. 견주는 그림은 가로 막대뿐이고(Gauges.tsx) 숫자에는 색을 넣지 않는다:
 //  살펴야 할 때만 뒤따르는 말에 상태 색이 붙는다. 공용 API = 청록, 개인 구독 = 파랑은 계열을 가르는 색이다.
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import Reveal from "./Reveal";
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Loader2, Play } from "lucide-react";
 import { IconCircuit, IconImage, IconKnowledge, IconMeeting, IconNext, IconRefresh, IconReport, IconRisk, IconSheet, IconSimulator, IconSlides, IconStorage, IconTeam, IconTest, IconUsage } from "./icons/AxIcons";
@@ -265,7 +266,7 @@ function UsageTab({ projects }: { projects: Project[] }) {
         {series.length === 0 ? <Empty compact>이 기간에 기록된 호출이 없습니다.</Empty> : <>
           <p className="legend px-5 pt-3 max-md:px-4"><span><i className="key" data-line style={{ backgroundColor: TEAL }} aria-hidden />공용 API</span>
             <span><i className="key" data-line style={{ backgroundColor: PERSONAL }} aria-hidden />개인 구독을 API 값으로 환산</span></p>
-          <div className="h-60 px-2 pb-3 pt-2">
+          <Reveal className="h-60 px-2 pb-3 pt-2">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={series} margin={{ left: 4, right: 20, top: 8 }} accessibilityLayer={false}>
                 <CartesianGrid stroke={GRID} vertical={false} />
@@ -278,7 +279,7 @@ function UsageTab({ projects }: { projects: Project[] }) {
                   dot={lonePoint(series, "shared_cost_usd", TEAL)} activeDot={{ r: 4.5, stroke: RING, strokeWidth: 2 }} isAnimationActive={false} />
               </AreaChart>
             </ResponsiveContainer>
-          </div>
+          </Reveal>
           <ChartTable caption="일자별 비용 (USD)" rows={series}
             cols={[{ key: "day", label: "날짜" }, { key: "shared_cost_usd", label: "공용 API (USD)", fmt: fmtUsd, num: true }, { key: "personal_cost_usd", label: "개인 구독 환산 (USD)", fmt: fmtUsd, num: true }]} />
         </>}
@@ -372,7 +373,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
             <section>
               <CellHead right={`점선은 목표 ${BENCH_GOAL}점`}>점수 추이</CellHead>
               {hist.length < 2 ? <p className="text-sm text-fg-muted">두 번 이상 측정하면 점수 추이를 선으로 그립니다.</p> : (
-                <div className="-ml-2 h-40">
+                <Reveal className="-ml-2 h-40">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={hist} margin={{ left: 0, right: 16, top: 6 }} accessibilityLayer={false}>
                       <CartesianGrid stroke={GRID} vertical={false} />
@@ -383,7 +384,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
                       <Line type="linear" dataKey="score" name="점수" stroke={TEAL} strokeWidth={2} dot={{ r: 4, fill: TEAL, stroke: RING, strokeWidth: 2 }} activeDot={{ r: 5, stroke: RING, strokeWidth: 2 }} isAnimationActive={false} />
                     </LineChart>
                   </ResponsiveContainer>
-                </div>
+                </Reveal>
               )}
             </section>
           </div>

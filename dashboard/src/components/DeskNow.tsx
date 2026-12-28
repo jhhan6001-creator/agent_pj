@@ -32,6 +32,9 @@ type Tone = "info" | "ok" | "err";
 const OPEN_LABEL: Record<string, string> = { urgent: "긴급업무 열기", collab_ask: "요청 확인하기", collab: "협업 내용 보기" };
 const BRIEF_LABEL: Record<string, string> = { risk: "과제 계획 보기", revision: "바뀐 문서 보기", upcoming: "일정 확인하기" };
 
+/** 이 탭에서 데스크를 한 번이라도 그렸는가(차례 등장은 처음 한 번만) */
+let deskEntered = false;
+
 export default function DeskNow({ desk, err, mobile, me, armed, busy, running, onRun, onDisarm, onPlan, onBrief, reload, toast, onProjects, command, drafts, gps, tray }: {
   desk: Desk; /** 새로 읽지 못한 까닭 */ err: string; mobile: boolean; me: string; armed: string; busy: string; running: number;
   onRun: (c: DeskFocusCard, a: DeskAction) => void; onDisarm: () => void; onPlan: (pid: string) => void;
@@ -54,6 +57,9 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
   const mine = useRef(false); // 내가 누른 처리 뒤의 갱신은 바로 반영한다
   const changes = rowChanges(held.rows.map((r) => r.id), latest.rows.map((r) => r.id));
   const flip = useFlip<HTMLDivElement>();
+  // 4.50.0: 이 탭에서 처음 그릴 때만 줄이 40ms 간격으로 차례로 들어온다(다시 열거나 새로 읽을 때는 그대로 둔다)
+  const [entering, setEntering] = useState(() => !deskEntered);
+  useEffect(() => { deskEntered = true; const t = window.setTimeout(() => setEntering(false), 900); return () => window.clearTimeout(t); }, []);
   useEffect(() => {
     if (changes && mine.current) flip.capture(); // 처리한 줄이 빠지면 다음 일이 그 자리로 올라온다
     if (!changes || mine.current || document.hidden || !held.rows.length) { mine.current = false; setHeld(latest); }
@@ -63,6 +69,10 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
   // 「내일 다시」를 기다리는 줄(5초 실행 취소)은 바로 빠지고 다음 일이 올라온다
   const rows = shownSet.rows.filter((r) => !undo.pending(`snooze:${r.id}`));
   const total = shownSet.total - (shownSet.rows.length - rows.length);
+  // 4.50.0: 이 화면을 보는 동안 할 일을 모두 끝낸 순간에만 완료 표시를 그린다(처음부터 빈 날은 평소 문구)
+  const hadWork = useRef(false);
+  if (rows.length) hadWork.current = true;
+  const cleared = rows.length === 0 && hadWork.current;
   const snooze = (id: string, title: string) => {
     mine.current = true;
     undo.schedule(`snooze:${id}`, `'${title}' 내일 다시`, () => { snoozeRow(id); setSnoozeVer((v) => v + 1); });
@@ -93,8 +103,9 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
       </div>
       <span className="light-beam-rule" data-tone={groups[0]?.id === "answer" ? "danger" : running > 0 ? "run" : undefined} aria-hidden="true" />
       {rows.length === 0 ? (
-        <div className="py-4" data-desk="now-empty">
-          <p className="text-t3 text-fg-strong">지금 맡은 일이 없습니다</p>
+        <div className="py-4" data-desk="now-empty" data-cleared={cleared || undefined}>
+          {cleared && <svg viewBox="0 0 40 40" className="desk-cleared" aria-hidden><circle cx="20" cy="20" r="17" pathLength={1} /><path d="M12.5 20.5l5 5 10-11" pathLength={1} /></svg>}
+          <p className="text-t3 text-fg-strong">{cleared ? "지금 맡은 일을 모두 마쳤습니다" : "지금 맡은 일이 없습니다"}</p>
           <p className="mt-1 text-sm text-fg-muted">담당 단계나 협조 요청이 생기면 여기에 먼저 보입니다.</p>
           {(onProjects || gps) && (
             <button type="button" className="btn-primary mt-3"
@@ -102,7 +113,7 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
           )}
         </div>
       ) : (
-        <div className="trail" ref={flip.ref}>
+        <div className="trail" ref={flip.ref} data-enter={entering || undefined}>
           {groups.map((g) => (
             <section key={g.id} aria-labelledby={`desk-g-${g.id}`} data-desk-group={g.id}>
               <h3 id={`desk-g-${g.id}`}>{DESK_GROUP[g.id]} <span className="num">{g.rows.length}</span></h3>

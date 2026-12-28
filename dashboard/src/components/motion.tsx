@@ -1,15 +1,19 @@
 // Platform 1.0.2 · 모션 공통 컴포넌트 (헤어라인 톤 유지: 글로우·그라데이션 대신 1px 선과 명도 변화로만 반응)
-import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { useChangePulse, usePresence } from "../lib/motion";
 
 /** 숫자 표시. 1.14.0: 숫자를 굴리지 않고 바로 최종값을 그리며, 값이 바뀐 순간에만 한 번 밝아진다.
  *  문자열("-" 등)은 그대로 보여 준다 */
 export function AnimatedNumber({ value, className = "" }: { value: number | string; className?: string }) {
-  const numeric = typeof value === "number" && Number.isFinite(value);
   const pulse = useChangePulse(value);
+  const n = typeof value === "number" ? value : Number(String(value).replace(/,/g, ""));
+  const numeric = Number.isFinite(n) && value !== "" && value !== "-";
+  // 4.50.0: 값이 바뀐 순간 새 숫자가 늘면 아래에서, 줄면 위에서 들어온다(굴리지는 않는다). 처음 그릴 때는 그대로
+  const last = useRef<{ n: number; dir: "up" | "down" | undefined; pulse: number }>({ n, dir: undefined, pulse });
+  if (numeric && last.current.pulse !== pulse) last.current = { n, dir: n === last.current.n ? undefined : n > last.current.n ? "up" : "down", pulse };
   if (!numeric) return <span className={className}>{value}</span>;
-  return <span key={pulse} className={`${className} ${pulse ? "num-tick" : ""}`}>{value}</span>;
+  return <span key={pulse} className={`${className} ${pulse ? "num-tick" : ""}`} data-roll={pulse ? last.current.dir : undefined}>{value}</span>;
 }
 
 /** 회색 막대가 천천히 밝아지는 로딩 자리표시 (텍스트 "불러오는 중…" 대체) */

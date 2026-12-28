@@ -14,6 +14,10 @@ import { Fold } from "./motion";
 import { haptic } from "../lib/haptics";
 
 export const SWIPE_THRESHOLD = 72;
+/** 4.50.0: 빠르게 튕기면 문턱(72px)에 못 미쳐도 처리한다. 놓는 순간 같은 쪽으로 초당 650px 이상, 적어도 32px 은 밀었을 때만(가볍게 닿은 손끝은 넘기지 않는다) */
+export const FLICK_PX_S = 650;
+export const FLICK_MIN_PX = 32;
+export const isFlick = (x: number, v: number) => Math.abs(x) >= FLICK_MIN_PX && Math.sign(v) === Math.sign(x) && Math.abs(v) >= FLICK_PX_S;
 const LOCK_PX = 8;
 /** 1.7.0: 화면 좌우 끝 24px 에서 시작한 터치는 iOS Safari 뒤로가기 · 앞으로가기 몸짓이므로 스와이프로 받지 않는다 */
 export const EDGE_PX = 24;
@@ -88,10 +92,11 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
   };
   const back = (from: number, v: number) => { setX(0); settle(row.current, from, v, at, () => setSide(0)); };
   const onEnd = (e: React.TouchEvent) => {
-    const act = axis.current === "x" && Math.abs(x) >= SWIPE_THRESHOLD ? (x > 0 ? onRight : onLeft) : undefined;
+    const v = vel.current.at(e.timeStamp);
+    const act = axis.current === "x" && (Math.abs(x) >= SWIPE_THRESHOLD || isFlick(x, v)) ? (x > 0 ? onRight : onLeft) : undefined;
     start.current = null;
     axis.current = null;
-    if (!act) { back(x, vel.current.at(e.timeStamp)); return; }
+    if (!act) { back(x, v); return; }
     haptic(act.exits && (act.tone ?? (x > 0 ? "ok" : "warn")) === "ok" ? "success" : "confirm"); // 끝내는 처리(승인 · 해소 · 완료)만 success
     if (act.exits) leave(row.current, x, Math.sign(x) * (row.current?.offsetWidth ?? 0), at, () => { act.run(); setX(0); setSide(0); });
     else { back(x, 0); act.run(); }
