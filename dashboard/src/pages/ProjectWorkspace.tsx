@@ -167,16 +167,17 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   }, [busy, job, flow?.run_id, projectId, starting]);
   useEffect(() => { setTechnology(""); setSelectedStep(""); setJob(null); }, [projectId]);
   const incubating = (info?.lifecycle_stage ?? project?.lifecycle_stage) === "IDEA";
-  const subs: { id: Sub; label: string; show: boolean; hint?: string }[] = [
+  // 4.52.0: 주 탭 다섯(개요 · 계획 · 목표 · 산출물 · 흐름도) 뒤에 「도구」 묶음(회로 · 설계함 · 펌웨어 빌드 · 변경 이력)을 작게 둔다
+  const subs: { id: Sub; label: string; show: boolean; hint?: string; tool?: boolean }[] = [
     { id: "brief", label: "개요 · 근거", show: true },
     { id: "plan", label: "과제 계획", show: true },
     { id: "spec", label: "목표 · 입력자료 · 산출물", show: can("view_artifacts") && !incubating, hint: "조건을 정하는 곳" },
-    { id: "ecad", label: "회로", show: can("view_artifacts") && !incubating },
-    { id: "design", label: "설계함", show: can("view_artifacts") && !incubating, hint: "PCB · 기구 파일을 겹쳐 보는 곳" },
-    { id: "fw", label: "펌웨어 빌드", show: can("view_artifacts") && !incubating, hint: "소스 판본을 검증 빌드하는 곳" },
     { id: "files", label: "세부 산출물", show: can("view_artifacts") && (!incubating || !!project?.thread_ts), hint: "결과를 검토하는 곳" },
     { id: "flow", label: "AI 분석 흐름도", show: !incubating },
-    { id: "history", label: "변경 이력", show: true },
+    { id: "ecad", label: "회로", show: can("view_artifacts") && !incubating, tool: true },
+    { id: "design", label: "설계함", show: can("view_artifacts") && !incubating, hint: "PCB · 기구 파일을 겹쳐 보는 곳", tool: true },
+    { id: "fw", label: "펌웨어 빌드", show: can("view_artifacts") && !incubating, hint: "소스 판본을 검증 빌드하는 곳", tool: true },
+    { id: "history", label: "변경 이력", show: true, tool: true },
   ];
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
   const overview = curSub === "brief";
@@ -242,7 +243,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const brief = info?.brief && Object.keys(info.brief).length ? info.brief : null;
   const planUnread = planRes?.unread_ids?.length ?? 0;
   const tabs = subs.filter((s) => s.show).map((s) => ({
-    id: s.id, label: s.label, title: s.hint, count: s.id === "plan" ? planUnread : 0,
+    id: s.id, label: s.label, title: s.hint, count: s.id === "plan" ? planUnread : 0, group: s.tool ? ("tool" as const) : undefined,
   }));
   /* 멈춘 과제를 잇는 일. 휴대폰은 아래 엄지 자리에서, PC 는 승인할 것은 목표 탭에서 · 물은 것은 과제 대화에서 한다 */
   const gateKind = flow?.gate_kind || project?.gate_kind || "", asked = needsAnswer(gateKind);
@@ -304,14 +305,16 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                     <button type="button" className="btn-quiet is-icon" onClick={() => setEditName(null)} aria-label="취소"><X className="h-4 w-4" /></button>
                   </span>
                 )}
-                <p>{incubating ? "아이디어방" : <TrackLabel type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</p>
+                {/* 4.52.0: 병목은 따로 한 줄을 쓰지 않고 트랙 줄 끝의 짧은 표시로(전문은 읽어 주는 글 · 길게 누를 때의 제목) */}
+                <p className="ws-sub">{incubating ? "아이디어방" : <TrackLabel type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}
+                  {project?.bottleneck_tag && <span title={dayWord(project.bottleneck_tag, true)}><Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"}>
+                    병목 {project.bottleneck_count || 1}건<span className="sr-only">: {dayWord(project.bottleneck_tag, true)}</span></Word></span>}</p>
                 <span className="light-beam-rule" data-tone={headTone} aria-hidden="true" />
               </div>
               <button type="button" className="btn-quiet is-icon" onClick={() => setMobileToolsOpen(true)} aria-label="과제 정보 및 추가 도구"><IconMore className="h-5 w-5" /></button>
             </div>
             {overview && project && <div className="ws-seen"><LastEdited short project={project} onOpen={() => setSub("history")} /><ViewersNow short projectId={projectId} /></div>}
             {overview && nextMs && <p className="ws-note"><span>다음 일정</span><b>{nextMs.title}</b><DueWord due={nextMs.due_date} /></p>}
-            {project?.bottleneck_tag && <p className="ws-note"><Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} wrap>{dayWord(project.bottleneck_tag, true)}</Word></p>}
             {behind && <p className="ws-note"><NotFresh lost={behind} /></p>}
           </div>
         </header>
@@ -376,7 +379,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       <PageTabs label="과제 화면" idBase="ws" value={curSub} onChange={setSub} className="ws-view-tabs w-full" items={tabs} />
       <select className="input ws-view-pick w-full" aria-label="과제 화면" aria-controls="ws-panel"
         value={curSub} onChange={(e) => setSub(e.target.value as Sub)}>
-        {tabs.map((t) => <option key={t.id} value={t.id}>{t.label}{t.count > 0 && " (" + t.count + ")"}</option>)}
+        {tabs.filter((t) => !t.group).map((t) => <option key={t.id} value={t.id}>{t.label}{t.count > 0 && " (" + t.count + ")"}</option>)}
+        {tabs.some((t) => t.group) && <optgroup label="도구">{tabs.filter((t) => t.group).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</optgroup>}
       </select>
 
       {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} asker={project?.busy_by?.name} />}
@@ -418,8 +422,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               </div>
               {brief ? <BriefView brief={brief} tracks={tracks} changed={briefChanged} onAnswer={incubating ? (q) => goIdea("compose", q) : undefined} />
                 : !info ? <LoadState what="개요서를" lost={lost.brief} retry={load} rows={4} cols={[6, 22]} />
-                : <Empty compact={incubating} art={incubating ? undefined : "artifacts"} title="아직 개요서가 없습니다"
-                    action={can("run_commands") && <button type="button" className="btn-ghost" disabled={!!busy} onClick={writeBrief}><IconEdit className="h-4 w-4" />개요서 만들기</button>}>
+                : <Empty compact={incubating} row={!incubating} art={incubating ? undefined : "artifacts"} title="아직 개요서가 없습니다"
+                    action={can("run_commands") && <button type="button" className={incubating ? "btn-ghost" : "btn-primary"} disabled={!!busy} onClick={writeBrief}><IconEdit className="h-4 w-4" />개요서 만들기</button>}>
                     {incubating ? "모인 의견과 자료에서 목적, 필요한 것, 일정, 추천 트랙을 한 장으로 정리합니다." : "모인 대화와 자료를 읽어 목적 · 대상 · 최종 결과물을 정리합니다."}</Empty>}
             </section>
             <div className={incubating || mobile ? "hidden" : "space-y-5"}>

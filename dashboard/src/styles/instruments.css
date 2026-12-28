@@ -247,6 +247,12 @@ button.bench-num:focus-visible .stat-open { opacity: 1; }
 .empty-d { max-width: 30rem; font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg-muted)); text-wrap: balance; word-break: keep-all; }
 .empty-t + .empty-d { margin-top: 0.15rem; }
 .empty-a { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 1rem; }
+/* 4.52.0: 넓은 판의 빈 자리는 한 줄(그림 64px · 글 · 다음 행동). 좁으면 행동이 아래로 내려간다 */
+.empty-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; padding: 1.25rem; }
+.empty-row > .art-draw { flex: none; }
+.empty-row .empty-t { font-size: 1rem; }
+.empty-row .empty-d { max-width: 34rem; text-wrap: pretty; }
+.empty-row > .empty-a { margin: 0; justify-content: flex-start; }
 
 .sec-n { font-size: 0.9333rem; line-height: 1.5; font-weight: 500; color: rgb(var(--c-fg-muted)); }
 .sec-n b { margin-left: 0.5rem; font-weight: 600; color: rgb(var(--c-danger)); }
@@ -2519,6 +2525,7 @@ small[data-tuck] { display: none; }
 .ws-id h1 { font-size: 1.3333rem; line-height: 1.35; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg-strong)); }
 .ws-id h1 > button { margin-left: 0.45rem; vertical-align: -0.1em; color: rgb(var(--c-fg-subtle)); }
 .ws-id p { margin-top: 0.1rem; font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); }
+.ws-id p.ws-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.625rem; } /* 4.52.0: 트랙 · 병목 표시를 한 줄에 */
 .ws-id > .btn-quiet { flex-shrink: 0; margin: -0.35rem -0.6rem 0 -0.35rem; }
 .ws-seen { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; font-size: 0.8667rem; color: rgb(var(--c-fg-secondary)); }
 .ws-seen:empty { display: none; }
@@ -2919,3 +2926,6 @@ label.duty-row:active { background-color: rgb(var(--c-surface-press)); }
   .optical-push.h-9 { width: 44px; height: 44px; }
   .input, .disclose-btn { min-height: 44px; }
 }
+
+/* 4.52.0: 데스크 오른쪽 열(참여 과제 GPS · AI 작업함)이 화면보다 짧으면 위에 붙어 따라온다(components/DeskNow.tsx) */
+@media (min-width: 768px) { .desk-side[data-stick] { position: sticky; top: 1.5rem; align-self: start; } }

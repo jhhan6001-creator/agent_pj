@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.52.0 · 레이아웃 2단계 · Claude Code · 5094917(#133) 위 · claude/platform-4520-layout-stage2
+
+근거: 「RD-AX 레이아웃·가독성·디테일 검토」 2단계. 작업실 탭 주 5 + 도구 4, 분할 창 아이콘 사이드바, 사이드바 하단 한 줄, 빈 개요서 한 줄, 휴대폰 병목 배지, 데스크 오른쪽 열 따라오기. 서버 · DB 변경 없음.
+
+자동: `tests/test_platform_4520_layout_stage2.py` 4건, 전체 pytest 통과, 디자인 검사 통과, 조작 검사 실패 5건(main 과 같은 5건). 실제 Chromium 960 · 1440px 에서 아이콘 사이드바 · 이름표 · 도구 묶음 · 오른쪽 열 따라오기를 확인했다.
+
+미검증: 실제 Windows 분할 창, 화면 낭독기에서 아이콘 사이드바 이름 읽기, 팀원 사용감. 다음 행동: 배포 뒤 960px 창에서 사이드바 아이콘에 마우스를 올려 이름표를 보고, 과제 하나에서 「도구」 묶음 탭을 눌러 본다.
+
 ## Platform 4.51.0 · 현황 홈 마우스 반응 · 살아 있는 AX 코파일럿 · Claude Code · b7db936(#132) 위 · claude/platform-4510-home-motion
 
 [ADR 058](adr/058-rare-moment-motion.md) 보완 2. 새 파일 `styles/motion-hover.css` · `styles/copilot-alive.css` · `lib/scramble.ts` · `lib/copilotLife.ts` · `components/Scramble.tsx`. 서버 · DB 변경 없음, 새 라이브러리 없음. 효과 3종(Rectangle out · Wobble bottom · Text scramble)은 원본 코드가 가입해야 보여 설명을 기준으로 직접 만들었다.

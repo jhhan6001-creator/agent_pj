@@ -76,10 +76,18 @@ export function PageHeader({ title, desc, right, padded = false, hideRule = fals
 
 /** 빈 화면 한 가지 모양(4.30.0): 그림 → (제목) → 무엇이 비었고 어떻게 채우는지 한 문장 → 바로 할 수 있는 단추.
  *  art 는 선화 12종(EmptyArt.tsx). compact 는 카드 안처럼 낮은 자리 */
-export function Empty({ children, art, title, action, compact = false }: {
-  children: ReactNode; art?: EmptyArtKind; title?: ReactNode; action?: ReactNode; compact?: boolean;
+/** row: 넓은 판 안의 빈 자리를 한 줄로(그림 · 글 · 다음 행동). 4.52.0 */
+export function Empty({ children, art, title, action, compact = false, row = false }: {
+  children: ReactNode; art?: EmptyArtKind; title?: ReactNode; action?: ReactNode; compact?: boolean; row?: boolean;
 }) {
   const Art = art ? EMPTY_ART[art] : null;
+  if (row) return (
+    <div className="empty-row">
+      {Art && <Art size={64} />}
+      <div className="min-w-0 flex-1">{title && <p className="empty-t">{line(title)}</p>}<div className="empty-d">{line(children)}</div></div>
+      {action && <div className="empty-a">{action}</div>}
+    </div>
+  );
   return (
     <div className="empty" data-compact={compact || undefined}>
       {Art && <Art size={compact ? 96 : 128} />}

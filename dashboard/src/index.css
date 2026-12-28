@@ -634,6 +634,10 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
 .page-tab { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; padding: 10px 0 11px;
   font-size: 0.9333rem; font-weight: 500; color: rgb(var(--c-fg-muted)); transition: color var(--dur-hover) ease; }
 .page-tab[aria-selected="true"] { font-weight: 600; color: rgb(var(--c-fg-strong)); }
+/* 4.52.0: 「도구」 묶음. 얇은 세로선과 작은 이름 뒤에 한 단계 작은 탭으로 놓아 주 탭이 먼저 읽힌다 */
+.page-tab-sep { display: inline-flex; align-self: center; align-items: center; gap: 0.5rem; padding-left: 0.25rem; font-size: 0.8rem; font-weight: 600; color: rgb(var(--c-fg-subtle)); white-space: nowrap; }
+.page-tab-sep::before { content: ""; width: 1px; height: 1rem; background: rgb(var(--c-line)); margin-right: 0.25rem; }
+.page-tab[data-group="tool"] { font-size: 0.8667rem; }
 /* 4.19.0: 밑줄은 줄마다 하나. 바로 옆 탭으로 옮길 때만 200ms(data-slide), 폭 · 자리는 PageTabs 가 잰다 */
 .page-tab-bar { position: absolute; left: 0; bottom: 0; width: 100px; height: 2px; transform-origin: 0 0; border-radius: var(--radius-mark); background: rgb(var(--c-accent-line)); pointer-events: none; }
 .page-tab-bar[data-slide="true"] { transition: transform var(--dur-tab) var(--ease-in-out); }
@@ -661,3 +665,36 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
 @media (hover: hover) and (pointer: fine) { .page-tab:not([aria-selected="true"]):hover { color: rgb(var(--c-fg)); } }
 .page-tab:disabled { color: rgb(var(--c-fg-disabled)); }
 .page-tab-count { border-radius: var(--radius-round); padding: 0 0.4rem; font-size: 0.8rem; font-weight: 600; background: rgb(var(--c-accent-soft)); color: rgb(var(--c-accent)); }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   4.52.0 · 분할 창(768 ~ 1023px)의 아이콘 사이드바: 폭 4.5rem. 이름은 화면에서만 감추고(읽어 주는 이름은 그대로),
+   마우스를 올리면 오른쪽에 이름표가 뜬다. 1024px 이상과 휴대폰은 그대로다.
+   ════════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .app-sidebar { width: 4.5rem !important; }
+  .app-sidebar .nav-label, .app-sidebar .brand-nameplate-title, .app-sidebar .side-brand > img,
+  .app-sidebar .side-account > button:first-child > span:not(:first-child),
+  .app-sidebar .side-account > button:last-child > :not(.led),
+  .app-sidebar .ai-lane > span, .app-sidebar .side-foot > :not(:last-child) {
+    position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .app-sidebar .side-brand { align-items: center; padding-inline: 0.5rem; }
+  .app-sidebar .side-account { margin-inline: 0.5rem; }
+  .app-sidebar .side-account > button { justify-content: center; padding-inline: 0; }
+  .app-sidebar .side-foot { display: none; } /* 판본 · 시계는 넓은 창과 내 설정에서 본다 */
+  .app-sidebar [data-nav-row] > .nav-label ~ span:not(.nav-count) { display: none; } /* 내 AI 공급자 표시 등 꼬리 표시 */
+  .app-sidebar [data-nav-row] { justify-content: center; padding-inline: 0; gap: 0; }
+  .app-sidebar [data-nav-row] .nav-count { position: absolute; top: 0.125rem; right: 0.25rem; font-size: 0.8rem; }
+  .app-sidebar [data-nav-row] > svg + * + svg { display: none; } /* 잠금 표시는 이름표에 맡긴다 */
+  .app-sidebar .side-projects > div:not([role]) { justify-content: center; padding-inline: 0; }
+  .app-sidebar .ai-lane { justify-content: center; }
+  /* 이름표: 손을 대거나 키보드로 고르면 오른쪽에 뜬다 */
+  .app-sidebar [data-tip]::after {
+    content: attr(data-tip); position: absolute; left: calc(100% + 0.5rem); top: 50%; translate: 0 -50%; z-index: theme("zIndex.popover");
+    padding: 0.25rem 0.625rem; border-radius: var(--radius-chip); white-space: nowrap; pointer-events: none;
+    font-size: 0.8667rem; font-weight: 500; color: rgb(var(--c-surface)); background: rgb(var(--c-fg-strong)); box-shadow: var(--shadow-e2);
+    opacity: 0; transition: opacity var(--dur-menu-out) var(--ease-out);
+  }
+  .app-sidebar [data-tip]:is(:hover, :focus-visible)::after { opacity: 1; transition-duration: var(--dur-menu-in); }
+  .app-sidebar .side-groups { overflow: visible; } /* 과제 줄은 목록이 스크롤되므로 이름표 대신 줄의 title 을 쓴다 */
+}

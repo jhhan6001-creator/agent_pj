@@ -20,7 +20,6 @@ import MobileAppShell from "./MobileAppShell";
 import { BottleneckMark } from "../components/Glyphs";
 import { AiDock } from "../components/AiSignals";
 import { NavGroup, linkTo } from "../components/NavGroup";
-import { SegChoice } from "../components/SegTabs";
 
 // 1.24.0: projects = 모바일 「과제」 탭 (데스크톱에서는 현황 홈으로 넘긴다)
 export type Route = { page: "home" } | { page: "projects" } | { page: "urgent" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
@@ -104,7 +103,7 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
       className={`group relative flex min-h-[2.4rem] w-full items-center gap-2 rounded-lg py-1 pl-2.5 pr-2 text-left text-t4-sub transition-colors duration-hover ${
         active ? "font-semibold text-fg-strong" : "text-fg-secondary hover:bg-overlay/[0.035] hover:text-fg-strong"}`}>
       <ProjectFace p={p} size={26} hollow={hollow} />
-      <span className="line-clamp-2 min-w-0 flex-1 break-keep leading-snug">{p.project_name}</span>
+      <span className="nav-label line-clamp-2 min-w-0 flex-1 break-keep leading-snug">{p.project_name}</span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
     </a>
   );
@@ -115,8 +114,8 @@ function GroupLabel({ children, count, first = false }: { children: ReactNode; c
   const { ready } = useProjects();
   return (
     <div className={`flex items-center gap-1.5 px-2.5 pb-1.5 text-t5 ${first ? "pt-0.5" : "mt-2.5 border-t border-line pt-3"}`}>
-      <span className="font-semibold text-fg-muted">{children}</span>
-      <span className="num text-fg-muted">{count || (ready ? "없음" : "")}</span>
+      <span className="nav-label font-semibold text-fg-muted">{children}</span>
+      <span className="nav-label num text-fg-muted">{count || (ready ? "없음" : "")}</span>
     </div>
   );
 }
@@ -137,7 +136,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   const isLead = can("manage_rules") || can("manage_users_permissions");
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const incubating = projects.filter((p) => p.lifecycle_stage === "IDEA"); // v0.8 아이디어방
-  const [font, setFont] = useFontSize();
+  useFontSize(); // 저장된 글자 크기를 화면 전체에 붙인다(고르는 곳은 내 설정 › 화면)
   // 4.51.0: 과제 목록 아래에 더 있을 때만 끝을 흐린다(motion-hover.css 9절)
   const sideList = useRef<HTMLDivElement>(null);
   const sideMore = () => { const el = sideList.current; if (el) el.toggleAttribute("data-more", el.scrollHeight - el.clientHeight - el.scrollTop > 2); };
@@ -177,11 +176,11 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     const on = isOn(r);
     const b = badge(r.page);
     return (
-      <a key={label} {...linkTo(routeToHash(r), () => go(r))} data-nav-row={r.page} aria-current={on ? "page" : undefined}
+      <a key={label} {...linkTo(routeToHash(r), () => go(r))} data-nav-row={r.page} data-tip={label} aria-current={on ? "page" : undefined}
         className={`group relative flex min-h-[2.4rem] w-full items-center gap-3 rounded-lg px-3 text-t3 transition-colors duration-hover ${
           on ? "font-semibold text-fg-strong" : "font-medium text-fg-secondary hover:bg-overlay/[0.04] hover:text-fg-strong"}`}>
         <Icon className={`relative h-[18px] w-[18px] shrink-0 group-active:opacity-60 ${on ? "text-accent-icon" : "text-fg-muted group-hover:text-fg-secondary"}`} strokeWidth={1.75} aria-hidden />
-        <span className="relative flex-1 text-left">{label}</span>
+        <span className="nav-label relative flex-1 text-left">{label}</span>
         {/* 이름 칸이 남는 폭을 모두 쓰므로 숫자 자릿수가 바뀌어도 이름이 밀리지 않는다 */}
         {b && <span title={b.title} className={`nav-count num relative ${b.red ? "text-danger" : "text-warn"}`}>
           <span className="sr-only">{b.title}</span><span aria-hidden>{b.n > 99 ? "99+" : b.n}</span></span>}
@@ -196,7 +195,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     <div className="min-h-app flex bg-canvas text-fg">
       <aside className="app-sidebar h-app sticky top-0 flex w-[16.5rem] max-lg:w-[14rem] shrink-0 flex-col border-r border-line bg-sidebar">
         {/* 4.26.0: 회사 로고를 맨 위에 크게(이전 14px 높이 · 명판 아래). 4.30.0: 아래 한 줄은 AX 글자 표시와 팀 이름 */}
-        <div className="flex flex-col gap-2 px-3 pb-2.5 pt-3">
+        <div className="side-brand flex flex-col gap-2 px-3 pb-2.5 pt-3">
           <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="h-auto w-[200px] max-w-full" draggable={false} />
           <BrandNameplate onClick={() => go({ page: "home" })} />
         </div>
@@ -224,15 +223,11 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
           </div>
         </nav>
         <AiDock open={(id) => go({ page: "project", id })} office={() => go({ page: "office" })} />
-        {/* 하단: 글자 크기 · 시계 → 버전 (4.29.0: 사용자 줄은 위 계정 칸으로, 4.30.0: 내 AI 상태는 「내 AI 연결」 줄로) */}
-        <div className="space-y-1.5 border-t border-line px-3 py-2.5 text-sm">
-          <div className="flex items-center gap-2 px-1">
-            <span className="text-fg-muted max-lg:hidden" aria-hidden>글자</span>
-            <SegChoice label="글자 크기" size="sm" value={font === "large" ? "large" : "base"} onChange={setFont} items={[{ id: "base", label: "기본" }, { id: "large", label: "크게" }]} />
-            <span className="ml-auto"><SeoulClock /></span>
-          </div>
-          {health?.version && <div className="px-1 text-meta text-fg-muted" title={health.build || undefined}>
-            Platform v{health.platform_version || health.version}{health.engine_version && ` · Engine v${health.engine_version}`}{health.mock && <span title="모의 LLM으로 실행 중"> · 모의</span>}</div>}
+        {/* 4.52.0: 하단은 한 줄. 판본(왼쪽) · 서울 시계(오른쪽). 글자 크기는 「내 설정 › 화면」에 있다 */}
+        <div className="side-foot flex items-center gap-2 border-t border-line px-4 py-2.5 text-meta text-fg-muted">
+          {health?.version && <span className="num min-w-0 truncate" title={`Platform v${health.platform_version || health.version}${health.engine_version ? ` · Engine v${health.engine_version}` : ""}${health.build ? ` · ${health.build}` : ""}`}>
+            v{health.platform_version || health.version}{health.mock && <span title="모의 LLM으로 실행 중"> · 모의</span>}</span>}
+          <span className="ml-auto shrink-0"><SeoulClock /></span>
         </div>
       </aside>
       <main className="min-w-0 flex-1 pb-32">{/* 아래 여백: 오른쪽 아래 AI 단추(바닥에서 최대 40px + 높이 60px)가 마지막 줄의 단추를 가리지 않게 (4.49.0: 96 → 128px) */}

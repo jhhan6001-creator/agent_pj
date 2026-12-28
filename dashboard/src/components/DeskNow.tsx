@@ -155,12 +155,21 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
   );
   const gpsBox = gps && <div ref={gpsRef}>{gps}</div>;
   const side = trayFirst ? <>{tray}{gpsBox}</> : <>{gpsBox}{tray}</>;
+  // 4.52.0: PC 에서 오른쪽 열이 화면보다 짧으면 내려 읽는 동안 위에 붙어 있게 한다(긴 「지금 할 일」 옆의 빈 자리를 없앤다)
+  const sideRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sideRef.current; if (!el || mobile) return;
+    const fit = () => el.toggleAttribute("data-stick", el.offsetHeight + 48 < window.innerHeight);
+    fit();
+    const ro = new ResizeObserver(fit); ro.observe(el); window.addEventListener("resize", fit);
+    return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
+  }, [mobile, !!gps, !!tray]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section aria-label="내 업무 데스크" className="desk-next" data-running={running || undefined}>
       <div className="desk-next-cols" data-single={!gps && !tray ? "" : undefined}>
         <div className="min-w-0">{now}</div>
-        {(gps || tray) && <div className="min-w-0 space-y-6 max-md:space-y-4">{side}</div>}
+        {(gps || tray) && <div ref={sideRef} className="desk-side min-w-0 space-y-6 max-md:space-y-4">{side}</div>}
       </div>
     </section>
   );
