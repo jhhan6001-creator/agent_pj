@@ -172,7 +172,7 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
                 )}
               </div>
             </div>
-            <p className="mt-3 text-balance break-keep text-center text-t5 text-fg-muted">
+            <p className="mt-3 text-balance break-keep text-center text-t4-sub text-fg-muted">
               <span className="block">카드를 오른쪽으로 밀면 {labels(card)[1]}, 왼쪽으로 밀면 {labels(card)[0]}.</span> <span className="block">처리한 뒤 5초 안에 되돌릴 수 있습니다.</span></p>
           </div>
         ) : (

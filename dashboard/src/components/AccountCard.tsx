@@ -240,8 +240,8 @@ function AccountPhotoControls({ hasPhoto }: { hasPhoto: boolean }) {
           {hasPhoto && <button type="button" className="btn-ghost" disabled={busy} onClick={() => void apply()}>기본 아이콘으로</button>}
         </>}
       </div>
-      {error && <p role="alert" className="text-t5 text-danger">{error}</p>}
-      {message && <p role="status" className="text-t5 text-fg-secondary">{message}</p>}
+      {error && <p role="alert" className="text-t4-sub text-danger">{error}</p>}
+      {message && <p role="status" className="text-t4-sub text-fg-secondary">{message}</p>}
     </div>
   );
 }
@@ -268,7 +268,7 @@ export function AccountPanel({ go }: { go: Go }) {
       </dl>
       {me?.active && !me.preview && <AccountPhotoControls key={account.email} hasPhoto={!!account.avatarSha} />}
       <div className="flex w-full flex-wrap items-center gap-2 border-t border-line pt-4">
-        <p className="min-w-0 flex-1 basis-64 break-keep text-t5 text-fg-muted">여기서 한 일은 이 이름으로 변경 이력에 남습니다. 이름과 역할은 팀장이 지식·기준 관리에서 바꿉니다.</p>
+        <p className="min-w-0 flex-1 basis-64 break-keep text-t4-sub text-fg-muted">여기서 한 일은 이 이름으로 변경 이력에 남습니다. 이름과 역할은 팀장이 지식·기준 관리에서 바꿉니다.</p>
         {can("view_team_pulse") && <button type="button" className="btn-ghost" onClick={() => go({ page: "history", by: "me" })}><IconHistory className="h-4 w-4" aria-hidden />내 작업 이력</button>}
         {account.canLogout && <a className="btn-ghost" href={LOGOUT}><LogOut className="h-4 w-4" aria-hidden />다른 계정으로 로그인</a>}
       </div>

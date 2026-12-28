@@ -30,7 +30,7 @@ export default function AiPulseBanner({ title, detail = "", live = "", since, st
         <span className="flex h-8 w-8 shrink-0 items-center justify-center" aria-hidden><EngineGlyph size={28} /></span>
         <div role="status" className="min-w-0 flex-1 break-keep">
           <p className="text-t4 font-semibold text-fg-strong">{title}</p>
-          {(live || detail) && <p className="text-t5 text-fg-muted">{live || detail}</p>}
+          {(live || detail) && <p className="text-t4-sub text-fg-muted">{live || detail}</p>}
           {!!steps?.length && (
             <ol className="ai-steps">
               {steps.map(([label, st]) => <li key={label} data-state={st}>{st === "done" && <Check className="optical-step-done h-3.5 w-3.5" aria-label="끝남" />}{label}</li>)}

@@ -56,15 +56,15 @@ def test_office_hit_target_24():
     assert "min-width: 24px" in rule and "min-height: 24px" in rule
 
 
-# ④ 관리자 콘솔: PageTabs → SubNav → 분할 선택(세 겹 SegTabs 없음)
+# ④ 관리자 콘솔: 4.53.0 부터 왼쪽 목록(SubNav) 한 겹 → 분할 선택(세 겹 SegTabs 없음). 대기함은 목록의 첫 구역
 def test_admin_console_three_levels():
     page = read("pages/PipelineImprovePage.tsx")
-    assert "<PageTabs" in page and 'label="지식·기준 관리 구역"' in page
+    assert "<PageTabs" not in page and "inbox={seen ? { count: waiting, view: inboxView } : undefined}" in page
     assert "반영 후 되돌릴 수 없음" in page
-    # KPI 는 대기함 구역에서만
-    assert 'cur === "inbox" && kpis' in page
+    # KPI 는 대기함 구역에서만(대기함 화면 안에 있다)
+    assert page.index("const inboxView") < page.index("{kpis && (") < page.index("<AdminConsole")
     console = read("pages/AdminConsole.tsx")
-    assert "<SubNav" in console and "<SegTabs" not in console
+    assert "<SubNav" in console and 'label="지식·기준 관리 구역"' in console and "<SegTabs" not in console
     assert "(팀장 전용)" not in console and "locked: true" in console
     sub = read("components/SubNav.tsx")
     assert "<IconLock" in sub and "팀장 전용" in sub  # 4.30.0: AX 아이콘

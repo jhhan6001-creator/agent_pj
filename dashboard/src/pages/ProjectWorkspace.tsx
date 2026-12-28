@@ -470,7 +470,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {thumbBar && (
         <div className="glass-thin fixed inset-x-0 z-dock border-t border-line px-3 py-2" style={{ bottom: "var(--tabbar-h)" }}
           ref={(el) => { if (el) document.documentElement.dataset.thumbbar = "1"; else delete document.documentElement.dataset.thumbbar; }}>
-          <p className="mb-1.5 text-t5 text-fg-secondary"><Word tone="danger" shape="stop" className="mr-1.5">{gateWord(gateKind)}</Word>{gateText(gateKind)}</p>
+          <p className="mb-1.5 text-t4-sub text-fg-secondary"><Word tone="danger" shape="stop" className="mr-1.5">{gateWord(gateKind)}</Word>{gateText(gateKind)}</p>
           {asked ? <button className="btn-primary w-full justify-center" onClick={() => setSheet("answer")}><IconComment className="h-4 w-4" />질문에 답하기</button> : (
             <div className="grid grid-cols-2 gap-2">
               <button className="btn-ghost justify-center" disabled={gateBusy} onClick={() => setSheet("revise")}><IconEdit className="h-4 w-4" />보완 요청</button>
@@ -488,7 +488,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           <div className="space-y-4 px-4 py-4 text-t4-sub">
             <TrackStepper vertical flow={flow} selected={selectedStep} onSelect={key => { setMobileStepsOpen(false); chooseStage(key); }} />
             {flow.last_run_status && <p className="last-run-more"><span>최근 지시</span><LastRunText flow={flow} /></p>}
-            {canDesign && !flow.design_ready && flow.design_reason && <p className="text-t5 text-fg-muted">{flow.design_reason}</p>}
+            {canDesign && !flow.design_ready && flow.design_reason && <p className="text-t4-sub text-fg-muted">{flow.design_reason}</p>}
             <button type="button" className="btn-ghost w-full justify-center" onClick={() => { setMobileStepsOpen(false); setSub("flow"); }}>{flow.health?.can_retry ? "실행 이력 · 재시도" : "실행 이력"}</button>
           </div>
         </MobileBottomSheet>
