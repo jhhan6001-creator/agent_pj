@@ -527,6 +527,7 @@ NOT_RECORDED = {
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue""",
     "이미 남긴 일의 알림만 다시 보냄": "retry_notification",
+    "바깥 원천(연구소 일정 시트)을 다시 읽어 스냅샷만 바꿈": "sheet_sync_now",
     "따로 있는 감사 기록 · 원장에 남음": "vault_upload vault_revoke vault_visibility answer_commitment_action check_commitment_action "
                                   "add_project_commitment_event",
     "AI 가 다시 계산하는 업무 성향": "admin_refresh_work_profiles",

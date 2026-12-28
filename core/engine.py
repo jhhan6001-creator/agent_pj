@@ -663,6 +663,27 @@ class Engine:
         self.scheduler.register(Job("notice_flush", "보류 알림 발송", flush_notices, every_minutes=1, days=DAILY,
                                     skip_holidays=False, mandatory=True))
 
+        # Platform 4.41.0 (ADR 053): 연구소 일정 시트 읽기 전용 동기화 + 아침 브리핑
+        from datetime import datetime as _dt, timedelta as _td
+
+        from .morning_briefing import MorningBriefing
+        from .sheet_sync import SheetSchedule
+
+        self.sheet = SheetSchedule(settings.db_path, key_file=settings.google_service_account_file,
+                                   sheet_id=settings.lab_schedule_sheet_id)
+        self.briefing = MorningBriefing(self)
+        self.channel_poster: Any = None  # Slack 어댑터가 채운다: (channel, text, blocks) → {"ok", "ts"}
+        brief_at = parse_hhmm(settings.briefing_time, "09:00")
+        sync_at = (_dt.combine(_dt(2000, 1, 3).date(), brief_at) - _td(minutes=settings.sheet_sync_lead_minutes)).time()
+
+        async def sync_sheet(now: Any) -> str:
+            res = await self.sheet.sync(self.briefing.team_names())
+            return "건너뜀 · " + res["reason"] if not res["ok"] else " · ".join(f"{k} {v}" for k, v in res["counts"].items())
+
+        self.scheduler.register(Job("sheet_sync", "연구소 일정 시트 읽기", sync_sheet, at=sync_at, catch_up_minutes=60))
+        self.scheduler.register(Job("morning_briefing", "아침 브리핑", self.briefing.run, at=brief_at,
+                                    catch_up_minutes=90))
+
     async def close(self) -> None:
         await self.drain_background(timeout=5.0)
         if getattr(self, "scheduler", None) is not None:

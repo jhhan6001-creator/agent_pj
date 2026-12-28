@@ -320,12 +320,16 @@ class SlackAdapter:
         self._progress_msgs: dict[tuple[str, str], _Progress] = {}  # v0.61: 중단 버튼이 달린 진행 메시지
         self.engine.alert_fn = self.alert_leads  # v0.61: 일일 비용 차단기 → 팀장 DM
         self.engine.dm_sender = self.dm_blocks   # 4.40.0: 개인 DM 정책 대기열이 이 함수로 보낸다
+        self.engine.channel_poster = self.post_channel  # 4.41.0: 아침 브리핑 전용 채널 게시
         self.bridge = SlackBridge(self)
         self.spark = SlackSpark(self)
         self._register()
         from .slack_assistant import SlackAssistant
         self.assistant = SlackAssistant(self)
         self.assistant.register()
+        from .slack_briefing import SlackBriefing
+        self.briefing = SlackBriefing(self)  # 4.41.0: 브리핑 DM 의 완료 처리 · 기한 미루기
+        self.briefing.register()
 
     def _progress(self, client: Any, channel: str, thread_ts: str) -> "_Progress":
         return _Progress(client, channel, thread_ts, self._progress_msgs)
@@ -370,6 +374,20 @@ class SlackAdapter:
             return {"ok": True, "channel": resp.get("channel", ""), "ts": resp.get("ts", "")}
         except Exception as exc:  # noqa: BLE001
             log.warning("팀원 DM 실패: %s", slack_user_id, exc_info=True)
+            return {"ok": False, "error": str(exc)[:300] or exc.__class__.__name__}
+
+    async def post_channel(self, channel: str, text: str, blocks: Optional[list[dict[str, Any]]] = None
+                           ) -> dict[str, Any]:
+        """4.41.0: 브리핑 전용 채널 게시. 외부와 공유된 채널이나 봇이 없는 채널에는 올리지 않는다."""
+        status = await self.channel_status(channel)
+        if not status["ok"]:
+            return {"ok": False, "error": status.get("reason", "채널 확인 필요")}
+        try:
+            resp = await self.app.client.chat_postMessage(channel=channel, text=text[:3000], blocks=blocks,
+                                                          unfurl_links=False, unfurl_media=False)
+            return {"ok": True, "channel": resp.get("channel", channel), "ts": resp.get("ts", "")}
+        except Exception as exc:  # noqa: BLE001
+            log.warning("브리핑 채널 게시 실패: %s", channel, exc_info=True)
             return {"ok": False, "error": str(exc)[:300] or exc.__class__.__name__}
 
     async def update_message(self, channel: str, ts: str, text: str,

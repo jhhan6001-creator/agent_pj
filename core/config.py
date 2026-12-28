@@ -102,6 +102,10 @@ class Settings:
     notify_quiet_end: str = "08:00"           # 조용한 시간 끝 = 보류 알림 발송 시각
     notify_daily_cap: int = 8                 # 정기 발송을 뺀 개인 DM 하루 상한 (0 = 끔)
     notify_bundle_minutes: int = 30           # 같은 사람 · 과제 · 종류 알림을 묶는 시간
+    # ---- Platform 4.41.0: 연구소 일정 시트 읽기 전용 동기화 (ADR 053) ----
+    google_service_account_file: str = ""     # 읽기 전용 서비스 계정 키(JSON) 경로. 서버 PC 에만 둔다
+    lab_schedule_sheet_id: str = ""           # Google Sheet 「이지템 연구소」 ID
+    sheet_sync_lead_minutes: int = 20         # 브리핑 몇 분 전에 시트를 읽을지
     api_keys: dict[Provider, str] = field(default_factory=dict)
     models: dict[Provider, str] = field(default_factory=lambda: dict(DEFAULT_MODELS))
     reviewer_models: dict[Provider, str] = field(default_factory=dict)
@@ -386,6 +390,9 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         notify_quiet_end=_env("NOTIFY_QUIET_END", "08:00").strip() or "08:00",
         notify_daily_cap=max(0, int(_env("NOTIFY_DAILY_CAP", "8") or 8)),
         notify_bundle_minutes=max(0, int(_env("NOTIFY_BUNDLE_MINUTES", "30") or 30)),
+        google_service_account_file=_env("GOOGLE_SERVICE_ACCOUNT_FILE").strip(),
+        lab_schedule_sheet_id=_env("LAB_SCHEDULE_SHEET_ID").strip(),
+        sheet_sync_lead_minutes=max(1, int(_env("SHEET_SYNC_LEAD_MINUTES", "20") or 20)),
         api_keys={p: _env(_KEY_ENV[p]) for p in PROVIDERS},
         models=models,
         reviewer_models=reviewer_models,
