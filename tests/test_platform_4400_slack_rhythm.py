@@ -109,7 +109,7 @@ def test_time_helpers():
 def test_settings_default_keeps_scheduler_off_in_tests(settings):
     engine = make_engine(settings)
     assert engine.scheduler.enabled is False
-    assert [j["job_id"] for j in engine.scheduler.status()] == ["notice_flush"]
+    assert [j["job_id"] for j in engine.scheduler.status()][0] == "notice_flush"
 
 
 # ================================================================ 2. 개인 DM 정책

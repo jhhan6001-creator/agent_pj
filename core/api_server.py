@@ -18,7 +18,7 @@ import hmac
 import logging
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional, Protocol
 from urllib.parse import quote
@@ -2222,7 +2222,30 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         since = datetime.now(timezone.utc) - timedelta(days=7)
         return {"enabled": sched.enabled, "running": sched._task is not None and not sched._task.done(),
                 "jobs": sched.status(), "notices_7d": engine.notices.stats(since),
-                "briefing_channel_id": settings.slack_briefing_channel_id}
+                "briefing_channel_id": settings.slack_briefing_channel_id, "sheet": engine.sheet.state()}
+
+    @app.post("/api/admin/sheet-sync", dependencies=[Depends(need("manage_users_permissions"))])
+    async def sheet_sync_now() -> dict[str, Any]:
+        """4.41.0: 연구소 일정 시트를 지금 다시 읽는다 (읽기 전용 · 시트는 바꾸지 않음)."""
+        res = await engine.sheet.sync(engine.briefing.team_names())
+        return {**res, "sheet": engine.sheet.state()}
+
+    @app.get("/api/admin/briefing/preview", dependencies=[Depends(need("manage_users_permissions"))])
+    async def briefing_preview(request: Request, email: str = "", day: str = "") -> dict[str, Any]:
+        """4.41.0: 아침 브리핑 미리 보기. 보내지 않고 채널 글과 한 사람의 DM 을 만든다."""
+        try:
+            target_day = date.fromisoformat(day) if day else datetime.now(timezone(timedelta(hours=9))).date()
+        except ValueError as exc:
+            raise HTTPException(400, "day 는 YYYY-MM-DD 입니다.") from exc
+        who = (email or identity(need("manage_users_permissions")(request))).strip().lower()
+        user = ops.get_user(who)
+        if user is None:
+            raise HTTPException(404, "등록된 팀원이 아닙니다.")
+        text, blocks = engine.briefing.team_message(target_day)
+        personal = engine.briefing.personal(user, target_day)
+        return {"day": target_day.isoformat(), "team": {"text": text, "blocks": blocks},
+                "personal": {"text": personal[0], "blocks": personal[1]} if personal else None,
+                "absent": engine.briefing.absent(target_day), "sheet": engine.sheet.state()}
 
     @app.put("/api/admin/scheduler/{job_id}", dependencies=[Depends(need("manage_users_permissions"))])
     async def set_scheduler_job(job_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:

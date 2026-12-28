@@ -1,5 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.41.0 · 09:00 아침 브리핑과 연구소 일정 시트 연동 · Claude Code · 4.40.0(#120) 위 · claude/platform-4410-morning-briefing
+
+[ADR 053](adr/053-lab-sheet-sync-morning-briefing.md). 새 모듈 `core/sheet_sync.py` · `core/morning_briefing.py` · `adapters/slack_briefing.py`, 새 표 `sheet_entries` · `sheet_sync_state`. 정시 작업 `sheet_sync`(08:40) · `morning_briefing`(09:00)을 4.40 스케줄러에 등록했다. #120을 포함하므로 #120 다음에 병합한다.
+
+시트 파서는 실제 「이지템 연구소」 시트 구조(12월 시트 내용)로 분류를 확인한 뒤, 시험에는 같은 모양의 합성 자료만 넣었다. 확인 중 「해외 출장」이 휴가 낱말로 잘못 분류되는 경우를 찾아 출장을 먼저 보도록 고쳤다.
+
+자동: `tests/test_platform_4410_morning_briefing.py` 14건(합성 시트 · 고정 시계 · 가짜 Google 응답), 전체 pytest는 PR 본문과 CI를 따른다.
+
+미검증: 실제 서비스 계정으로 시트 읽기(팀장 설정 대기), 실제 Slack의 overflow 메뉴 · 기한 미루기 창, 전용 채널 게시. 다음 행동: 서비스 계정 키와 시트 ID를 넣고 `POST /api/admin/sheet-sync` → `GET /api/admin/briefing/preview`로 오늘 브리핑을 확인한 뒤 스케줄러를 켠다. 이어서 4.42(보고 과제 8개 · 담당자 지정 · 목요일 입력 요청)를 진행한다.
+
 ## Platform 4.40.0 · Slack 리듬 공통 기반 · Claude Code · 7320a25(#119) 위 · claude/platform-4400-slack-rhythm
 
 팀장이 확정한 [Platform 4.4 계획안](https://claude.ai/artifact/UteY2ciNbZdKiLhBCkF9xB)의 첫 단계(4.40, 계획안 PR1~PR3를 한 PR로 묶음). [ADR 052](adr/052-slack-rhythm-scheduler-notices.md). 새 모듈 `core/scheduler.py` · `core/personal_notices.py` · `core/slack_blocks.py` · `core/slack_mapping.py`, 새 표 `scheduled_runs` · `scheduler_jobs` · `personal_notices` · `notify_prefs`. `notify_person`의 Slack DM 경로가 정책 대기열로 바뀌었다. Engine 4.11.0 · Connect 0.13.0 유지, 대시보드 화면 변경 없음(버전 숫자만).
