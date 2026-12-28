@@ -5,7 +5,7 @@ const IDEA = "P-SYN-004"; // 발의 단계 과제(합성)
 const COPILOT_BTN = "[data-copilot-open], .mobile-ai-fab button";
 // 4.30.0: 지식·기준 관리 › 관제의 구역 (짧은 이름, 목차에 적힌 말)
 const ADMIN = [["quality", "코파일럿 품질"], ["monitor", "시스템 관제"], ["providers", "AI 연결 현황"], ["rag", "지식창고"], ["cost", "API 비용"], ["access", "팀원 · 권한 설정"], ["vault", "사내 기준 자료실"], ["toolchain", "공학 툴체인"]];
-const tab = (name) => ({ selector: `[role=tab]:has-text("${name}")`, wait: 700 });
+const tab = (name) => ({ projectView: name, wait: 700 });
 const DOC = [tab("목표 · 입력자료 · 산출물"), { selector: ".shelf button:has-text('정전류 구동 회로')", wait: 700 }]; // 휴대폰: 산출물을 시트로 연다
 // 4.30.0: 공학 탭 세 개와 자료가 쌓였을 때의 화면. PC · 휴대폰이 같은 목록을 쓴다
 const FULL = [
@@ -35,14 +35,14 @@ export const SCREENS = {
     { name: "team-grid", hash: "home", steps: [{ click: "팀 전체 현황" }, { selector: "main button:has-text('그림')" }] },
     { name: "account", hash: "home", steps: [{ selector: "aside button[aria-haspopup=dialog]", wait: 400 }] },
     { name: "history", hash: "history" },
-    { name: "ws-history", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("변경 이력")` }] },
+    { name: "ws-history", hash: `p/${P}`, steps: [tab("변경 이력")] },
     { name: "thumb", hash: `p/${P}`, steps: [{ selector: "main button[aria-label*='썸네일']", wait: 400 }] },
     { name: "ws-brief", hash: `p/${P}` },
-    { name: "ws-plan", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("과제 계획")` }] },
-    { name: "ws-spec", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("목표 · 입력자료 · 산출물")` }] },
-    { name: "ws-files", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("세부 산출물")` }] },
-    { name: "ws-flow", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("AI 분석 흐름도")` }] },
-    { name: "files-many", hash: `p/${P}`, scenario: "results", steps: [{ selector: `[role=tab]:has-text("세부 산출물")` }] }, // 4.30.0: 산출물 · 근거 · 긴급업무가 쌓인 팀
+    { name: "ws-plan", hash: `p/${P}`, steps: [tab("과제 계획")] },
+    { name: "ws-spec", hash: `p/${P}`, steps: [tab("목표 · 입력자료 · 산출물")] },
+    { name: "ws-files", hash: `p/${P}`, steps: [tab("세부 산출물")] },
+    { name: "ws-flow", hash: `p/${P}`, steps: [tab("AI 분석 흐름도")] },
+    { name: "files-many", hash: `p/${P}`, scenario: "results", steps: [tab("세부 산출물")] }, // 4.30.0: 산출물 · 근거 · 긴급업무가 쌓인 팀
     { name: "idea", hash: `p/${IDEA}` },
     { name: "research", hash: "research" },
     { name: "research-many", hash: "research", scenario: "results" },
@@ -79,13 +79,13 @@ export const SCREENS = {
     { name: "projects", hash: "projects" },
     { name: "account", hash: "home", steps: [{ selector: "header [aria-label^='내 계정']", wait: 700 }] },
     { name: "history", hash: "history" },
-    { name: "ws-history", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("변경 이력")` }] },
+    { name: "ws-history", hash: `p/${P}`, steps: [tab("변경 이력")] },
     { name: "ws-brief", hash: `p/${P}` },
-    { name: "ws-plan", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("과제 계획")` }] },
-    { name: "ws-spec", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("목표 · 입력자료 · 산출물")` }] },
-    { name: "ws-files", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("세부 산출물")` }] },
-    { name: "ws-flow", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("AI 분석 흐름도")` }] },
-    { name: "files-many", hash: `p/${P}`, scenario: "results", steps: [{ selector: `[role=tab]:has-text("세부 산출물")` }] },
+    { name: "ws-plan", hash: `p/${P}`, steps: [tab("과제 계획")] },
+    { name: "ws-spec", hash: `p/${P}`, steps: [tab("목표 · 입력자료 · 산출물")] },
+    { name: "ws-files", hash: `p/${P}`, steps: [tab("세부 산출물")] },
+    { name: "ws-flow", hash: `p/${P}`, steps: [tab("AI 분석 흐름도")] },
+    { name: "files-many", hash: `p/${P}`, scenario: "results", steps: [tab("세부 산출물")] },
     { name: "idea", hash: `p/${IDEA}` },
     { name: "research", hash: "research" },
     { name: "research-many", hash: "research", scenario: "results" },

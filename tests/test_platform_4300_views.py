@@ -93,6 +93,26 @@ def test_red_means_stopped_until_a_person_acts():
                     ["승인 대기", "danger"], ["승인 요청", "muted"], ["중단", "muted"]]
 
 
+
+def test_calendar_counts_same_day_and_overnight_events():
+    events = [
+        {"id": "review", "start": "2026-12-21T09:00:00", "end": "2026-12-21T09:30:00", "allDay": False},
+        {"id": "overnight", "start": "2026-12-21T23:00:00", "end": "2026-12-22T00:30:00", "allDay": False},
+        {"id": "all-day", "start": "2026-12-21", "end": "2026-12-22", "allDay": True},
+    ]
+    for event in events:
+        event["extendedProps"] = {"kind": "meeting"}
+    rows = run_screen({"lib/calendar.ts": "agenda, inDay"}, f"""
+      ((items) => {{
+        const p = {{ start: '2026-12-21', end: '2026-12-28' }};
+        return {{
+          firstDay: agenda(items, p, p.start).days[0].items.map((e) => e.id),
+          secondDay: items.filter((e) => inDay(e, '2026-12-22')).map((e) => e.id),
+        }};
+      }})({_js(events)})
+    """)
+    assert rows == {"firstDay": ["all-day", "review", "overnight"], "secondDay": ["overnight"]}
+
 def test_project_status_puts_the_blocking_thing_first():
     rows = [{"busy": True, "signal": "gate_waiting", "latest_run_status": "running"}, {"busy": False, "signal": "gate_waiting", "latest_run_status": "gate"},
             {"busy": False, "signal": "review_rejected", "latest_run_status": "failed"}, {"busy": False, "signal": "review_rejected", "latest_run_status": "completed"},
