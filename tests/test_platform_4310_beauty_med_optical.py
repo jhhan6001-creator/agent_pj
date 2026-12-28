@@ -79,3 +79,6 @@ def test_login_title_rails_hotspots_and_studio_spots_wired():
     motion = read("styles/optical-motion.css")
     for needle in (".auth-caustic-beam", ".light-beam-rule", ".hotspot-row", "@keyframes light-beam-beacon", "prefers-reduced-motion: reduce"):
         assert needle in motion, needle
+    # 4.45.1: 제목 밑줄이 가로 flex 행 안에서 제목 옆 허공에 뜨거나, 할 일의 길(.trail-row)에 분홍 상자가 생기는 회귀를 막는다
+    assert "basis-full" not in read("components/DeskNow.tsx").split('className="trail"')[0]
+    assert ".trail .stop[data-lead] > .trail-row" not in motion.split("@media (forced-colors")[0]

@@ -71,8 +71,8 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
         {total > rows.length && <span className="text-t5 text-fg-muted">먼저 볼 {rows.length}건</span>}
         {(err || changes > 0) && <div className="sec-acts"><NotFresh lost={err} />
           {changes > 0 && <button type="button" className="btn-ghost" onClick={refresh}>변경 <span className="num">{changes}</span>건 반영</button>}</div>}
-        <span className="light-beam-rule basis-full" data-tone={groups[0]?.id === "answer" ? "danger" : running > 0 ? "run" : undefined} aria-hidden="true" />
       </div>
+      <span className="light-beam-rule" data-tone={groups[0]?.id === "answer" ? "danger" : running > 0 ? "run" : undefined} aria-hidden="true" />
       {rows.length === 0 ? (
         <div className="py-4" data-desk="now-empty">
           <p className="text-t3 text-fg-strong">지금 맡은 일이 없습니다</p>

@@ -326,10 +326,10 @@ html[data-hidden] .step[data-state="now"] > .step-n::after {
 .light-beam-rule {
   display: block;
   position: relative;
-  height: 2px;
+  flex: 0 0 100%;
+  height: 1px;
   width: 100%;
-  max-width: 24rem;
-  margin-top: 0.45rem;
+  margin-top: 0.55rem;
   border-radius: var(--radius-round);
   overflow: hidden;
   pointer-events: none;
@@ -338,7 +338,7 @@ html[data-hidden] .step[data-state="now"] > .step-n::after {
   animation: title-rule-draw var(--dur-rule-draw) var(--ease-out) both;
 }
 .light-beam-rule.is-wide {
-  max-width: 34rem;
+  width: 100%;
 }
 .light-beam-rule[data-tone="run"] {
   background: var(--light-title-rule-run);
@@ -461,12 +461,6 @@ html[data-hidden] .step[data-state="now"] > .step-n::after {
 .trail .stop[data-lead] > .trail-dot::after {
   inset: -3px;
 }
-.trail .stop[data-lead] > .trail-dot[data-tone="danger"]::after {
-  border-color: rgb(var(--c-danger-led) / 0.62);
-}
-.trail .stop[data-lead] > .trail-dot[data-tone="warn"]::after {
-  border-color: rgb(var(--c-warn-led) / 0.58);
-}
 .step[data-state="now"] > .step-n {
   position: relative;
 }
@@ -481,40 +475,27 @@ html[data-hidden] .step[data-state="now"] > .step-n::after {
   animation: light-beam-beacon var(--dur-beacon) var(--ease-out) infinite; /* design-lint-disable-line L11: 지금 사람이 처리해야 할 단일 초점 광점(승인 대기·첫 할 일·현재 가입 단계)의 비콘 표시, 모션 감소·오프스크린 시 정지 */
 }
 @keyframes light-beam-beacon {
-  0% { opacity: 0.78; transform: scale(0.88); }
-  75% { opacity: 0; transform: scale(1.68); }
-  100% { opacity: 0; transform: scale(1.68); }
+  0% { opacity: 0.72; transform: scale(0.9); }
+  75% { opacity: 0; transform: scale(1.62); }
+  100% { opacity: 0; transform: scale(1.62); }
 }
 
-/* 내 업무 데스크 1순위 할 일 스튜디오 하이라이트 & 주목 행(AttentionList · 긴급 병목) 표면 강조 */
-.trail .stop[data-lead] > .trail-row {
-  padding-inline: 0.75rem;
-  margin-left: -0.35rem;
-  border-radius: var(--radius-control);
-  background-image: var(--light-hotspot-lead);
-  box-shadow: inset 0 0 0 1px rgb(var(--c-accent-line) / 0.2);
-}
-.trail .stop[data-lead]:has(> .trail-dot[data-tone="danger"]) > .trail-row {
-  background-image: var(--light-hotspot-danger);
-  box-shadow: inset 0 0 0 1px rgb(var(--c-danger-icon) / 0.26);
-}
-.trail .stop[data-lead]:has(> .trail-dot[data-tone="warn"]) > .trail-row {
-  background-image: var(--light-hotspot-warn);
-  box-shadow: inset 0 0 0 1px rgb(var(--c-warn-icon) / 0.26);
-}
-
+/* 할 일의 길(.trail)은 상자를 두르지 않고 흰 실험대 여백을 그대로 쓴다(ADR 050 8절 복원).
+   주목 행(.hotspot-row)도 평소에는 흰 바탕을 유지하고, 포인터를 올렸을 때만 옅은 상태 기운을 비춘다 */
 .hotspot-row {
   position: relative;
   transition: background-color var(--dur-hover) var(--ease-out);
 }
-.hotspot-row[data-tone="danger"] {
-  background-image: var(--light-hotspot-danger);
-}
-.hotspot-row[data-tone="warn"] {
-  background-image: var(--light-hotspot-warn);
-}
-.hotspot-row[data-tone="run"] {
-  background-image: var(--light-hotspot-run);
+@media (hover: hover) and (pointer: fine) {
+  .hotspot-row[data-tone="danger"]:hover {
+    background-image: var(--light-hotspot-danger);
+  }
+  .hotspot-row[data-tone="warn"]:hover {
+    background-image: var(--light-hotspot-warn);
+  }
+  .hotspot-row[data-tone="run"]:hover {
+    background-image: var(--light-hotspot-run);
+  }
 }
 
 /* 구역 제목 옆 「먼저 볼 것 N」 강조 배지 */
@@ -563,6 +544,7 @@ html[data-hidden] .step[data-state="now"] > .step-n::after {
   position: absolute;
   inset: -3px;
   pointer-events: none;
+  background: none;
   border: 2px solid rgb(var(--c-accent-led));
   border-radius: inherit;
   box-shadow: 0 0 0.85rem rgb(var(--c-accent-led) / 0.55);
