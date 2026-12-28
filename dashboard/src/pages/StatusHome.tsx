@@ -269,10 +269,10 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   }
 
   return (
-    <div className="min-h-app">
+    <div className="min-h-app status-home">
       {/* 4.19.0 새 배치: 제목 · 보기 전환 · 갱신 시각을 한 줄에. 첫 업무가 1366×768 첫 화면에 들어온다 */}
       {next ? (
-        <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-7 pb-4 pt-5">
+        <header className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-2 px-7 pb-4 pt-5">
           <h1 className="page-t">현황 홈</h1>
           {homeTabs}
           {staleMin >= 2 ? <span className="chip" data-tone="warn" role="status">갱신 지연 · {staleMin}분 전</span>
@@ -282,9 +282,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
             {can("create_ideas") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><IconIdea className="h-4 w-4" />새 아이디어방</button>}
             {can("run_commands") && <button className="btn-ghost" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제</button>}
           </div>
-          <span className="light-beam-rule is-wide basis-full" data-tone={gates > 0 ? "danger" : runningN > 0 ? "run" : undefined} aria-hidden="true" />
         </header>
-      ) : <PageHeader padded title="현황 홈"
+      ) : <PageHeader padded hideRule title="현황 홈"
         desc={<>과제 · 승인 · 병목 · AI 작업을 한눈에 봅니다.
           <span className="ml-2 text-t5 text-fg-subtle" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp ?? "확인 중"}</time> 갱신</span></>}
         right={<>
@@ -309,7 +308,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
       </>) : (<>
 
       {/* 1.16.0 첫 벤토 줄: 팀 전체 「지금 확인할 항목」 + 나에게 온 「오늘 할 일」(Engine 2.5) */}
-      <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <AttentionList items={attention} loaded={!!updatedAt} lost={missing(lost, ["pending", "bn"])} retry={load}
           onOpen={(id, tab) => { if (tab) requestProjectTab(id, tab); onOpen(id); }} onBottlenecks={() => setInspect("bottlenecks")}
           criteria={`기준: 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} />

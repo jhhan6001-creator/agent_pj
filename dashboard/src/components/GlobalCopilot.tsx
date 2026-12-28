@@ -55,6 +55,7 @@ interface Msg {
   /** 4.19.0: 어떻게 끝났는가. 끊긴 답은 받은 부분을 남기고 「답변 미완료」로 표시한다 */
   end?: "done" | "stopped" | "failed";
   error?: string;
+  recovery?: string;
   question?: string; // 다시 시도할 문장
   since?: number;
   held?: CopilotAction[]; // 다른 화면을 보는 동안 도착한 화면 동작. 저절로 옮기지 않고 단추로 남긴다
@@ -266,6 +267,7 @@ export default function GlobalCopilot({
   const badgeCount = nudge === "list" ? 0 : items.length;
   const anySending = chat.running.length > 0;
   const answers = chat.unread.length;
+  const needsAttention = !open && (badgeCount > 0 || answers > 0);
   // 화면을 옮기면 대화도 새 범위로 바뀐다. 코파일럿이 옮긴 경우에만 보던 답을 붙잡아 둔다(navigate 의 follow)
   const follow = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -626,12 +628,13 @@ export default function GlobalCopilot({
     setKeep(at === (projectId || GENERAL) ? null : at);
     tail.toEnd();
     setSpoken("응답을 기다리는 중");
-    const history = msgs.filter((m) => m.text && !m.streaming).slice(-8).map((m) => ({ role: m.role, content: m.text }));
+    const history = msgs.filter((m) => m.text && !m.streaming && m.end !== "failed" && !m.recovery).slice(-8).map((m) => ({ role: m.role, content: m.text }));
     const uid = ++seq;
     const aid = ++seq;
     chat.append(at, [{ id: uid, role: "user", text: q }, { id: aid, role: "assistant", text: "", streaming: true, status: "", question: q, since: Date.now() }]);
     const pv = at ? currentProjectView(at) : { tab: "", stageId: "", selectedId: "" };
     let gotAny = false;
+    let gotAnswer = false;
     let ended: Msg["end"];
     const finish = (end: NonNullable<Msg["end"]>, error = "") => {
       ended = end;
@@ -648,9 +651,11 @@ export default function GlobalCopilot({
           patch(aid, (m) => ({ ...m, status: e.data.text }));
           break;
         case "delta":
+          gotAnswer ||= !!e.data.text.trim();
           patch(aid, (m) => ({ ...m, text: m.text + e.data.text, status: "" }));
           break;
         case "client_action":
+          gotAnswer = true;
           if (e.data.type === "confirm_action") {
             const c = e.data;
             patch(aid, (m) => ({ ...m, confirms: [...(m.confirms || []), c] }));
@@ -665,6 +670,7 @@ export default function GlobalCopilot({
           }
           break;
         case "background_job": {
+          gotAnswer = true;
           const job = e.data;
           patch(aid, (m) => ({ ...m, jobs: [...(m.jobs || []), job] }));
           if (job.project_id && mobile) markAccepted(job.project_id);
@@ -677,8 +683,11 @@ export default function GlobalCopilot({
           break;
         case "done":
           if (e.data.session_id) chat.sessions.current.set(at, e.data.session_id);
-          patch(aid, (m) => ({ ...m, sources: e.data.sources, followups: e.data.followups, ms: e.data.elapsed_ms, tier: e.data.tier }));
-          if (!ended) finish("done");
+          patch(aid, (m) => ({ ...m, sources: e.data.sources, followups: e.data.followups, ms: e.data.elapsed_ms, tier: e.data.tier, recovery: e.data.recovery }));
+          if (!ended) {
+            if (gotAnswer) finish("done");
+            else finish("failed", "답변 본문을 받지 못했습니다. 질문을 짧게 고쳐 다시 시도하세요.");
+          }
           break;
       }
     };
@@ -901,6 +910,16 @@ export default function GlobalCopilot({
               {m.streaming && !m.text && <Waiting status={m.status} since={m.since ?? 0} />}
               {m.text && <div className="cop-text">{tie(m.text.trim()).split(/\n{2,}/).map((t, i, all) => <p key={i} className={m.streaming && i === all.length - 1 ? "copilot-caret" : undefined}>{t}</p>)}</div>}
               {m.streaming && m.text && m.status && <p className="cop-note">{m.status}</p>}
+              {m.recovery && m.end === "done" && (
+                <div className="cop-acts">
+                  {["model_timeout", "model_busy", "model_empty", "model_error"].includes(m.recovery) && m.question && (
+                    <button type="button" className="btn-ghost" disabled={sending} onClick={() => fill(m.question!)}>질문 고쳐 다시 보내기</button>
+                  )}
+                  {["no_team_key", "model_auth", "quick_limit", "daily_limit", "team_limit", "quick_off", "copilot_off"].includes(m.recovery) && (
+                    <button type="button" className="btn-ghost" onClick={() => { if (mobile) { setOpen(false); openAiConnection(); } else onGo({ page: "models" }); }}>내 AI 연결 보기</button>
+                  )}
+                </div>
+              )}
               {m.end === "failed" && (
                 <div data-copilot-incomplete>
                   <p className="cop-note"><Word tone="danger" shape="stop">답변 미완료</Word>{m.error && ` ${m.error}`}</p>
@@ -1030,7 +1049,7 @@ export default function GlobalCopilot({
       {mobile && mounted && <div data-state={presence} data-opened-by={openedBy} className="copilot-scrim scrim fixed inset-0 z-scrim bg-scrim/[0.28]" onClick={() => setOpen(false)} aria-hidden="true" />}
       {(mobile || isDocked) && panel}
       {/* 4.19.0: 떠 있는 호출 단추는 PC 만. 모바일은 머리줄 「AI 비서」(MobileAppShell)가 같은 일을 한다 */}
-      {!mobile && <div className="pointer-events-none fixed bottom-5 right-5 z-fab flex flex-col items-end gap-2.5">
+      {!mobile && <div className="pointer-events-none fixed z-fab flex flex-col items-end gap-2.5 copilot-float">
         {!isDocked && panel}
 
         {/* 접힌 상태: 1줄 말풍선 티저 + 오브 */}
@@ -1048,10 +1067,11 @@ export default function GlobalCopilot({
                 <CloseButton onClick={hideTeaser} label="말풍선 닫기" className="" />
               </div>
             )}
-            <button type="button" data-copilot-open onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) chatToFront(); else { chatToFront(); setOpen((v) => !v); } }}
+            <button type="button" data-copilot-open data-attention={needsAttention || undefined} onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) chatToFront(); else { chatToFront(); setOpen((v) => !v); } }}
               aria-label={named("AX 코파일럿 열기 (Ctrl/⌘+K)", badgeCount > 0 && `제안 ${badgeCount}건`, answers > 0 && `새 답변 ${answers}건`)} aria-expanded={open && !yielded}
-              className="glass optical-orb press group relative flex h-12 w-12 items-center justify-center rounded-full border border-line text-accent-strong">
-              <OpticalAperture size={22} state={open || anySending ? "focus" : "idle"} />
+              className="glass optical-orb copilot-launch press group relative flex items-center justify-center gap-2 rounded-full border border-line px-3 text-accent-strong xl:px-4">
+              <OpticalAperture size={27} state={open || anySending ? "focus" : "idle"} />
+              <span className="hidden text-t4 font-semibold xl:inline" aria-hidden="true">AX 코파일럿</span>
               {answers > 0 && <span className="led absolute bottom-0.5 right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
               {badgeCount > 0 && <span className="corner-n num" data-n={badgeCount} aria-hidden />}
             </button>

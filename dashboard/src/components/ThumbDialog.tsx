@@ -2,11 +2,11 @@
 //  · 보이는 부분만 정사각형으로 잘라 보낸다. 원본 파일과 촬영 위치 같은 사진 정보는 이 PC · 휴대폰을 떠나지 않는다.
 //  · 그림을 가장 작게 하면 전체가 들어오고 남는 곳은 흰색이다(가로로 긴 도면 · 화면 캡처).
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Sparkles } from "lucide-react";
 import { api, thumbUrl } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
 import useLoad from "../hooks/useLoad";
-import { BEAUTY_MED_PRESETS } from "../lib/beautyMedAssets";
+import { BEAUTY_MED_PRESETS, matchBeautyMedPreset } from "../lib/beautyMedAssets";
 import { whenText } from "../lib/when";
 import FileImage from "./FileImage";
 import { IconCamera, IconImage } from "./icons/AxIcons";
@@ -138,6 +138,9 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [over, setOver] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const generation = useRef<AbortController | null>(null);
+  useEffect(() => () => generation.current?.abort(), []);
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
 
@@ -145,7 +148,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
 
   const canEdit = !!info?.can_edit;
   const choose = async (file?: Blob | null) => {
-    if (!file || !canEdit) return;
+    if (!file || !canEdit || busy || generation.current) return;
     setError("");
     try {
       const next = await openImage(file);
@@ -165,6 +168,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   }, []);
 
   const apply = async (job: () => Promise<unknown>, done: string) => {
+    if (generation.current || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -177,7 +181,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   const save = () => apply(async () => { if (img) await api.uploadThumb(projectId, await cut(img, view)); }, "썸네일을 올렸습니다. 모든 팀원에게 같은 그림이 보입니다.");
   const restore = (to: string) => apply(() => api.restoreThumb(projectId, to), to ? "전에 쓰던 그림으로 바꿨습니다." : "기본 그림으로 되돌렸습니다.");
   const pickPreset = async (url: string) => {
-    if (!canEdit || busy) return;
+    if (!canEdit || busy || generation.current) return;
     setError("");
     try {
       const res = await fetch(url);
@@ -186,10 +190,31 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
     } catch (e) { setError((e as Error).message); }
   };
 
+  const preset = matchBeautyMedPreset(project) ?? BEAUTY_MED_PRESETS[BEAUTY_MED_PRESETS.length - 1];
+  const generate = async () => {
+    if (!canEdit || !info?.can_generate || busy || generation.current) return;
+    const controller = new AbortController();
+    generation.current = controller;
+    setGenerating(true);
+    setError("");
+    try {
+      const raw = await api.generateThumb(projectId, preset.id, controller.signal);
+      const next = await openImage(raw);
+      if (controller.signal.aborted) { URL.revokeObjectURL(next.src); return; }
+      setView(settle(next, { x: next.naturalWidth / 2, y: next.naturalHeight / 2, zoom: 1 }));
+      setImg(next);
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e instanceof TypeError ? "서버에 연결하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요." : (e as Error).message);
+    } finally {
+      generation.current = null;
+      if (!controller.signal.aborted) setGenerating(false);
+    }
+  };
+
   if (!project) return null;
   const thumb = info?.thumb;
   const whole = img ? wholeZoom(img) : 1;
-  const drop = canEdit ? {
+  const drop = canEdit && !generating && !busy ? {
     onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(true); },
     onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); },
     onDrop: (e: DragEvent) => { e.preventDefault(); setOver(false); choose(e.dataTransfer.files[0]); },
@@ -199,7 +224,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
     : thumb ? <FileImage src={thumbUrl(projectId, thumb.sha)} alt={`${project.project_name} 썸네일`} className="aspect-square w-full rounded-xl border border-line object-cover"
         lost={<div className="grid aspect-square w-full place-items-center rounded-xl border border-line bg-surface-subtle"><Word tone="warn" shape="warn">그림을 불러오지 못했습니다</Word></div>} />
       : canEdit ? (
-        <button type="button" onClick={() => picker.current?.click()}
+        <button type="button" disabled={generating} onClick={() => picker.current?.click()}
           className="flex aspect-square w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line-control bg-surface-subtle px-6 text-t4-sub text-fg-secondary hover:bg-surface-hover">
           <IconImage className="h-7 w-7 text-accent-icon" strokeWidth={1.5} aria-hidden />
           {mobile ? "눌러서 사진 고르기" : "그림을 여기로 끌어 놓거나 눌러서 고르세요"}
@@ -238,10 +263,23 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
       </div>
       {canEdit && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" data-autofocus className={thumb ? "btn-ghost" : "btn-primary"} disabled={busy} onClick={() => picker.current?.click()}>
+          <button type="button" data-autofocus className={thumb ? "btn-ghost" : "btn-primary"} disabled={busy || generating} onClick={() => picker.current?.click()}>
             <IconImage className="h-4 w-4" aria-hidden />{thumb ? "다른 그림 고르기" : "그림 고르기"}
           </button>
-          {mobile && <button type="button" className="btn-ghost" disabled={busy} onClick={() => camera.current?.click()}><IconCamera className="h-4 w-4" aria-hidden />사진 찍기</button>}
+          {mobile && <button type="button" className="btn-ghost" disabled={busy || generating} onClick={() => camera.current?.click()}><IconCamera className="h-4 w-4" aria-hidden />사진 찍기</button>}
+        </div>
+      )}
+      {canEdit && (
+        <div className="w-full space-y-1.5 border-t border-line pt-3">
+          <button type="button" className="btn-primary" disabled={busy || generating || !info?.can_generate}
+            onClick={() => void generate()} aria-busy={generating}>
+            <Sparkles className="h-4 w-4" aria-hidden />{generating ? "대표 이미지 만드는 중" : "AI로 대표 이미지 만들기"}
+          </button>
+          {generating && <p role="status" className="text-t5 text-fg-secondary">과제에 맞는 이미지를 준비합니다. 최대 90초 정도 걸릴 수 있습니다.</p>}
+          <p className="text-t5 text-fg-muted">
+            {info?.can_generate ? `「${preset.title}」 구도를 참고합니다. 과제 제목·개요와 예시만 팀 Gemini API에 보내며, 미리보기에서 저장할 수 있습니다.`
+              : "팀 Gemini 이미지 API 설정이 필요합니다. 파일이나 아래 예시는 바로 선택할 수 있습니다."}
+          </p>
         </div>
       )}
       {canEdit && !mobile && <p className="text-t5 text-fg-muted">끌어 놓거나 Ctrl+V로 붙여 넣어도 됩니다.</p>}
@@ -251,7 +289,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
           <ul className="mt-1 grid grid-cols-3 gap-2">
             {BEAUTY_MED_PRESETS.map((p) => (
               <li key={p.id}>
-                <button type="button" disabled={busy} onClick={() => void pickPreset(p.url)} title={p.domain}
+                <button type="button" disabled={busy || generating} onClick={() => void pickPreset(p.url)} title={p.domain}
                   aria-label={`스튜디오 그림 고르기: ${p.title}`}
                   className="press flex w-full flex-col items-center gap-1 rounded-lg border border-line bg-surface p-1.5 text-left hover:bg-surface-hover">
                   <img src={p.url} alt="" loading="lazy" decoding="async" draggable={false} className="aspect-square w-full rounded-md border border-line object-cover" />
@@ -271,7 +309,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
               const text = `${x.by} 올림 · ${whenText(x.at)}`;
               return (
                 <li key={x.sha} title={text}>
-                  {canEdit ? <button type="button" className="press rounded-lg" disabled={busy} aria-label={`이 그림으로 바꾸기: ${text}`} onClick={() => restore(x.sha)}>{picture}</button>
+                  {canEdit ? <button type="button" className="press rounded-lg" disabled={busy || generating} aria-label={`이 그림으로 바꾸기: ${text}`} onClick={() => restore(x.sha)}>{picture}</button>
                     : <span role="img" aria-label={text}>{picture}</span>}
                 </li>
               );
@@ -279,7 +317,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
           </ul>
         </div>
       )}
-      {canEdit && thumb && <button type="button" className="btn-ghost" disabled={busy} onClick={() => restore("")}><RotateCcw className="h-4 w-4" aria-hidden />기본 그림으로 되돌리기</button>}
+      {canEdit && thumb && <button type="button" className="btn-ghost" disabled={busy || generating} onClick={() => restore("")}><RotateCcw className="h-4 w-4" aria-hidden />기본 그림으로 되돌리기</button>}
     </>
   );
 

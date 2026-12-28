@@ -59,8 +59,11 @@ def test_login_title_rails_hotspots_and_studio_spots_wired():
     gate = read("components/AccountGate.tsx")
     assert "auth-caustic-beam" in gate and "gate-showcase glass-thin" in gate and "light-beam-rule" in gate
 
-    for rel in ("components/ui.tsx", "pages/StatusHome.tsx", "pages/ProjectWorkspace.tsx", "components/DeskNow.tsx", "components/MorningDesk.tsx"):
+    for rel in ("components/ui.tsx", "pages/ProjectWorkspace.tsx", "components/DeskNow.tsx", "components/MorningDesk.tsx"):
         assert "light-beam-rule" in read(rel), rel
+
+    home = read("pages/StatusHome.tsx")
+    assert "light-beam-rule" not in home and "hideRule" in home
 
     for rel in ("components/AttentionList.tsx", "pages/StatusHome.tsx"):
         assert "hotspot-row" in read(rel), rel

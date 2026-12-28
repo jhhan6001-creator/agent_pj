@@ -406,7 +406,32 @@ def test_copilot_rules_fallback_when_budget_exhausted(client):
     assert acts[0]["type"] == "confirm_action" and acts[0]["method"] == "POST" and acts[0]["path"] == "/api/urgent-tasks"
     assert evs[-1][1]["mode"] == "rules" and evs[-1][1]["budget"] == "quick_off"
     small = sse_events(client.post("/api/copilot/chat", json={"message": "안녕", "view_context": {"route": "home"}}, headers=KIM_H).text)
-    assert "바로 답하지 못했습니다" in "".join(d.get("text", "") for e, d in small if e == "delta")
+    assert "한도 설정" in "".join(d.get("text", "") for e, d in small if e == "delta")
+    assert small[-1][1]["recovery"] == "quick_off"
+
+
+def test_copilot_distinguishes_empty_and_interrupted_model_stream(client, monkeypatch):
+    async def silent(**kwargs):
+        yield {"type": "done", "usage": {}}
+
+    def events():
+        return sse_events(client.post("/api/copilot/chat", headers=KIM_H,
+                                      json={"message": "안녕", "view_context": {"route": "home"}}).text)
+
+    monkeypatch.setattr(client.engine.llm, "stream_text", silent)
+    blank = events()
+    assert blank[-1][1]["recovery"] == "model_empty"
+    assert "답변 본문" in "".join(d.get("text", "") for e, d in blank if e == "delta")
+
+    async def interrupted(**kwargs):
+        yield {"type": "delta", "text": "먼저 받은 내용"}
+        raise TimeoutError("private provider error")
+
+    monkeypatch.setattr(client.engine.llm, "stream_text", interrupted)
+    partial = events()
+    assert any(e == "delta" and d["text"] == "먼저 받은 내용" for e, d in partial)
+    assert any(e == "error" and "도중에 끊겼습니다" in d["message"] for e, d in partial)
+    assert "private provider error" not in str(partial)
 
 
 def test_copilot_confirm_paths_are_existing_endpoints(client):

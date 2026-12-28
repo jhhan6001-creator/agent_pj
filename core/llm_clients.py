@@ -381,22 +381,26 @@ class LLMClient:
             log.warning("Claude 응답이 max_tokens 에서 잘렸습니다.")
 
     async def generate_image(
-        self, prompt: str, *, model: Optional[str] = None
+        self, prompt: str, *, model: Optional[str] = None, reference_webp: Optional[bytes] = None,
     ) -> tuple[bytes, str, dict[str, Any]]:
-        """v1.0: Nano Banana Pro (gemini-3-pro-image) 로 제품/기구 컨셉 예상도 이미지 생성."""
+        """팀 Gemini 이미지 모델. 프로젝트 썸네일에는 스튜디오 예시를 함께 보낸다."""
         if not self.settings.has_key("gemini"):
             raise LLMError("컨셉 예상도 이미지 생성에는 GEMINI_API_KEY 가 필요합니다.")
         img_model = model or self.settings.image_model
         from google.genai import types
 
-        def _call() -> Any:
-            return self._gem().models.generate_content(
-                model=img_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(response_modalities=["IMAGE", "TEXT"]),
-            )
-
-        resp = await asyncio.wait_for(asyncio.to_thread(_call), timeout=self.settings.llm_timeout_s)
+        contents = prompt
+        image_config = None
+        if reference_webp is not None:
+            contents = [prompt, types.Part.from_bytes(data=reference_webp, mime_type="image/webp")]
+            image_config = types.ImageConfig(aspect_ratio="1:1")
+        request = self._gem().aio.models.generate_content(
+            model=img_model,
+            contents=contents,
+            config=types.GenerateContentConfig(response_modalities=["IMAGE", "TEXT"], image_config=image_config),
+        )
+        timeout = min(self.settings.llm_timeout_s, 90.0) if reference_webp is not None else self.settings.llm_timeout_s
+        resp = await asyncio.wait_for(request, timeout=timeout)
         for cand in getattr(resp, "candidates", None) or []:
             content = getattr(cand, "content", None)
             for part in getattr(content, "parts", None) or []:
@@ -949,19 +953,6 @@ class LLMClient:
         for part in text_chunks(text):
             yield {"type": "delta", "text": part}
         yield {"type": "done", "usage": usage}
-
-    async def generate_image(
-        self, prompt: str, *, model: Optional[str] = None
-    ) -> tuple[bytes, str, dict[str, Any]]:
-        """v1.0 모의 이미지 생성 (유효한 1x1 PNG 반환)."""
-        img_model = model or "gemini-3-pro-image"
-        self.calls.append({"kind": "image", "provider": "gemini", "model": img_model, "prompt": prompt[:200]})
-        await asyncio.sleep(self.delay)
-        # 유효한 최소 1x1 PNG 바이트
-        png = base64.b64decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-        )
-        return png, "image/png", self._bill("gemini", img_model, _usage("gemini", img_model, len(prompt) // 4, 120))
 
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
