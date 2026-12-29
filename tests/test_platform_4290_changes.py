@@ -575,6 +575,7 @@ NOT_RECORDED = {
     "AI 가 다시 계산하는 업무 성향": "admin_refresh_work_profiles",
     "절차 질문 · 답변 평가 · 검토 닫기 (질문 기록 표에 질문자 · 시각 · 평가자 · 처리자를 함께 남김)":
         "ask_procedure rate_procedure_answer close_procedure_review",
+    "AI 관측 기록 자체 (비교 실행은 실행자 · 시각을, 판정은 판정자 · 시각을 관측 기록에 함께 남김)": "ai_observe_run ai_observe_verdict",
 }
 
 

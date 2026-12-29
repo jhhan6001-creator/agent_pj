@@ -1,0 +1,16 @@
+/* Engine 4.17.0 · AI 관측 (ADR 069). 표 · 판정 띠는 시험 대조와 과제 기준의 모양을 그대로 쓰고, 여기에는 입력 칸과 답변 글만 둔다 */
+.aio-pad { padding: 0.75rem 1.25rem 1rem; }
+.aio-form { display: grid; gap: 0.75rem; padding: 0.75rem 1.25rem 0.25rem; }
+.aio-go { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.aio-go > p { flex: 1 1 18rem; margin: 0; }
+.aio-q { white-space: pre-wrap; overflow-wrap: anywhere; color: rgb(var(--c-fg-secondary)); }
+.aio-table small, .aio-table td > small { display: block; font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); word-break: keep-all; }
+.aio-table tr[aria-selected="true"] > td { background-color: rgb(var(--c-surface-subtle)); }
+.aio-detail { border-top: 1px solid rgb(var(--c-line)); }
+.aio-answer { margin: 0; padding: 0.9rem 1.25rem 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; color: rgb(var(--c-fg-strong)); }
+.aio-facts { padding: 0.5rem 1.25rem 0.9rem; }
+.aio-facts > div { grid-template-columns: 6rem minmax(0, 1fr); }
+.aio-act { border-top: 1px solid rgb(var(--c-line)); }
+@media (max-width: 767.98px) {
+  .aio-pad, .aio-form, .aio-answer, .aio-facts { padding-inline: 1rem; }
+}

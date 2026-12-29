@@ -4864,6 +4864,25 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return StreamingResponse(gen(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
+    # ------------------------------------------------------------ Platform 4.68.0: AI 요청 관측 (AI-01, ADR 069)
+    async def observe_compare(request: Request, project_id: str, message: str, label: str) -> str:
+        """비교 실행: 코파일럿과 같은 경로로 한 번 답하고, 이 실행만 질문 · 답변 글을 남긴다. 관측 기록 ID 를 돌려준다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        cctx = await copilot_ctx(request, ctx)
+        rid = ""
+        async for ev in copilot.chat(cctx, message, view={"route": "project", "project_id": project_id},
+                                     observe={"keep": True, "label": label}):
+            if ev.get("event") == "done":
+                rid = str((ev.get("data") or {}).get("observe_id") or "")
+        return rid
+
+    from .ai_observe_routes import install as install_observe
+
+    install_observe(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit,
+                    run_compare=observe_compare, rate_limited=rate_limited)
+
     # ------------------------------------------------------------ Platform 4.2.0: 능동형 코파일럿 (L1 텔레메트리 · L2 4:3:2 랭커 · L3 개인 PC 유휴 추론)
     def proactive_user(ctx: UserContext) -> Any:
         """요청자 맥락(이메일 · 역할 · 볼 수 있는 과제)을 워커가 재사용하도록 기억해 둔다."""

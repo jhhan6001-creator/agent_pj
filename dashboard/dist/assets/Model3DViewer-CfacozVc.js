@@ -1,4 +1,4 @@
-import{r as zt,j as Ze,W as vo,y as Fc}from"./index-CRFuOEoV.js";import{f as Mo}from"./ProjectWorkspace-B-aaGeCX.js";import"./Workspace-lR0svdDi.js";import"./measure-DQpP038P.js";import"./trash-2-BCFqGrHh.js";import"./PageTabs-Bkr4bc6z.js";import"./ChangeHistory-DaUhBTX-.js";import"./TaskRow-CqwcF0Jq.js";import"./useArmed-C60Yk_Kx.js";import"./Gauges-DaAhPTiZ.js";import"./arrow-down-D-tvO4gJ.js";import"./useSwipeTabs-_pvgBF9E.js";/**
+import{r as zt,j as Ze,W as vo,y as Fc}from"./index-D4Tksn6s.js";import{f as Mo}from"./ProjectWorkspace-Dd4dzuUM.js";import"./Workspace-yuuZYUnu.js";import"./measure-DQpP038P.js";import"./trash-2-CgqmKSx2.js";import"./PageTabs-DkUqEiQ7.js";import"./ChangeHistory-Do7w-I4b.js";import"./TaskRow-DyZBugxT.js";import"./useArmed-CdASxoMe.js";import"./Gauges-glabOkom.js";import"./arrow-down-oSRzhHe_.js";import"./useSwipeTabs-CbJm50C1.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT
