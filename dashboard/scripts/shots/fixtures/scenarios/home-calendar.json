@@ -1,0 +1,127 @@
+{
+ "_": "합성 자료(Platform 4.69.0, UX-01): 첫 화면 「일정」 판의 축약 달력. 같은 시각 두 건 · 긴 한글 제목 · 띄어쓰기 없는 긴 영문 · 여러 날 병목. 실제 과제 · 일정이 아니다",
+ "routes": [
+  {
+   "path": "^/api/calendar/events$",
+   "body": {
+    "events": [
+     {
+      "id": "mm:u1",
+      "title": "B판 커넥터 가공 위치·펌웨어 요구조건 합동 검토",
+      "start": "2026-12-21T14:00:00",
+      "allDay": false,
+      "classNames": [
+       "ev-meeting"
+      ],
+      "editable": false,
+      "extendedProps": {
+       "kind": "meeting",
+       "ref_id": "u1",
+       "project_id": "P-SYN-001",
+       "project_name": "합성 과제 A",
+       "status": "open",
+       "owner_email": "doyun.kim@example.test",
+       "notes": "합성 원문: 가공 위치와 요구조건을 함께 본다.",
+       "attendees": "회로 담당, 펌웨어 담당, 기구 담당"
+      }
+     },
+     {
+      "id": "mm:u2",
+      "title": "외근",
+      "start": "2026-12-21T14:00:00",
+      "allDay": false,
+      "classNames": [
+       "ev-meeting"
+      ],
+      "editable": false,
+      "extendedProps": {
+       "kind": "meeting",
+       "ref_id": "u2",
+       "project_id": "P-SYN-001",
+       "project_name": "합성 과제 A",
+       "status": "open",
+       "owner_email": "doyun.kim@example.test",
+       "notes": "",
+       "attendees": ""
+      }
+     },
+     {
+      "id": "mm:u3",
+      "title": "Supercalifragilisticexpialidocious_long_english_review_title",
+      "start": "2026-12-23",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone"
+      ],
+      "editable": false,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "u3",
+       "project_id": "P-SYN-001",
+       "project_name": "합성 과제 A",
+       "status": "open",
+       "owner_email": "doyun.kim@example.test",
+       "notes": "",
+       "attendees": ""
+      }
+     },
+     {
+      "id": "bn:u4",
+      "title": "시료 입고 지연 D+3",
+      "start": "2026-12-18",
+      "allDay": true,
+      "classNames": [
+       "ev-bottleneck"
+      ],
+      "editable": false,
+      "extendedProps": {
+       "kind": "bottleneck",
+       "ref_id": "u4",
+       "project_id": "P-SYN-001",
+       "project_name": "합성 과제 A",
+       "status": "open",
+       "owner_email": "doyun.kim@example.test",
+       "notes": "",
+       "attendees": "",
+       "alert": "",
+       "d_label": "D+3",
+       "status_label": "열림"
+      },
+      "end": "2026-12-24"
+     },
+     {
+      "id": "mm:u5",
+      "title": "보고 초안 확인",
+      "start": "2026-12-22T15:00:00",
+      "allDay": false,
+      "classNames": [
+       "ev-meeting"
+      ],
+      "editable": false,
+      "extendedProps": {
+       "kind": "meeting",
+       "ref_id": "u5",
+       "project_id": "P-SYN-001",
+       "project_name": "합성 과제 A",
+       "status": "open",
+       "owner_email": "doyun.kim@example.test",
+       "notes": "",
+       "attendees": ""
+      }
+     }
+    ],
+    "summary": {
+     "open": 1,
+     "escalated": 0,
+     "alert": 0,
+     "max_days": 3
+    },
+    "can_edit": true,
+    "can_report": true,
+    "people": {
+     "doyun.kim@example.test": "김도윤"
+    }
+   }
+  }
+ ]
+}

@@ -296,6 +296,8 @@
    3. 두 테마 공통
    ════════════════════════════════════════════════════════════════════════════ */
 :root {
+  /* 4.69.0 (ADR 070 · 계획안 02장 3절): 본문 최대 폭. 1,920px 이상은 약 1,680px */
+  --page-max: 1440px;
   /* EASYTEM Brand Palette (Pixel & PPTX Verified) — 이름에 테마가 박힌 고정값. 밝은 판 값은 위 :root 블록(4.12.3) */
   --brand-primary: #01B2BA;         /* Brand Accent #3 (Teal — Primary CTA / Active Line) */
   --brand-primary-dark: #007C83;    /* Hover / Pressed Teal */
@@ -486,3 +488,4 @@
   --c-danger-icon: 233 79 69;       /* #E94F45 */
   --c-brand: 1 178 186;             /* #01B2BA 초점 고리 */
 }
+@media (min-width: 1920px) { :root { --page-max: 1680px; } }

@@ -249,7 +249,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             팀원 권한 화면을 미리 보는 중입니다. 숨겨진 메뉴와 버튼은 실제 팀원 화면과 같습니다.
           </div>
         )}
-        {bleed ? children : <div className={`mx-auto px-7 py-6 ${route.page === "calendar" ? "max-w-[1880px]" : "max-w-[1440px]"}`}>{children}</div>}
+        {bleed ? children : <div className={`mx-auto px-7 py-6 ${route.page === "calendar" ? "max-w-[1880px]" : "max-w-[var(--page-max)]"}`}>{children}</div>}
       </main>
     </div>
   );

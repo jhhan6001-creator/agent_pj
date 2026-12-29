@@ -125,7 +125,7 @@ p, li, dd { text-wrap: pretty; }
   .switch::after { content: ""; position: absolute; inset: -4px -3px; }
   @media (pointer: coarse) { .switch::after { inset: -13px -6px; } }
   /* 페이지 공통 여백(데스크톱 px-7 py-6 · 모바일 px-4 py-4) + 구역 간격 */
-  .page-wrap { @apply mx-auto w-full max-w-[1440px] space-y-6 px-7 py-6 max-md:space-y-4 max-md:px-4 max-md:py-4; }
+  .page-wrap { @apply mx-auto w-full max-w-[var(--page-max)] space-y-6 px-7 py-6 max-md:space-y-4 max-md:px-4 max-md:py-4; }
 }
 
 .markdown h1 { @apply mb-3 mt-5 text-t2 font-bold text-fg-strong; }
@@ -367,6 +367,10 @@ p, li, dd { text-wrap: pretty; }
 .copilot-scrim[data-opened-by="key"] { transition: none; }
 /* 고정(도킹) 패널은 #root 여백이 바뀌므로 움직이지 않는다 */
 .copilot-panel[data-mode="dock"] { transition: none; }
+/* 4.69.0 (ADR 070): 768~1,279px 의 오른쪽 서랍. 시트와 같은 시간 · 곡선으로 옆에서 들어온다 */
+.copilot-panel[data-mode="drawer"] { transition: transform var(--dur-sheet) var(--ease-drawer); }
+.copilot-panel[data-mode="drawer"][data-state="closed"] { transform: translateX(100%); }
+@media (prefers-reduced-motion: reduce) { .copilot-panel[data-mode="drawer"] { transition: none; } }
 
 /* 4.13.0 상단 바(9.8): 스크롤 0이면 바탕색, 내용이 밑으로 지나가면 유리 thin + 아래 1px 선(그림자 대신 선). 높이 변화 없음 */
 .topbar { background: rgb(var(--c-canvas)); border-bottom: 1px solid transparent; transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease; }

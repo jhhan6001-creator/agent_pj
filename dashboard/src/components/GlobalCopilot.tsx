@@ -34,6 +34,8 @@ import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { prefersReducedMotion, usePresence } from "../lib/motion";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useFabLift } from "../hooks/useFabLift";
+import { useTablet } from "../lib/widthTier";
 import { useVisualViewport } from "../hooks/useVisualViewport";
 import { useDockFit } from "../hooks/useDockFit";
 import { useSessionExpired } from "../lib/apiClient";
@@ -220,12 +222,15 @@ export default function GlobalCopilot({
   // 4.19.0: 고정은 본문이 640px 이상 남을 때만. 선호는 저장해 두고 넓어지면 다시 고정한다
   const canDock = useDockFit() && !mobile;
   const isDocked = docked && canDock;
+  // 4.69.0 (UX-01, ADR 070): 768~1,279px 는 오른쪽 서랍으로 연다. 닫으면 입력 중인 글은 대화마다 그대로, 초점은 연 자리로 돌아간다
+  const tablet = useTablet();
+  const drawer = tablet && !mobile && !isDocked;
   const expired = useSessionExpired();
 
   // 카드 · 도킹 패널은 비모달(포커스 가두기 없음), 모바일 시트는 모달. Esc 는 안쪽 목록 → 대화 순으로 한 층씩 닫는다
   const slot = useRightSlot();
   const yielded = open && !mobile && slot.inspectors > 0 && slot.front === "inspector"; // 상세창에 자리를 내준 동안
-  useDialogFocus(dialogRef, { enabled: open && !mailInit && !yielded, trap: mobile, fallback: "[data-copilot-open]",
+  useDialogFocus(dialogRef, { enabled: open && !mailInit && !yielded, trap: mobile || drawer, fallback: "[data-copilot-open]",
     onEscape: () => { if (dirOpen) setDirOpen(false); else setOpen(false); } });
 
   // 모바일 시트가 열린 동안 뒤 화면은 스크롤하지 않는다
@@ -292,6 +297,9 @@ export default function GlobalCopilot({
   const needsAttention = !open && (badgeCount > 0 || answers > 0);
   // 4.51.0: 단추가 숨 쉬고 깜빡이고 새 답에 깡충 뛴다(lib/copilotLife.ts)
   const launchRef = useRef<HTMLButtonElement>(null);
+  // 4.69.0: 본문 하단 단추를 가리면 단추가 그만큼 위로 비킨다(hooks/useFabLift)
+  const floatRef = useRef<HTMLDivElement>(null);
+  useFabLift(floatRef, launchRef, !mobile);
   useCopilotLife(launchRef, { sending: anySending, answers, compact, open });
   // 화면을 옮기면 대화도 새 범위로 바뀐다. 코파일럿이 옮긴 경우에만 보던 답을 붙잡아 둔다(navigate 의 follow)
   const follow = useRef<string | null>(null);
@@ -784,20 +792,21 @@ export default function GlobalCopilot({
     ? "fixed inset-x-0 bottom-0 z-modal rounded-t-2xl"
     : isDocked
       ? "fixed right-0 top-0 z-modal h-dvh w-[420px] rounded-none border-l"
+      : drawer ? "fixed right-0 top-0 z-modal h-dvh w-[min(420px,100vw)] rounded-none border-l"
       : "w-[min(400px,calc(100vw-32px))] rounded-2xl";
   // 키보드가 올라와 보이는 높이가 줄어도 시트 머리와 입력 줄이 함께 들어온다
   const panelStyle = mobile ? { maxHeight: `${Math.min((vvh || 700) - 8, Math.max(320, Math.round((vvh || 700) * 0.86)))}px`, bottom: keyboardHeight } : undefined;
 
-  const { mounted, state: presence } = usePresence(open, openedBy === "key" || isDocked ? 0 : mobile ? 500 : 140);
+  const { mounted, state: presence } = usePresence(open, openedBy === "key" || isDocked ? 0 : mobile || drawer ? 500 : 140);
   const context = routeName === "project" && viewTab && TAB_LABEL[viewTab] ? TAB_LABEL[viewTab] : PAGE_LABEL[routeName] ?? "현재 화면";
   const panel = mounted && (
     <div
       ref={dialogRef}
       role="dialog"
-      aria-modal={mobile ? true : undefined}
+      aria-modal={mobile || drawer ? true : undefined}
       aria-label="AX AI 코파일럿"
       style={panelStyle}
-      data-state={presence} data-opened-by={openedBy} data-mode={mobile ? "sheet" : isDocked ? "dock" : "card"}
+      data-state={presence} data-opened-by={openedBy} data-mode={mobile ? "sheet" : isDocked ? "dock" : drawer ? "drawer" : "card"}
       data-yield={yielded || undefined} inert={yielded || undefined}
       className={`copilot-panel glass-thick pointer-events-auto flex flex-col overflow-hidden border ${panelPos}`}
     >
@@ -867,7 +876,7 @@ export default function GlobalCopilot({
       )}
       <p className="sr-only" role="status">{spoken}</p>
       <div className="cop-body">
-      <div ref={logRef} data-copilot-log className={`cop-log ${mobile || isDocked ? "" : "max-h-[54dvh]"}`}>
+      <div ref={logRef} data-copilot-log className={`cop-log ${mobile || isDocked || drawer ? "" : "max-h-[54dvh]"}`}>
         {msgs.length === 0 && (
           <>
             <LensHello />
@@ -1074,14 +1083,14 @@ export default function GlobalCopilot({
 
   return (
     <>
-      {mobile && mounted && <div data-state={presence} data-opened-by={openedBy} className="copilot-scrim scrim fixed inset-0 z-scrim bg-scrim/[0.28]" onClick={() => setOpen(false)} aria-hidden="true" />}
-      {(mobile || isDocked) && panel}
+      {(mobile || drawer) && mounted && <div data-state={presence} data-opened-by={openedBy} className="copilot-scrim scrim fixed inset-0 z-scrim bg-scrim/[0.28]" onClick={() => setOpen(false)} aria-hidden="true" />}
+      {(mobile || isDocked || drawer) && panel}
       {/* 4.19.0: 떠 있는 호출 단추는 PC 만. 모바일은 머리줄 「AI 비서」(MobileAppShell)가 같은 일을 한다 */}
-      {!mobile && <div className="pointer-events-none fixed z-fab flex flex-col items-end gap-2.5 copilot-float">
-        {!isDocked && panel}
+      {!mobile && <div ref={floatRef} className="pointer-events-none fixed z-fab flex flex-col items-end gap-2.5 copilot-float">
+        {!isDocked && !drawer && panel}
 
         {/* 접힌 상태: 1줄 말풍선 티저 + 오브 */}
-        {!(open && isDocked && !yielded) && (
+        {!(open && (isDocked || drawer) && !yielded) && (
           <div className={`pointer-events-auto flex items-center gap-2 ${slot.inspectors ? "copilot-fab-aside" : ""}`}>
             {/* 4.2.0: 확신도 높은 개인 AI 제안만 말풍선 + [바로 실행]. 포커스를 가져가지 않고 7초 뒤 사라진다 */}
             {!open && teaser && topItem && (

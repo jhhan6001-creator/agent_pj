@@ -131,10 +131,12 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
       if (page !== "calendar" || !qs) return;
       const q = new URLSearchParams(qs);
       const item = q.get("item") || "", date = q.get("date") || "";
-      if (!/^[a-zA-Z0-9_-]+$/.test(item)) return;
+      // 4.69.0: 첫 화면 「일정」 판의 「달력에서 보기」는 날짜만 넘긴다(#calendar?date=YYYY-MM-DD)
+      const okItem = /^[a-zA-Z0-9_-]+$/.test(item);
+      if (!okItem && !isDay(date)) return;
       if (view === "annual") setStored("");
       if (isDay(date)) setDay(date);
-      setWantItem(item);
+      if (okItem) setWantItem(item);
     };
     read();
     window.addEventListener("hashchange", read);

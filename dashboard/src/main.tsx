@@ -15,7 +15,8 @@ import "./styles/reward.css"; // 4.55.0 일이 끝나는 순간의 짧은 보상
 import "./styles/office-sprite.css"; // 4.58.0 라이브 오피스 캐릭터 동작 띠(ADR 060)
 import "./styles/baseline.css"; // Engine 4.14.0 과제 기준(ADR 064)
 import "./styles/lab.css"; // Engine 4.16.0 시험 대조(ADR 068)
-import "./styles/ai-observe.css"; // Engine 4.17.0 AI 관측(ADR 069)
+import "./styles/ai-observe.css";
+import "./styles/home-cal.css"; // 4.69.0 첫 화면 일정 · 축약 달력(ADR 070) // Engine 4.17.0 AI 관측(ADR 069)
 import "./styles/ai-fx.css"; // 4.59.0 AI 동작 이펙트(ADR 061)
 import "./styles/motion-response.css"; // 4.30.0 광점 하나: 아이콘 · 단추 · 자리 바꿈 반응(ADR 050). 늘 맨 뒤
 import App from "./App";

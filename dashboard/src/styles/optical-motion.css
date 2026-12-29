@@ -528,14 +528,23 @@ html[data-hidden] .step[data-state="now"] > .step-n::after {
   }
 }
 
+/* 4.69.0 (UX-01, ADR 070 · 계획안 02장 3절): 1,280~1,919px 는 56px, 1,920px 이상은 60px.
+   넓은 화면에서는 본문(--page-max) 오른쪽 끝을 따르되 화면 모서리에서 8rem 넘게 멀어지지 않는다.
+   본문 단추를 가리면 --fab-lift 만큼 위로 비킨다(hooks/useFabLift) */
 .copilot-float {
   right: clamp(1.25rem, 3vw, 4rem);
-  bottom: clamp(1.25rem, 3vh, 2.5rem);
+  bottom: calc(clamp(1.25rem, 3vh, 2.5rem) + var(--fab-lift, 0px));
+  transition: bottom var(--dur-move) var(--ease-out);
 }
 .copilot-launch {
-  min-width: 3.75rem;
-  min-height: 3.75rem;
+  min-width: 3.5rem;
+  min-height: 3.5rem;
 }
+@media (min-width: 1920px) {
+  .copilot-float { right: clamp(1.5rem, calc((100vw - 16.5rem - var(--page-max)) / 2), 8rem); }
+  .copilot-launch { min-width: 3.75rem; min-height: 3.75rem; }
+}
+@media (prefers-reduced-motion: reduce) { .copilot-float { transition: none; } }
 /* 4.49.0: 내려 읽는 동안은 둥근 단추만 (GlobalCopilot compact) */
 .copilot-launch[data-compact] { padding-inline: 0; }
 .copilot-launch[data-compact] .cop-launch-name { display: none; }

@@ -35,12 +35,13 @@ const BRIEF_LABEL: Record<string, string> = { risk: "과제 계획 보기", revi
 /** 이 탭에서 데스크를 한 번이라도 그렸는가(차례 등장은 처음 한 번만) */
 let deskEntered = false;
 
-export default function DeskNow({ desk, err, mobile, me, armed, busy, running, onRun, onDisarm, onPlan, onBrief, reload, toast, onProjects, command, drafts, gps, tray, weekly }: {
+export default function DeskNow({ desk, err, mobile, me, armed, busy, running, onRun, onDisarm, onPlan, onBrief, reload, toast, onProjects, command, drafts, gps, tray, weekly, schedule }: {
   desk: Desk; /** 새로 읽지 못한 까닭 */ err: string; mobile: boolean; me: string; armed: string; busy: string; running: number;
   onRun: (c: DeskFocusCard, a: DeskAction) => void; onDisarm: () => void; onPlan: (pid: string) => void;
   onBrief: (b: BriefItem, outcome: "executed" | "dismissed") => void; reload: () => void;
   toast: (t: string, tone?: Tone) => void; onProjects?: () => void;
   command: ReactNode; drafts: ReactNode; gps: ReactNode; tray: ReactNode;
+  /** 4.69.0: 오른쪽 열 맨 위의 「일정」 판(축약 달력) */ schedule?: ReactNode;
   /** Engine 4.13.0: 주간보고 초안 카드 (「지금 할 일」 위) */ weekly?: ReactNode;
 }) {
   const { can } = useAuth();
@@ -155,7 +156,7 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
     </section>
   );
   const gpsBox = gps && <div ref={gpsRef}>{gps}</div>;
-  const side = trayFirst ? <>{tray}{gpsBox}</> : <>{gpsBox}{tray}</>;
+  const side = <>{schedule}{trayFirst ? <>{tray}{gpsBox}</> : <>{gpsBox}{tray}</>}</>;
   // 4.52.0: PC 에서 오른쪽 열이 화면보다 짧으면 내려 읽는 동안 위에 붙어 있게 한다(긴 「지금 할 일」 옆의 빈 자리를 없앤다)
   const sideRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -164,13 +165,13 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
     fit();
     const ro = new ResizeObserver(fit); ro.observe(el); window.addEventListener("resize", fit);
     return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
-  }, [mobile, !!gps, !!tray]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mobile, !!gps, !!tray, !!schedule]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section aria-label="내 업무 데스크" className="desk-next" data-running={running || undefined}>
-      <div className="desk-next-cols" data-single={!gps && !tray ? "" : undefined}>
+      <div className="desk-next-cols" data-single={!gps && !tray && !schedule ? "" : undefined}>
         <div className="min-w-0">{weekly && <div className="mb-6 max-md:mb-4">{weekly}</div>}{now}</div>
-        {(gps || tray) && <div ref={sideRef} className="desk-side min-w-0 space-y-6 max-md:space-y-4">{side}</div>}
+        {(gps || tray || schedule) && <div ref={sideRef} className="desk-side min-w-0 space-y-6 max-md:space-y-4">{side}</div>}
       </div>
     </section>
   );
