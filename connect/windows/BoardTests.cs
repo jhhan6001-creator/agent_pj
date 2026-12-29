@@ -69,11 +69,43 @@ internal static class BoardTests {
     }
     static string fake;
 
+    static byte[] Package(string text) {
+        using (var into = new MemoryStream()) {
+            using (var zip = new System.IO.Compression.GZipStream(into, System.IO.Compression.CompressionMode.Compress, true)) {
+                var raw = Encoding.UTF8.GetBytes(text);
+                zip.Write(raw, 0, raw.Length);
+            }
+            return into.ToArray();
+        }
+    }
+    static string Sha(string text) { return Updater.Hex(Encoding.UTF8.GetBytes(text)); }
+    static void EnginePackage(string[] args) {
+        string home = Path.Combine(root, "engine"), at = Path.Combine(home, "1");
+        const string good = "RDAX-ENGINE/1\n3 bin/openocd.exe\n0 empty\n2 openocd/scripts/target/stm32f1x.cfg\n\nabcok";
+        BoardEngine.Install(Package(good), Sha(good), at);
+        Require(OpenOcdPort.Complete(at) && File.ReadAllText(OpenOcdPort.Exe(at)) == "abc" && File.ReadAllBytes(Path.Combine(at, "empty")).Length == 0, "engine package unpacks");
+        File.WriteAllText(Path.Combine(at, "extra"), "x");
+        BoardEngine.Install(Package(good), Sha(good), at);
+        Require(!File.Exists(Path.Combine(at, "extra")), "installing again replaces the whole folder");
+        Stops("tool", delegate { BoardEngine.Install(Package(good + "!"), Sha(good), at); }, "changed engine package");
+        Stops("tool", delegate { BoardEngine.Install(new byte[] { 1, 2, 3 }, Sha(good), at); }, "not a package");
+        foreach (var bad in new [] { "RDAX-ENGINE/1\n1 ../out\n\na", "RDAX-ENGINE/1\n1 C:/out\n\na", "RDAX-ENGINE/1\n1 /out\n\na", "RDAX-ENGINE/1\n1 a\\..\\out\n\na",
+                "RDAX-ENGINE/1\n9 a\n\na", "RDAX-ENGINE/1\n1 a\n\nab", "RDAX-ENGINE/1\n-1 a\n\n", "other\n\n", "RDAX-ENGINE/1" }) {
+            bool refused = false;
+            try { BoardEngine.Install(Package(bad), Sha(bad), at); } catch (InvalidDataException) { refused = true; }
+            Require(refused, "malformed package " + bad.Split('\n')[1 % bad.Split('\n').Length]);
+        }
+        Require(File.ReadAllText(OpenOcdPort.Exe(at)) == "abc" && Directory.GetFileSystemEntries(home).Length == 1, "a refused package leaves the old engine and no rest");
+        if (args.Length < 3) return;  // args[1]: a package written by the server, args[2]: its SHA256
+        BoardEngine.Install(File.ReadAllBytes(args[1]), args[2], at);
+        Require(OpenOcdPort.Complete(at), "the server's package opens");
+    }
+
     public static void Main(string[] args) {
         fake = args[0];
         root = Path.Combine(Path.GetTempPath(), "rdax board " + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        try { Parsing(); Normal(); Refusals(); Failures(); Interrupted(); Restore(); }
+        try { Parsing(); EnginePackage(args); Normal(); Refusals(); Failures(); Interrupted(); Restore(); }
         finally { Directory.Delete(root, true); }
         Console.WriteLine("BOARD TESTS OK");
     }

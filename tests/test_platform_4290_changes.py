@@ -559,7 +559,7 @@ NOT_RECORDED = {
                             "parts_recommend design_view_make generate_thumb generate_personal_thumb",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
-        update_manifest update_file enqueue flash_pending flash_file""",
+        update_manifest update_file enqueue flash_pending flash_file flash_engine_file""",
     "이미 남긴 일의 알림만 다시 보냄": "retry_notification",
     "바깥 원천(연구소 일정 시트)을 다시 읽어 스냅샷만 바꿈": "sheet_sync_now",
     "본인 주간보고 입력 (제출 시각 · 경로를 입력 기록에 함께 남김)": "submit_weekly",

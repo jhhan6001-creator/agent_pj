@@ -877,7 +877,7 @@ internal sealed class ConnectWindow : Form {
         } finally { busy = false; }
     }
 
-    // Connect 0.15: 보드 기록. 이 PC에서 켜고 기록 엔진 폴더를 승인해야 동작한다. AI 연결과는 따로 켜고 끈다.
+    // Connect 0.16: 보드 기록. 이 PC에서 켜면 서버에 설치된 기록 엔진을 받아 확인한다. AI 연결과는 따로 켜고 끈다.
     readonly ToolStripMenuItem boardMenu = new ToolStripMenuItem("보드 기록");
     readonly ToolStripMenuItem boardSwitch = new ToolStripMenuItem("이 PC에서 보드 기록 사용");
     readonly ToolStripMenuItem boardOpen = new ToolStripMenuItem("대기 중인 기록 열기");
@@ -892,20 +892,22 @@ internal sealed class ConnectWindow : Form {
                 return key == null ? "" : Convert.ToString(key.GetValue(name, ""));
         } catch { return ""; }
     }
-    static bool SaveBoardPrefs(string root, string engine) {
+    static bool SaveBoardPrefs(string version, string engine) {
         try {
             using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(PrefsKey)) {
-                key.SetValue("BoardEngine", root);
+                key.SetValue("BoardEngine", version);
                 key.SetValue("BoardEngineSha256", engine);
             }
             return true;
         } catch { return false; }
     }
-    static bool BoardEnabled() { return BoardPref("BoardEngineSha256").Length == 64; }
-    BoardWriter NewWriter() { return new BoardWriter(Boards, new OpenOcdPort(BoardPref("BoardEngine"), Path.Combine(directory, "boards", "runs"))); }
+    // 엔진 판이 바뀐 Connect로 업데이트되면 꺼진 것으로 보고, 다시 켤 때 새 엔진을 받는다.
+    static bool BoardEnabled() { return BoardPref("BoardEngine") == BoardEngine.Version && BoardPref("BoardEngineSha256").Length == 64; }
+    string BoardEngineRoot { get { return Path.Combine(directory, "boards", "engine", BoardEngine.Version); } }
+    BoardWriter NewWriter() { return new BoardWriter(Boards, new OpenOcdPort(BoardEngineRoot, Path.Combine(directory, "boards", "runs"))); }
 
     void ConfigureBoard(ContextMenuStrip menu) {
-        boardSwitch.Click += delegate { ToggleBoard(); };
+        boardSwitch.Click += async delegate { await ToggleBoard(); };
         boardOpen.Click += async delegate {
             if (busy || token == null) return;
             boardSeen = null;
@@ -921,30 +923,41 @@ internal sealed class ConnectWindow : Form {
 
     void RenderBoard() {
         boardSwitch.Checked = BoardEnabled();
-        boardSwitch.Enabled = !busy;
+        boardSwitch.Enabled = !busy && (token != null || BoardEnabled());
         boardOpen.Enabled = !busy && token != null && BoardEnabled();
         BoardRecord open = null;
         try { open = Boards.Unresolved(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         boardCheck.Enabled = !busy && open != null && BoardEnabled();
     }
 
-    void ToggleBoard() {
+    async Task ToggleBoard() {
         if (busy) return;
         if (BoardEnabled()) {
             if (Confirm("이 PC에서 보드 기록을 끌까요?\n백업과 기록 이력은 남습니다.")) SaveBoardPrefs("", "");
             return;
         }
-        using (var pick = new FolderBrowserDialog { ShowNewFolderButton = false,
-                Description = "기록 엔진 폴더(bin\\openocd.exe가 있는 openocd 폴더)를 고르세요." }) {
-            if (pick.ShowDialog(this) != DialogResult.OK) return;
-            string engine;
-            try { engine = new OpenOcdPort(pick.SelectedPath, directory).Fingerprint(); }
-            catch (BoardStop e) { MessageBox.Show(this, e.Message, Product); return; }
-            catch (IOException) { MessageBox.Show(this, "폴더를 읽지 못했습니다.", Product); return; }
-            catch (UnauthorizedAccessException) { MessageBox.Show(this, "폴더를 읽을 권한이 없습니다.", Product); return; }
-            if (!Confirm(OpenOcdPort.Exe(pick.SelectedPath) + "\n\n이 엔진으로 연결된 보드에 기록할 수 있게 할까요?\n기록할 때마다 이 PC에서 한 번 더 승인합니다.\n엔진 확인값 " + engine.Substring(0, 12))) return;
-            if (!SaveBoardPrefs(pick.SelectedPath, engine)) MessageBox.Show(this, "설정을 저장하지 못했습니다.", Product);
-        }
+        string secret = token;
+        if (secret == null || !Confirm("이 PC에서 보드 기록을 켤까요?\n\n서버에 설치된 기록 엔진(OpenOCD " + BoardEngine.Version + ")을 받아 RD-AX Connect 폴더에 둡니다.\n" +
+            "기록할 때마다 이 PC에서 한 번 더 승인합니다.")) return;
+        busy = true;
+        string info = null;
+        try {
+            Render("기록 엔진을 받아 확인하는 중…", false);
+            var data = await BoardApi.Engine(DeviceApi.Origin(server.Text), secret);
+            string root = BoardEngineRoot;
+            string engine = await Task.Run(() => {
+                BoardEngine.Install(data, BoardEngine.Sha256, root);
+                return new OpenOcdPort(root, directory).Fingerprint();
+            });
+            info = token != secret ? "PC 등록이 바뀌어 보드 기록을 켜지 않았습니다." :
+                SaveBoardPrefs(BoardEngine.Version, engine) ? "이 PC에서 보드 기록을 켰습니다." : "설정을 저장하지 못했습니다.";
+        } catch (BoardStop e) { info = e.Message; }
+        catch (HttpRequestException) { info = "서버에서 기록 엔진을 받지 못했습니다. 연결을 확인하고 다시 켜세요."; }
+        catch (TaskCanceledException) { info = "서버 응답이 늦어 기록 엔진을 받지 못했습니다. 다시 켜세요."; }
+        catch (Exception) { info = "기록 엔진을 저장하지 못했습니다. 디스크 여유와 보안 프로그램을 확인하세요."; }
+        finally { busy = false; }
+        Note(info, online);
+        MessageBox.Show(this, info, Product);
     }
 
     // 기록 결과를 다시 보내는 일은 기능을 꺼도 계속한다. 기록 자체는 다시 하지 않는다.
@@ -3502,7 +3515,7 @@ internal sealed class WorkWatch : IDisposable {
     }
 }
 
-// Connect 0.15: writes one approved HEX to the board plugged into this PC through GD-Link (CMSIS-DAP) and OpenOCD.
+// Connect 0.16: writes one approved HEX to the board plugged into this PC through GD-Link (CMSIS-DAP) and OpenOCD.
 // The order is the one the team's own programmer uses: identify, back up 64 KiB, compare again, erase and write only the
 // pages that change, compare all 64 KiB. The server never names a program, a path or a command line. Off until switched on here.
 // A job writes at most once: its .intent file is created with CreateNew before the engine starts, and is never removed.
@@ -3645,6 +3658,67 @@ internal interface IBoardPort {
     BoardSnapshot Write(BoardSnapshot before, byte[] desired, int[] pages);
 }
 
+// The engine the server keeps for this PC. Version and Sha256 match core/toolchain_manifest.json; a changed package is never unpacked.
+// Package: "RDAX-ENGINE/1", one "size path" line per file, an empty line, then the contents in that order.
+internal static class BoardEngine {
+    internal const string Version = "0.12.0-7", Sha256 = "89beb94f4d1a5a32d8233987ef6967a69fb6a51384e5acd550e41655f365e27c";
+    const int MaxBytes = 64 * 1024 * 1024;
+
+    static byte[] Unzip(byte[] data) {
+        using (var zip = new System.IO.Compression.GZipStream(new MemoryStream(data), System.IO.Compression.CompressionMode.Decompress))
+        using (var raw = new MemoryStream()) {
+            var part = new byte[81920];
+            for (int n; (n = zip.Read(part, 0, part.Length)) > 0; ) {
+                if (raw.Length + n > MaxBytes) throw new InvalidDataException();
+                raw.Write(part, 0, n);
+            }
+            return raw.ToArray();
+        }
+    }
+
+    internal static void Install(byte[] package, string sha256, string root) {
+        byte[] raw;
+        try { raw = Unzip(package); } catch (InvalidDataException) { raw = new byte[0]; } catch (IOException) { raw = new byte[0]; }
+        if (Updater.Hex(raw) != sha256) throw new BoardStop("tool", "서버에서 받은 기록 엔진이 고정한 판과 달라 설치하지 않았습니다. 관리자에게 알려 주세요.");
+        string parent = Path.GetDirectoryName(root), fresh = Path.Combine(parent, "." + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(fresh);
+        try {
+            Unpack(raw, fresh);
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            Directory.Move(fresh, root);
+        } finally { if (Directory.Exists(fresh)) Directory.Delete(fresh, true); }
+    }
+
+    static void Unpack(byte[] raw, string into) {
+        var sizes = new List<int>();
+        var names = new List<string>();
+        int at = 0;
+        for (int line = 0; ; line++) {
+            int end = Array.IndexOf(raw, (byte)'\n', at);
+            if (end < 0) throw new InvalidDataException();
+            string text = Encoding.UTF8.GetString(raw, at, end - at);
+            at = end + 1;
+            if (line == 0) { if (text != "RDAX-ENGINE/1") throw new InvalidDataException(); continue; }
+            if (text.Length == 0) break;
+            int gap = text.IndexOf(' '), size;
+            if (gap < 1 || !Int32.TryParse(text.Substring(0, gap), out size) || size < 0) throw new InvalidDataException();
+            string name = text.Substring(gap + 1);
+            foreach (var part in name.Split('/'))
+                if (part.Trim().Length == 0 || part == "." || part == ".." || part.IndexOfAny(new [] { '\\', ':', '*', '?', '"', '<', '>', '|' }) >= 0) throw new InvalidDataException();
+            sizes.Add(size);
+            names.Add(name);
+        }
+        for (int i = 0; i < names.Count; i++) {
+            if (sizes[i] > raw.Length - at) throw new InvalidDataException();
+            string path = Path.Combine(into, names[i].Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            using (var file = File.Create(path)) file.Write(raw, at, sizes[i]);
+            at += sizes[i];
+        }
+        if (at != raw.Length) throw new InvalidDataException();
+    }
+}
+
 internal sealed class OpenOcdPort : IBoardPort {
     readonly string root, jobs;
     internal int TimeoutMs = 180000;
@@ -3658,7 +3732,7 @@ internal sealed class OpenOcdPort : IBoardPort {
 
     // Every file of the engine folder: a replaced DLL or script counts as another engine.
     public string Fingerprint() {
-        if (!Complete(root)) throw new BoardStop("tool", "기록 엔진 폴더에 bin\\openocd.exe와 openocd\\scripts가 없습니다.");
+        if (!Complete(root)) throw new BoardStop("tool", "이 PC의 기록 엔진 파일이 없습니다. 트레이에서 보드 기록을 껐다가 다시 켜세요.");
         var files = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
         Array.Sort(files, StringComparer.Ordinal);
         var list = new StringBuilder();
@@ -3891,7 +3965,7 @@ internal sealed class BoardWriter {
         if (journal.Started(job.job)) throw new BoardStop("refused", "이미 기록을 시작한 요청입니다. 다시 기록하지 않습니다.");
         if (journal.Unresolved() != null) throw new BoardStop("refused", "앞선 기록의 결과를 먼저 확인하세요.");
         string engine = port.Fingerprint();
-        if (engine != approvedEngine) throw new BoardStop("tool", "기록 엔진 파일이 이 PC에서 승인한 것과 다릅니다. 폴더를 다시 지정하세요.");
+        if (engine != approvedEngine) throw new BoardStop("tool", "기록 엔진 파일이 받을 때와 다릅니다. 트레이에서 보드 기록을 껐다가 다시 켜세요.");
         byte[] image = null;
         bool[] used = null;
         if (job.kind == "restore") image = journal.BackupOf(job.base_job, job.uid);
@@ -3969,13 +4043,19 @@ internal static class BoardApi {
         AllowAutoRedirect = false, UseCookies = false
     }) { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
 
+    static readonly HttpClient Large = new HttpClient(new HttpClientHandler {
+        AllowAutoRedirect = false, UseCookies = false
+    }) { Timeout = TimeSpan.FromMinutes(3), MaxResponseContentBufferSize = 32 * 1024 * 1024 };
+    internal static Task<byte[]> Engine(string origin, string token) { return Send(Large, origin, token, "engine", null); }
+    internal static Task<byte[]> Post(string origin, string token, string route, byte[] body) { return Send(Client, origin, token, route, body); }
+
     // Refused by the server: BoardStop with its Korean reason. No answer: HttpRequestException or TaskCanceledException.
-    internal static async Task<byte[]> Post(string origin, string token, string route, byte[] body) {
+    static async Task<byte[]> Send(HttpClient client, string origin, string token, string route, byte[] body) {
         using (var req = new HttpRequestMessage(HttpMethod.Post, DeviceApi.Origin(origin) + "/api/worker/connect/flash/" + route)) {
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             req.Content = new ByteArrayContent(body ?? new byte[0]);
             req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            using (var res = await Client.SendAsync(req)) {
+            using (var res = await client.SendAsync(req)) {
                 var data = await res.Content.ReadAsByteArrayAsync();
                 if (res.IsSuccessStatusCode) return data;
                 if ((int)res.StatusCode >= 500 || (int)res.StatusCode == 429 || res.StatusCode == HttpStatusCode.Unauthorized) throw new HttpRequestException();

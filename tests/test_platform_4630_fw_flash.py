@@ -1,6 +1,8 @@
 """Platform 4.63.0: 승인한 HEX 의 보드 기록 (ADR 065). 보드 · GD-Link · Windows 없이 서버 규칙과 PC 기록기를 모의로 확인한다."""
 from __future__ import annotations
 
+import gzip
+import hashlib
 import os
 import re
 import secrets
@@ -11,7 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from core import fw_flash
+from core import flash_engine, fw_flash
 from core.api_server import create_app
 from core.fw_flash import inspect_hex, parse_hex, same_label
 
@@ -74,7 +76,7 @@ def ok(res):
     return res.json()
 
 
-def pair(c, who=K, version="0.15.0", host="LAB-01") -> dict[str, str]:
+def pair(c, who=K, version="0.16.0", host="LAB-01") -> dict[str, str]:
     code = ok(c.post("/api/me/connect/pair", headers=who, json={}))["code"]
     token = ok(c.post(PC + "/claim", headers={**TUNNEL, "Authorization": "Bearer " + code}, json={"hostname": host, "version": version}))["token"]
     return {**TUNNEL, "Authorization": "Bearer " + token}
@@ -101,7 +103,7 @@ def ready(c, *, enable=True, allow=True, keep=()):
 
 def ask(job, **over):
     return {"attempt": secrets.token_hex(16), "label": "rev1.0", "uid": UID, "hex_sha256": job.get("sha256", ""), "before_sha256": "a" * 64,
-            "desired_sha256": "d" * 64, "backup_sha256": "a" * 64, "pages": [0, 1, 2], "engine_sha256": "e" * 64, "connect": "0.15.0", **over}
+            "desired_sha256": "d" * 64, "backup_sha256": "a" * 64, "pages": [0, 1, 2], "engine_sha256": "e" * 64, "connect": "0.16.0", **over}
 
 
 def open_job(c, hid, did, pc):
@@ -139,9 +141,9 @@ def test_everything_is_off_until_lead_board_hex_and_pc_agree(c):
 
 def test_normal_write_comes_back_to_the_project_with_four_separate_values(c):
     hid, did, pc = ready(c)
-    assert ok(c.post(PC + "/ping", headers=pc, json={"hostname": "LAB-01", "version": "0.15.0"}))["flash"] is False
+    assert ok(c.post(PC + "/ping", headers=pc, json={"hostname": "LAB-01", "version": "0.16.0"}))["flash"] is False
     job = open_job(c, hid, did, pc)
-    assert ok(c.post(PC + "/ping", headers=pc, json={"hostname": "LAB-01", "version": "0.15.0"}))["flash"] is True
+    assert ok(c.post(PC + "/ping", headers=pc, json={"hostname": "LAB-01", "version": "0.16.0"}))["flash"] is True
     assert (job["kind"], job["rev"], job["part"], job["note"]) == ("write", "REV 1.0", PART, "버튼 · LED 정상")
     assert c.post(f"{PC}/flash/{job['job']}/file", headers=pc).content == hex_file()
     row = home(c)["jobs"][0]
@@ -379,11 +381,20 @@ def test_writer_against_a_simulated_board(tmp_path):
     if os.name != "posix" or not (mcs and mono):
         pytest.skip("Mono C#5 compiler and runtime required")
     src = tmp_path / "Connect.cs"
-    src.write_text((WINDOWS / "Connect.cs").read_text(encoding="utf-8").replace("__CONNECT_VERSION__", "0.15.0"), encoding="utf-8")
+    src.write_text((WINDOWS / "Connect.cs").read_text(encoding="utf-8").replace("__CONNECT_VERSION__", "0.16.0"), encoding="utf-8")
     fake, tests = tmp_path / "fake.exe", tmp_path / "tests.exe"
     subprocess.run([mcs, "-langversion:5", "-warnaserror", f"-out:{fake}", str(WINDOWS / "FakeOpenOcd.cs")], check=True, timeout=60)
     subprocess.run([mcs, "-codepage:utf8", "-langversion:5", "-warnaserror", "-main:BoardTests", f"-out:{tests}", "-r:System.Windows.Forms",
                     "-r:System.Drawing", "-r:System.Net.Http", "-r:System.Runtime.Serialization", "-r:System.Security", str(src),
                     str(WINDOWS / "BoardTests.cs")], check=True, timeout=60)
-    out = subprocess.run([mono, str(tests), str(fake)], capture_output=True, text=True, timeout=120)
-    assert out.returncode == 0 and "BOARD TESTS OK" in out.stdout, out.stdout[-2000:] + out.stderr[-2000:]
+    source = tmp_path / "server"
+    (source / "bin").mkdir(parents=True)
+    (source / "openocd" / "scripts" / "target").mkdir(parents=True)
+    (source / "bin" / "openocd.exe").write_bytes(bytes(range(256)) * 40)
+    (source / "openocd" / "scripts" / "target" / "stm32f1x.cfg").write_text("# 합성", encoding="utf-8")
+    (source / "openocd" / "scripts" / "target" / "к1986.cfg").write_text("", encoding="utf-8")  # 실제 묶음에도 키릴 문자 이름이 있다
+    raw = flash_engine.pack(source)
+    package = tmp_path / "engine.gz"
+    package.write_bytes(gzip.compress(raw, mtime=0))
+    out = subprocess.run([mono, str(tests), str(fake), str(package), hashlib.sha256(raw).hexdigest()], capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0 and "BOARD TESTS OK" in out.stdout and "the server's package opens" in out.stdout, out.stdout[-2000:] + out.stderr[-2000:]

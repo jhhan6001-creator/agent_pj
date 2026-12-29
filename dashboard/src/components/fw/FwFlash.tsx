@@ -72,6 +72,7 @@ export default function FwFlash({ projectId, board, mcu, tick, toast }: { projec
         onSave={async (rev, keep) => { if (await act(() => api.setFlashBoard(projectId, { board, rev, keep }), "기판 판본을 저장했습니다.")) setOpen(""); }} /></Fold>}
       {supported && reg && <Fold open={open === "hex"} lazy><HexForm busy={busy}
         onSend={async (file) => { if (await act(() => api.uploadFlashHex(projectId, file, board), "HEX를 검사하고 등록했습니다.")) setOpen(""); }} /></Fold>}
+      {home.enabled && !home.engine && supported && <p className="rig-care"><Word tone="warn" shape="warn" wrap>서버에 기록 엔진이 없습니다</Word><span>관리자 「공학 툴체인」에서 OpenOCD를 설치하면 허용된 PC가 받아 씁니다.</span></p>}
       {reg?.basis && !sameLabel(reg.basis, reg.rev) && <p className="rig-care"><Word tone="warn" shape="warn" wrap>{`지금 과제 기준은 ${reg.basis}입니다`}</Word><span>연결할 기판에 인쇄된 판본을 확인하세요.</span></p>}
       {!home.enabled && supported && <p className="rig-care"><Word tone="warn" shape="warn">기록 기능이 꺼져 있습니다</Word><span>HEX 등록과 내려받기는 그대로 쓸 수 있습니다.</span></p>}
       {hexes.length > 0 && <ul className="flash-list" aria-label="기록용 HEX">

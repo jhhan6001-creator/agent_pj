@@ -1,5 +1,7 @@
 # 065 보드 기록: 승인한 HEX 를 보드가 꽂힌 PC 의 Connect 가 GD-Link 로 쓰고 결과를 돌려준다
 
+> OpenOCD 를 두는 곳은 [066](066-engine-from-server.md)이 바꿨다. PC 의 폴더를 고르지 않고 서버에 설치한 것을 받아 쓴다.
+
 ## 배경
 
 [ADR 046](046-fw-verify-build-bundle.md)은 플래시 기록을 범위 밖으로 두었고 [ADR 048](048-server-toolchain-one-button.md)은 보드 플래시 도구를 서버 설치에서 제외했다. 그래서 HEX 는 사람이 내려받아 별도 프로그램으로 쓰고, 어느 보드에 어떤 HEX 가 들어갔는지는 과제에 남지 않았다.

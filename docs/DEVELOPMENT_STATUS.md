@@ -1,5 +1,14 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.65.0 · Connect 0.16.0 · 기록 엔진을 서버 도구로 · Claude Code · 53f52cb(#150) 위 · claude/platform-4640-board-engine
+
+팀장 요청으로 OpenOCD 를 「공학 툴체인」에 넣고, 기록할 PC 가 서버에서 받게 했다. [ADR 066](adr/066-engine-from-server.md). 새 모듈 `core/flash_engine.py`(묶기 · 확인), Connect 의 `BoardEngine`(대조 · 풀기).
+판을 올릴 때는 매니페스트의 `version` · `artifacts` · `bundle_sha256` 과 `Connect.cs` 의 `BoardEngine` 두 값을 함께 바꾼다. 시험이 둘을 대조한다.
+
+자동: `tests/test_platform_4650_flash_engine.py`, `tests/test_platform_4630_fw_flash.py`, `connect/windows/BoardTests.cs`. 실제 Windows 배포본을 받아 지문을 대조하고, 서버가 묶은 것을 Mono 에서 풀었다. 같은 판의 Linux 배포본으로 기록 스크립트의 문법과 멈추는 순서를 확인했다(보드 명령은 대역).
+
+미검증: 운영 서버의 실제 설치, Windows PC 에서 받기와 `openocd.exe` 실행, 실제 GD-Link 와 보드. 다음 행동: 배포 뒤 「공학 툴체인」에서 OpenOCD 를 설치하고, 부하를 분리한 보드 한 대로 시험한다.
+
 ## Platform 4.64.1 · 라이브 오피스 조명 단추 · Claude Code · 7756051(#148) 위 · claude/platform-4611-office-light-switch
 
 [ADR 063](adr/063-office-room-art.md) 의 「낮과 밤」을 고쳤다. 개인 화면 설정에 `office_lights_off` 를 더하고, 오피스 장면 안에서만 색이 바뀐다(`OfficeNight` · `.office-stage[data-night]`).

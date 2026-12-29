@@ -2,7 +2,7 @@
 //  - 4.28.0: 「서버에 모두 설치」 한 번으로 없는 무료 도구를 서버 PC 에 차례로 설치한다. 팀원 PC 에는 설치하지 않는다.
 //  - 오픈 라이선스 툴: 고정된 배포 주소 + SHA256 으로만 설치한다. 해시가 다르면 서버가 파일을 지우고 중단한다.
 //  - 상용 툴(IAR 9.2): 감지만 하며 설치 · 라이선스 처리는 하지 않는다.
-//  - 보드 플래시 도구는 설치 대상이 아니다. [점검]은 합성 소스로 .hex 생성까지만 확인한다(실기 미검증).
+//  - 보드 기록 엔진(OpenOCD)은 서버에 보관만 하고 보드가 꽂힌 PC 가 받아 쓴다(ADR 066). [점검]은 합성 소스로 .hex 생성까지만 확인한다(실기 미검증).
 //  4.30.0 (ADR 050): 도구마다 한 줄. 설치가 도는 줄에서 받는 만큼 막대가 차고, 주소 고정 · 다시 설치는 그 줄을 열어 끝낸다
 import { useEffect, useState, type CSSProperties } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
@@ -27,6 +27,7 @@ const TOOL: Record<string, [name: string, use: string]> = {
   py_sci_stack: ["Python 과학 계산 스택", "전달함수 · 필터 · 열해석"],
   ppt_renderer: ["PPT 렌더러", "슬라이드 그림 만들기 (PowerPoint · LibreOffice)"],
   kicad_cli: ["KiCad", "회로도 · 넷리스트"],
+  openocd: ["OpenOCD", "보드 기록 엔진. 보드가 꽂힌 PC가 받아 씁니다"],
 };
 /** 어디에서 찾았나(core/toolchain_manager.py ToolState.source) */
 const FOUND: Record<string, string> = { env: "지정한 경로", portable: "AX가 설치", path: "PATH", default_dir: "기본 설치 위치", python: "Python 환경" };
@@ -92,7 +93,7 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
             {running ? "서버에 설치하는 중" : missing ? `서버에 모두 설치 (${missing}개)` : "설치할 도구가 없습니다"}</button>
         </div>
         <div className="set-row">
-          <span>서버가 켜질 때 빠진 도구를 자동으로 채우기<small>KiCad는 자동으로 설치하지 않습니다. 보드에 굽는 도구는 설치 대상이 아닙니다.</small></span>
+          <span>서버가 켜질 때 빠진 도구를 자동으로 채우기<small>KiCad는 자동으로 설치하지 않습니다. 서버에서 보드에 직접 기록하지는 않습니다.</small></span>
           <button role="switch" aria-checked={auto} aria-label="서버가 켜질 때 빠진 도구를 자동으로 채우기" disabled={!!busy} className="switch"
             onClick={() => void run("policy", () => api.toolchainPolicy(!auto), auto ? "자동 설치를 껐습니다." : "자동 설치를 켰습니다.")}><span className="switch-thumb" aria-hidden /></button>
         </div>
