@@ -280,6 +280,7 @@ class AgentRunner:
         self.memory_fn: Optional[Callable[[str, str], tuple[str, str]]] = None
         # Engine 3.1.0: 합의된 과제 계획 GPS (<current_plan_gps>) 를 프롬프트 맨 앞에 넣는 콜백
         self.plan_gps_fn: Optional[Callable[[str], str]] = None
+        self.baseline_fn: Optional[Callable[[str], str]] = None  # Engine 4.14.0: 승인한 과제 기준판
         # Engine 2.4: 생성된 회로도 스펙을 공학 온톨로지 그래프에 자동 반영하는 콜백
         self.ontology_sink: Optional[Callable[[str, Any, str], None]] = None
         from .researcher import LeadResearcher
@@ -448,6 +449,13 @@ class AgentRunner:
                     add(block("gps", "", ""), gps, stratum=0, kind="key_constraint")
             except Exception:  # noqa: BLE001
                 log.debug("과제 계획 GPS 주입 실패(%s)", project.project_id, exc_info=True)
+        if self.baseline_fn is not None:
+            try:
+                locked = self.baseline_fn(project.project_id)
+                if locked:
+                    add(block("baseline", "", ""), locked, stratum=0, kind="baseline_lock")
+            except Exception:  # noqa: BLE001
+                log.warning("과제 기준 주입 실패(%s)", project.project_id, exc_info=True)
         add(block("project", "", ""), f"<project name=\"{project.project_name}\" phase=\"{project.phase}\" />",
             stratum=0, kind="key_constraint")
         add(block("charter", "", ""), "<poc_charter>\n" + project.charter.model_dump_json(indent=1) + "\n</poc_charter>",
