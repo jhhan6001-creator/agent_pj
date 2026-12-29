@@ -18,6 +18,8 @@ Engine 4.13.0, Connect 0.14.0. [ADR 059](adr/059-weekly-copilot-personal-draft.m
   초안 파일 안내에 미제출자와 담당끼리 수치가 다른 줄을 적는다. 개인 초안은 팀 확정 30일 뒤 지운다(`weekly_draft_keep_days`).
 - 새 표 `report_item_projects` · `weekly_personal_drafts` · `weekly_submitted_refs` · `weekly_ai_settings` · `weekly_runs` · `weekly_flags`. 기존 표 변경 없음.
 
+- 회로·기구·기술 검토 캐릭터에 대기·작업·검토 포즈를 적용했다. 꾸미기에서 전신 이미지를 미리 보고 계정 설정에 저장할 수 있다. 모바일은 작업 상태 목록을 먼저 보여 주고 오피스 장면을 선택해 연다.
+
 ## 4.56.0 · Blender 실험대 에셋과 3D 환경 반사
 
 기기 프리셋 6종을 교체하고 빈 화면 12종에 투명 WebP를 사용한다. 그림 로드 실패 시 기존 선화를 표시한다. 계정 확인 화면에는 폭에 따라 사파이어 렌즈 배경 한 장만 불러온다. 기구 모델을 열 때 HDR 환경 반사와 접지 그림자를 적용하고 단면 보기에서는 바닥을 숨긴다. Engine 4.12.0과 Connect 0.14.0은 유지한다.

@@ -13,6 +13,7 @@ import useLoad from "../hooks/useLoad";
 import { useUiPrefs } from "../hooks/useUiPrefs";
 import { StatusMark, type MarkShape } from "./Glyphs";
 import { eventWords, stepState } from "../lib/runView";
+import { requestProjectTab } from "../lib/copilotBus";
 import { tie } from "../lib/text";
 import { dayOf, dayText } from "../lib/when";
 import { CloseButton, Empty, Word } from "./ui";
@@ -250,9 +251,9 @@ const OfficeLights = memo(function OfficeLights({ lights, scope, P }: { lights: 
 });
 
 /** 캐릭터 한 명. 위치 이동은 바깥 div 의 transform(합성 레이어)만 바꾼다 */
-const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, preset, color, accessory, nickname, avatar, onSelect, scope }: {
+const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, preset, color, accessory, nickname, avatar, bodyImage, classic, onSelect, scope }: {
   meta: AgentMeta; x: number; y: number; live: AgentLive; selected: boolean; preset: OfficePreset;
-  color: string; accessory: string; nickname: string; avatar: string; onSelect: (id: string) => void; scope: string;
+  color: string; accessory: string; nickname: string; avatar: string; bodyImage?: string; classic?: boolean; onSelect: (id: string) => void; scope: string;
 }) {
   const P = useOfficePalette();
   const name = nickname || meta.label;
@@ -273,7 +274,7 @@ const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, pres
         <svg viewBox="-26 -50 52 66" className="h-full w-full overflow-visible" aria-hidden>
           {selected && <ellipse cx={0} cy={0} rx={15} ry={6} fill="none" stroke={P.selectRing} strokeWidth={1.2} />}
           {done > 0 && <ellipse key={done} className="office-done" cx={0} cy={0} rx={16} ry={6.5} fill="none" stroke={P.doneRing} strokeWidth={1.4} />}
-          <g className={motion}><Character meta={meta} preset={preset} color={color} accessory={accessory} avatar={avatar} state={live.state} uid={`${scope}-${meta.id}`} animate /></g>
+          <g className={motion}><Character meta={meta} preset={preset} color={color} accessory={accessory} avatar={avatar} bodyImage={bodyImage} classic={classic} state={live.state} uid={`${scope}-${meta.id}`} animate /></g>
           <text y={7} textAnchor="middle" fill={live.state === "idle" ? P.nameIdle : P.nameActive} className="office-name select-none" data-rest={live.state === "idle" && !selected ? "true" : undefined}>{short(name, 8)}</text>
         </svg>
       </button>
@@ -334,6 +335,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
   const { data: seed, lost, load } = useLoad(() => api.recentEvents(80), [], tick);
   const [now, setNow] = useState(Date.now());
   const [sel, setSel] = useState("");
+  const [showMap, setShowMap] = useState(false);
   const [custom, setCustom] = useState(false);
   // 1.23.0: 한 화면에 사무실이 둘 이상 그려져도 SVG id(그라데이션·아바타 자르기)가 겹치지 않도록 범위를 붙인다
   const P = useOfficePalette();
@@ -370,7 +372,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
     const prev = liveRef.current;
     for (const id of Object.keys(next)) {
       const p = prev[id], n = next[id];
-      if (p && p.state === n.state && p.zone === n.zone && p.message === n.message && p.at === n.at) next[id] = p;
+      if (p && p.state === n.state && p.zone === n.zone && p.message === n.message && p.at === n.at && p.projectId === n.projectId && p.status === n.status) next[id] = p;
     }
     liveRef.current = next;
     return next;
@@ -378,6 +380,9 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
   const counts = countStates(live);
   const lights = useMemo(() => zoneLights(live), [live]);
   const names = useMemo(() => Object.fromEntries(projects.map((p) => [p.project_id, p.project_name])), [projects]);
+  const recentQueue = (row: AgentLive) => row.status === "queued" && now - Date.parse(row.at) < 15 * 60 * 1000;
+  const mobileAgents = OFFICE_AGENTS.filter(agent => live[agent.id].state !== "idle" || recentQueue(live[agent.id]))
+    .sort((a, b) => Number(live[b.id].state === "error") - Number(live[a.id].state === "error"));
   const feed = events.filter((e) => officeAgentOf(e.agent_id) && e.status !== "queued").slice(-3).reverse();
   const collapsed = prefs.office_collapsed;
   const toggle = () => save({ ...prefs, office_collapsed: !collapsed }).catch((e) => toast(e.message, "err"));
@@ -446,12 +451,51 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
   );
 
   return (
-    <section className="border-b border-line" aria-label="에이전트 라이브 오피스">
+    <section ref={stageRef} className="border-b border-line" aria-label="에이전트 라이브 오피스">
       {strip}
       {!collapsed && (
         <div className={`grid ${sel ? "xl:grid-cols-[1fr_360px]" : ""}`}>
           <div className="min-w-0">
-            <div ref={stageRef} className={`office-stage mx-auto max-w-[716px] ${awake ? "" : "office-paused"}`} onClick={pickNear}
+            {mobile && <div className="px-4 py-3">
+              {mobileAgents.length ? <ul className="divide-y divide-line" aria-label="에이전트 현재 작업">
+                {mobileAgents.map(agent => {
+                  const row = live[agent.id];
+                  const nickname = prefs.agents[agent.id]?.nickname;
+                  const project = names[row.projectId];
+                  const canOpen = !!project && !!onOpen;
+                  const queued = recentQueue(row);
+                  return <li key={agent.id}>
+                    <button type="button" className="flex min-h-11 w-full items-center gap-3 rounded-lg py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                      onClick={() => {
+                        if (canOpen) { requestProjectTab(row.projectId, "flow"); onOpen?.(row.projectId); }
+                        else onSelect(agent.id);
+                      }}>
+                      <svg viewBox="-24 -48 48 52" width={36} height={40} className="shrink-0" aria-hidden>
+                        <Character meta={agent} preset={prefs.preset} {...lookOf(agent, prefs.agents[agent.id])} state={row.state} uid={`${scope}-list-${agent.id}`} />
+                      </svg>
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words font-semibold text-fg-strong">{agent.label}{nickname && nickname !== agent.label ? ` · ${nickname}` : ""}</span>
+                        {project && <span className="line-clamp-2 break-words text-t5 text-fg-muted" title={project}>{project}</span>}
+                      </span>
+                      <span className="shrink-0 text-t5"><StateMark s={row.state} /> {queued ? "순번 대기" : STATE_LABEL[row.state]}</span>
+                    </button>
+                  </li>;
+                })}
+              </ul> : <p className="py-2 text-t4 text-fg-muted">{lost ? "실행 기록을 확인하지 못했습니다." : seed ? "지금 확인할 작업이 없습니다." : "실행 상태를 불러오는 중입니다."}</p>}
+              <button type="button" className="btn-quiet min-h-11" aria-expanded={showMap} onClick={() => setShowMap(value => !value)}>
+                {showMap ? "오피스 장면 닫기" : "오피스 장면 보기"}
+              </button>
+              <details className="py-1">
+                <summary className="cursor-pointer py-2 text-t5">전체 에이전트 실행 기록</summary>
+                <ul className="divide-y divide-line">
+                  {OFFICE_AGENTS.map(agent => <li key={agent.id}>
+                    <button type="button" className="min-h-11 w-full py-2 text-left text-t5" onClick={() => onSelect(agent.id)}>{agent.label} 실행 기록</button>
+                  </li>)}
+                </ul>
+              </details>
+            </div>}
+            {(!mobile || showMap) && <>
+            <div className={`office-stage mx-auto max-w-[716px] ${awake ? "" : "office-paused"}`} onClick={pickNear}
               role="group" aria-label={`에이전트 ${OFFICE_AGENTS.length}명: ${ORDER.map((s) => `${STATE_LABEL[s]} ${counts[s]}`).join(", ")}`}>
               <svg viewBox={FRAME} className="block h-auto w-full" aria-hidden><OfficeScene P={P} /></svg>
               <OfficeLights lights={lights} scope={scope} P={P} />
@@ -459,7 +503,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                 const [x, y] = positions[a.id];
                 const look = lookOf(a, prefs.agents[a.id]);
                 return <AgentSprite key={a.id} meta={a} x={x} y={y} live={live[a.id]} selected={sel === a.id}
-                  preset={prefs.preset} color={look.color} accessory={look.accessory} nickname={look.nickname} avatar={look.avatar} onSelect={onSelect} scope={scope} />;
+                  preset={prefs.preset} color={look.color} accessory={look.accessory} nickname={look.nickname} avatar={look.avatar} bodyImage={look.bodyImage} classic={look.classic} onSelect={onSelect} scope={scope} />;
               })}
               {/* 말풍선은 캐릭터 위 별도 층 — 앞줄 캐릭터에 가려지지 않는다 */}
               <div className="office-bubbles">
@@ -478,6 +522,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
               }) : lost ? <LoadFail flush word="실행 기록을 불러오지 못했습니다" retry={load}>{lost}</LoadFail>
                 : <div>{seed ? "아직 실행 기록이 없습니다. 과제를 지시하면 캐릭터가 해당 구역으로 이동합니다." : <span className="skel inline-block h-3 w-56 max-w-full align-middle" role="status" aria-label="불러오는 중" />}</div>}
             </div>
+            </>}
           </div>
           {detail && !mobile && <aside className="border-line max-xl:border-t xl:border-l">{detail}</aside>}
         </div>

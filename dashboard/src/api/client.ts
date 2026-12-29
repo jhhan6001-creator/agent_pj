@@ -161,7 +161,7 @@ export interface MadeBy { email: string; name: string; ai: boolean }
 
 // Platform 1.7.0: 현황 홈 라이브 오피스 캐릭터 꾸미기 (이메일별 서버 저장)
 export type OfficePreset = "minimal" | "pixel" | "mascot" | "geometric";
-export interface AgentLook { color?: string; accessory?: string; nickname?: string; avatar?: string }
+export interface AgentLook { color?: string; accessory?: string; nickname?: string; avatar?: string; bodyImage?: string; classic?: boolean }
 export interface UiPrefs {
   preset: OfficePreset; office_collapsed: boolean; agents: Record<string, AgentLook>; updated_at?: string;
   presets?: string[]; accessories?: string[];

@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.57.0 · 라이브 오피스 캐릭터 · Codex · 64fdd05에서 시작 · faaf734에 통합
+
+[라이브 오피스 검토안](PLAN_LIVE_OFFICE_BLENDER_2026-12-29.md)의 첫 단계. 캐릭터 3종과 WebP 9장을 적용했다. 합성 화면 PC 1440px·모바일 390px에서 표시 및 업로드 후 새로고침을 확인했다. 계정별 저장·격리 관련 8건과 최종 대시보드 빌드, 디자인 검사 통과. 전체 Windows 실행은 1281건 통과, 18건 건너뜀, 13건 실패였다. 이 중 오피스 문장 글자 크기 검사 1건은 수정 후 통과했고, 디자인 검사 2건은 UTF-8로 재실행해 통과했다. 다른 영역의 Windows 전체 시험 결과는 별도 확인이 필요하다. 운영 및 실제 팀원 기기는 미검증이다. 상용 모델 라이브러리는 후속 단계다.
+
+## 라이브 오피스 Blender 캐릭터 검토 · Codex · 64fdd05에서 시작 · faaf734에 통합
+
+[Blender UI/UX 검토안](PLAN_LIVE_OFFICE_BLENDER_2026-12-29.md)에 전신 캐릭터, 개인 이미지와 승인된 모델, 모바일 상태 목록을 제안했다. 운영 버전과 소스, 1440px·390px 합성 화면을 확인했다. 첫 제작은 회로·기구·기술 검토 캐릭터 3종이다. 실제 캐릭터 가독성과 개인 설정 저장은 구현 후 확인한다.
+
 ## Engine 4.13.0 · Platform 4.57.0 · 주간보고 코파일럿 1차 · Claude Code · 64fdd05(#137) 위 · claude/engine-4130-weekly-pr1-evidence
 
 [계획안](PLAN_AX_COPILOT_WEEKLY_FIRST_2026-12-29.md) 8절 PR 1(기반). [ADR 059](adr/059-weekly-copilot-personal-draft.md). 새 모듈 `core/weekly_evidence.py`,
