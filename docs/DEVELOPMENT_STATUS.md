@@ -25,7 +25,14 @@ PR 2(개인 AI) · claude/engine-4130-weekly-pr2-personal-ai: `core/weekly_write
 
 PR 3(목요일 제출) · claude/engine-4130-weekly-pr3-thursday: Slack 초안 확인 창 · 질문 선택지, 웹 「주간보고 초안」 카드, 정시 작업 `weekly_nudge`(목 17:00).
 자동: `tests/test_engine_4130_weekly_thursday.py` 9건, `npm run build` · `design-lint --strict` 0건 · `lint:impeccable -- --strict` 통과. 미검증: 실제 Slack 에서 라디오 선택지 창,
-휴대폰 폭의 카드 배치, 실제 개인 구독으로 수정안. 다음 행동: PR 4(금요일 PPT 취합).
+휴대폰 폭의 카드 배치, 실제 개인 구독으로 수정안.
+
+PR 4(금요일 취합) · claude/engine-4130-weekly-pr4-friday: 제출본만 취합 · 상충 수치 · 미제출 · 재제출 갱신 필요 · 원본 보존 · 개인 초안 30일 보관.
+자동: `tests/test_engine_4130_weekly_friday.py` 6건. 미검증: 실제 등록 양식으로 PowerPoint 에서 연 줄 넘침.
+
+사람이 할 일 · 출시 판단(계획안 8절): 실제 개인 구독 한 계정으로 초안 → 수정 → 제출 → 등록 양식 미리보기를 한 번 확인한다(실제 팀 전송은 분리).
+자원한 팀원 2 ~ 3명으로 2주 시범(첫 주는 본인에게만 초안, 다음 주 본인 확인 제출). 오발송 · 타인 자료 노출 · 근거 없는 완료 기록이 나오면
+자동 작성(`weekly_ai_settings.enabled`)을 끄고 기존 직접 입력과 팀 취합을 유지한다.
 
 ## Platform 4.56.0 · Blender 실험대 에셋 · Codex · 62b675b 기반
 
