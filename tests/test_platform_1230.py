@@ -137,10 +137,11 @@ def test_ai_working_source_without_pc_name():
 
 def test_live_office_lighting():
     s = read("components/LiveOffice.tsx")
-    assert "export function zoneLights" in s and "<OfficeLights" in s
-    assert "Math.min(0.2," in s  # 밝기 상한
+    room = read("components/office/SvgRoom.tsx")  # 4.61.0: 선으로 그린 방과 조명은 방 그림을 못 받았을 때 쓴다
+    assert "export function zoneLights" in room and "<SvgLights" in read("components/office/OfficeRoom.tsx")
+    assert "Math.min(0.2," in room  # 밝기 상한
     assert 'live[a.id].status === "passed"' in s  # 실제 통과에서만 기뻐한다
-    assert "useId()" in s and "uid={`${scope}-${meta.id}`}" in s
+    assert "useId()" in s and "uid={`${scope}-${meta.id}`}" in s and "scope={scope}" in s
     ch = read("components/office/Character.tsx")
     assert "radialGradient id={`sh-${uid}`}" in ch
     assert ".office-done" not in read("index.css")  # 완료 물결은 축하 이펙트 하나로 합쳤다(4.60.0)

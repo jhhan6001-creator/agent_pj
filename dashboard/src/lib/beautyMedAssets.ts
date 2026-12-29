@@ -5,6 +5,8 @@ import type { Project } from "../api/client";
 
 export const BEAUTY_MED_BUNDLE = "rdax-beauty-med-v1";
 export const BEAUTY_MED_BASE = `/assets/${BEAUTY_MED_BUNDLE}`;
+/** 4.61.0 에 같은 이름으로 다시 그린 그림(presets · empty)의 주소 꼬리. 이미 받아 둔 옛 그림이 보이지 않게 한다. 다시 그리면 숫자를 올린다 */
+export const STUDIO_REV = "?v=2";
 
 export const BEAUTY_MED_AUTH_URL = `${BEAUTY_MED_BASE}/auth-caustic-wide.webp`;
 
@@ -23,42 +25,42 @@ export const BEAUTY_MED_PRESETS: readonly BeautyMedPreset[] = [
     id: "rf_handpiece",
     title: "RF 고주파 핸드피스",
     domain: "고주파 · 바이폴라 · 사파이어 팁",
-    url: `${BEAUTY_MED_BASE}/presets/rf_handpiece.webp`,
+    url: `${BEAUTY_MED_BASE}/presets/rf_handpiece.webp${STUDIO_REV}`,
     keywords: /고주파|\brf\b|바이폴라|모노폴라|플라즈마|핸드피스/i,
   },
   {
     id: "hifu_transducer",
     title: "HIFU 초음파 카트리지",
     domain: "집속초음파 · 압전 트랜스듀서",
-    url: `${BEAUTY_MED_BASE}/presets/hifu_transducer.webp`,
+    url: `${BEAUTY_MED_BASE}/presets/hifu_transducer.webp${STUDIO_REV}`,
     keywords: /초음파|hifu|집속|카트리지|트랜스듀서|압전|음향/i,
   },
   {
     id: "led_phototherapy",
     title: "LED · VCSEL 광테라피",
     domain: "다파장 광학 · 마이크로렌즈",
-    url: `${BEAUTY_MED_BASE}/presets/led_phototherapy.webp`,
+    url: `${BEAUTY_MED_BASE}/presets/led_phototherapy.webp${STUDIO_REV}`,
     keywords: /\bled\b|vcsel|레이저|광테라피|광학|파장|적외선|\bir\b|\buv\b|광원|마스크/i,
   },
   {
     id: "peltier_cooling",
     title: "펠티어 열제어 프로브",
     domain: "크라이오 쿨링 · 사파이어 열전달",
-    url: `${BEAUTY_MED_BASE}/presets/peltier_cooling.webp`,
+    url: `${BEAUTY_MED_BASE}/presets/peltier_cooling.webp${STUDIO_REV}`,
     keywords: /펠티어|쿨링|냉각|온열|열전달|열제어|크라이오|히터|방열|온도/i,
   },
   {
     id: "biosensor_probe",
     title: "생체계측 · 미세전류",
     domain: "임피던스 · 갈바닉 · 전도성 센서",
-    url: `${BEAUTY_MED_BASE}/presets/biosensor_probe.webp`,
+    url: `${BEAUTY_MED_BASE}/presets/biosensor_probe.webp${STUDIO_REV}`,
     keywords: /센서|진단|두피|수분|임피던스|미세전류|\bems\b|갈바닉|전도성|은사|칫솔|전극|패치/i,
   },
   {
     id: "medical_pcb_module",
     title: "고밀도 구동 · RF 보드",
     domain: "전력 구동 · MCU · 차폐 모듈",
-    url: `${BEAUTY_MED_BASE}/presets/medical_pcb_module.webp`,
+    url: `${BEAUTY_MED_BASE}/presets/medical_pcb_module.webp${STUDIO_REV}`,
     keywords: /회로|\bpcb\b|보드|발진|드라이버|정전류|\bgan\b|전원|배터리|충전|펌웨어|\bmcu\b|모듈/i,
   },
 ] as const;

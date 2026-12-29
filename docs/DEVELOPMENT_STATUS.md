@@ -1,5 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.61.0 · 라이브 오피스 방 · 다시 그린 그림 18장 · Claude Code · 3b6bb74(#146) 위 · claude/platform-4610-office-room
+
+[ADR 063](adr/063-office-room-art.md). 방 그림 10장을 오피스 장면에 연결하고(새 `components/office/{OfficeRoom,SvgRoom}`), 과제 썸네일 6장과 빈 화면 그림 12장을 다시 만들어 바꿨다. 대시보드만 바꿨다.
+방 그림의 가구를 옮기면 `office/floor.ts` 의 `BLOCKS` 도 같이 고친다. 선으로 그린 방은 그림을 못 받을 때만 나온다.
+
+자동: `tests/test_platform_4610_office_room.py`, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 전체 pytest 는 CI 를 따른다.
+실제 부품을 jsdom 과 가상 시계로 돌려 쉬는 장면과 실행 장면을 낮 · 밤으로 뽑아 보았다.
+
+미검증: 실제 브라우저의 1440px · 390px 화면, 실제 휴대폰에서의 받는 시간, Safari. 다음 행동: 배포 전 실제 화면으로 낮 · 밤 장면과 구역 점등을 본다.
+
 ## Platform 4.60.1 · Codex · ac7c6c2 기준 · 로컬 수정
 
 Connect의 AX 요청에서 Gemini 기본 반복 승인을 해제하고 기존 명시적 제한과 PC 동의를 유지했다. 구독 연결 화면, 설정 저장 알림과 개인·관리·과제 설정 재조회, 브라우저 표시 설정 동기화를 수정했다. Connect 실행 파일은 그대로다.
@@ -28,7 +38,6 @@ Connect의 AX 요청에서 Gemini 기본 반복 승인을 해제하고 기존 �
 
 미검증: 실제 브라우저의 1440px · 390px 화면, 실제 휴대폰에서의 끊김, Safari 의 띠 재생, 실제 AI 실행과의 연결. 다음 행동: 배포 전 화면에서 과제 지시 하나를 실행해 접수부터 완료까지 본다.
 
-다음 묶음(그림 미제작): 오피스 방 배경.
 
 ## Platform 4.58.0 · 라이브 오피스 캐릭터 10명 · Claude Code · 130d77a(#142) 위 · claude/platform-4580-office-characters
 
