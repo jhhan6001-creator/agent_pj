@@ -98,6 +98,7 @@ class Settings:
     briefing_time: str = "09:00"              # 아침 브리핑 (4.41)
     weekly_prepare_time: str = "13:00"        # 목요일 개인 AI 주간보고 초안 작성 (Engine 4.13.0)
     weekly_ask_time: str = "15:00"            # 목요일 주간보고 입력 요청 (4.42)
+    weekly_target_time: str = "17:00"         # 목요일 개인 목표 제출 시각 · 미제출 1회 안내 (Engine 4.13.0)
     weekly_due_time: str = "09:00"            # 금요일 주간보고 마감 · 미제출 재알림 (4.42)
     weekly_status_time: str = "10:00"         # 금요일 팀장에게 제출 현황 (4.42)
     procedure_helper_enabled: bool = True     # @AX 프로세스 도우미 (4.46): false 면 절차 질문을 받지 않음
@@ -389,6 +390,7 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         briefing_time=_env("BRIEFING_TIME", "09:00").strip() or "09:00",
         weekly_prepare_time=_env("WEEKLY_PREPARE_TIME", "13:00").strip() or "13:00",
         weekly_ask_time=_env("WEEKLY_ASK_TIME", "15:00").strip() or "15:00",
+        weekly_target_time=_env("WEEKLY_TARGET_TIME", "17:00").strip() or "17:00",
         weekly_due_time=_env("WEEKLY_DUE_TIME", "09:00").strip() or "09:00",
         weekly_status_time=_env("WEEKLY_STATUS_TIME", "10:00").strip() or "10:00",
         procedure_helper_enabled=_env_bool("PROCEDURE_HELPER_ENABLED", True),

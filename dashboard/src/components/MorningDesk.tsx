@@ -27,6 +27,7 @@ import { useDeskLayout } from "../lib/deskLayout";
 import { gateLead, gateTab } from "../lib/gate";
 import { taskIcon } from "../lib/workIcons";
 import DeskNow from "./DeskNow";
+import WeeklyDraftCard from "./WeeklyDraftCard";
 
 type Tone = "info" | "ok" | "err";
 
@@ -246,7 +247,9 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   ) : null;
 
   // 모바일은 첫 패널 바로 다음에 「오늘 먼저 볼 일」을 둔다(순서 문자열 {hero}{focus}{gps}{tray}는 그대로)
-  const hero = mobile ? <>{heroPanel}{briefPanel}</> : heroPanel;
+  // Engine 4.13.0: 주간보고 초안 카드 (맡은 보고 과제가 있을 때만 보인다)
+  const weeklyCard = <WeeklyDraftCard tick={tick} toast={toast} />;
+  const hero = mobile ? <>{heroPanel}{weeklyCard}{briefPanel}</> : heroPanel;
 
   // ---------------------------------------------------------------- 오늘의 집중 TASK
   const focus = (
@@ -338,7 +341,8 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     return (
       <DeskNow desk={desk} err={behind} mobile={mobile} me={me} armed={armed} busy={busy} running={jobsRunning}
         onRun={run} onDisarm={() => setArmed("")} onPlan={openPlan} onBrief={respond} reload={load} toast={toast} onProjects={onProjects}
-        command={<>{commandBar}{chips}</>} drafts={drafts} gps={desk.projects.length ? gps : null} tray={jobs.length ? tray : null} />
+        command={<>{commandBar}{chips}</>} drafts={drafts} gps={desk.projects.length ? gps : null} tray={jobs.length ? tray : null}
+        weekly={weeklyCard} />
     );
   }
 
@@ -354,7 +358,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     <section aria-label="내 업무 데스크" className="space-y-6">
       {hero}
       <div className="grid gap-6 md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
-        <div className="min-w-0 space-y-6">{collabBox}{briefPanel}{focus}</div>
+        <div className="min-w-0 space-y-6">{collabBox}{weeklyCard}{briefPanel}{focus}</div>
         <div className="min-w-0 space-y-6">{gps}{tray}</div>
       </div>
     </section>

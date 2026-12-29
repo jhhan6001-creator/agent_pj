@@ -366,6 +366,14 @@ class WeeklyReports:
             "SELECT evidence_id FROM weekly_submitted_refs WHERE email=? AND week<?",
             ((email or "").strip().lower(), before.isoformat()))}
 
+    def submitted_refs(self, week: date, email: str) -> dict[str, set[str]]:
+        """이번 주 제출에 넣은 근거 ID (과제별). 제출 뒤 새 근거를 가려 본인에게 차이만 보인다."""
+        out: dict[str, set[str]] = {}
+        for r in self._rows("SELECT item_id, evidence_id FROM weekly_submitted_refs WHERE week=? AND email=?",
+                            (week.isoformat(), (email or "").strip().lower())):
+            out.setdefault(r["item_id"], set()).add(r["evidence_id"])
+        return out
+
     def last_submission(self, email: str, before: date) -> Optional[dict[str, Any]]:
         """before 이전 주 중 가장 최근 보고의 (주, 마지막 접수 시각)."""
         rows = self._rows("SELECT week, MAX(submitted_at) AS at FROM weekly_entries WHERE email=? AND week<? "

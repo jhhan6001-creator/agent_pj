@@ -706,6 +706,8 @@ class Engine:
                                     at=parse_hhmm(settings.weekly_prepare_time, "13:00"), days=(3,), catch_up_minutes=90))
         self.scheduler.register(Job("weekly_ask", "주간보고 입력 요청 (목)", self.weekly_flow.run_ask,
                                     at=parse_hhmm(settings.weekly_ask_time, "15:00"), days=(3,), catch_up_minutes=180))
+        self.scheduler.register(Job("weekly_nudge", "주간보고 목표 제출 시각 안내 (목)", self.weekly_flow.run_nudge,
+                                    at=parse_hhmm(settings.weekly_target_time, "17:00"), days=(3,), catch_up_minutes=60))
         self.scheduler.register(Job("weekly_remind", "주간보고 미제출 재알림 (금)", self.weekly_flow.run_remind,
                                     at=parse_hhmm(settings.weekly_due_time, "09:00"), days=(4,), catch_up_minutes=120))
         self.scheduler.register(Job("weekly_status", "주간보고 제출 현황 → 팀장 (금)", self.weekly_flow.run_status,

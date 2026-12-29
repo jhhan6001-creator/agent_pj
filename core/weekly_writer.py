@@ -16,6 +16,7 @@ MAX_LINES = 5
 MAX_LINE = 120
 MAX_CHOICES = 4
 DONE_WORDS = ("완료", "마침", "마쳤", "확정", "끝냄", "끝났", "승인 받", "승인받", "발주함", "출하")
+DRAFT_WORDS = ("초안", "요청서", "요청", "계획", "예정", "검토용", "draft")  # 근거가 이 상태면 「완료」라 쓰지 못한다
 STATES = ("done", "in_progress", "blocked", "check")
 PLAN_KINDS = ("scheduled", "proposed", "carry_over")
 _NUM = re.compile(r"\d+(?:[.,]\d+)?\s*(?:%|[a-zA-Zμ°℃Ωµ]+|[대개건회차장명일주개월시간분초]+)?")
@@ -120,7 +121,7 @@ def verify(data: Optional[dict[str, Any]], bundle: dict[str, Any]) -> dict[str, 
             if not ids:
                 warns.append(f"근거 없는 실적: {text[:40]}")
                 state = "check"
-            backed = any(e.get("can_back_done") for e in cited)
+            backed = any(e.get("can_back_done") and not _only_draft(e["text"], text) for e in cited)
             if (state == "done" or any(w in text for w in DONE_WORDS)) and not backed:
                 warns.append(f"완료 근거 부족: {text[:40]}")
                 state = "check"
@@ -164,6 +165,11 @@ def verify(data: Optional[dict[str, Any]], bundle: dict[str, Any]) -> dict[str, 
     if missing:
         problems.append(f"과제 {len(missing)}개의 답이 없습니다.")
     return {"ok": not problems, "feedback": " ".join(problems), "items": out, "missing": missing}
+
+
+def _only_draft(evidence: str, claim: str) -> bool:
+    """근거가 초안 · 요청 · 계획인데 글은 그 낱말 없이 완료처럼 쓴 경우 (예: 요청서 초안 → 「발주 완료」)."""
+    return any(w in evidence for w in DRAFT_WORDS) and not any(w in claim for w in DRAFT_WORDS)
 
 
 def _question(raw: Any) -> dict[str, Any]:

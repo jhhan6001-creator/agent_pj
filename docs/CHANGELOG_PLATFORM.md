@@ -9,6 +9,11 @@ Engine 4.13.0, Connect 0.14.0. [ADR 059](adr/059-weekly-copilot-personal-draft.m
 - `PUT /api/admin/weekly/items/{id}` 의 `project_ids`, `GET /api/admin/weekly/setup`: 보고 과제 ↔ AX 과제 연결과 양식 · 담당 점검.
 - `GET/PUT /api/weekly/me/ai-settings`(내 AI 연결 → 주간보고 자동 작성: 켜기 · 예약 허용 · 다른 본인 구독 전환 · 근거 범위 · 주당 상한 · 문체),
   `POST /api/weekly/me/draft/generate`(「내 AI로 작성」), 정시 작업 `weekly_prepare`(목 13:00, `WEEKLY_PREPARE_TIME`). 양식 · 담당이 비면 팀장에게 설정 안내를 한 번만 보낸다.
+- 목요일: 15:00 요청 DM 이 초안이 있으면 「주간보고 초안이 준비됐습니다 · N개 과제 중 k건 확인 필요」와 [초안 확인]으로 바뀐다(13:00 뒤 새 근거만 다시 쓴다).
+  Slack 창은 초안 값과 확인 질문 선택지를 보이고, 웹과 같은 초안 제출 경로로 낸다. 웹에서 내면 Slack 요청 DM 도 「제출함」으로 바뀐다.
+  17:00 `weekly_nudge`(`WEEKLY_TARGET_TIME`)가 아직 내지 않은 사람에게 한 번만 알린다.
+- 웹: 내 업무 데스크 「주간보고 초안」 카드(`components/WeeklyDraftCard.tsx`) — 요약 · 상태 · [제출] · [내 AI로 작성], 펼치면 과제별 지난 계획 · 이번 실적 · 다음 계획,
+  확인 질문 선택지, 수정안 변경 전후, 제출 뒤 새 기록. API `POST /api/weekly/me/draft/answer` · `/revise` · `/proposal`.
 - 새 표 `report_item_projects` · `weekly_personal_drafts` · `weekly_submitted_refs` · `weekly_ai_settings` · `weekly_runs` · `weekly_flags`. 기존 표 변경 없음.
 
 - 회로·기구·기술 검토 캐릭터에 대기·작업·검토 포즈를 적용했다. 꾸미기에서 전신 이미지를 미리 보고 계정 설정에 저장할 수 있다. 모바일은 작업 상태 목록을 먼저 보여 주고 오피스 장면을 선택해 연다.
