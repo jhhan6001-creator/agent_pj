@@ -96,6 +96,7 @@ class Settings:
     slack_briefing_channel_id: str = ""       # 아침 브리핑 · 주간보고 공지 전용 채널 (#Easytem_AX 와 분리)
     scheduler_enabled: bool = False           # 정시 발송 스케줄러 (load_settings 는 기본 켬, 시험용 Settings() 는 끔)
     briefing_time: str = "09:00"              # 아침 브리핑 (4.41)
+    weekly_prepare_time: str = "13:00"        # 목요일 개인 AI 주간보고 초안 작성 (Engine 4.13.0)
     weekly_ask_time: str = "15:00"            # 목요일 주간보고 입력 요청 (4.42)
     weekly_due_time: str = "09:00"            # 금요일 주간보고 마감 · 미제출 재알림 (4.42)
     weekly_status_time: str = "10:00"         # 금요일 팀장에게 제출 현황 (4.42)
@@ -386,6 +387,7 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         slack_briefing_channel_id=_env("SLACK_BRIEFING_CHANNEL_ID").strip(),
         scheduler_enabled=_env_bool("SCHEDULER_ENABLED", True),
         briefing_time=_env("BRIEFING_TIME", "09:00").strip() or "09:00",
+        weekly_prepare_time=_env("WEEKLY_PREPARE_TIME", "13:00").strip() or "13:00",
         weekly_ask_time=_env("WEEKLY_ASK_TIME", "15:00").strip() or "15:00",
         weekly_due_time=_env("WEEKLY_DUE_TIME", "09:00").strip() or "09:00",
         weekly_status_time=_env("WEEKLY_STATUS_TIME", "10:00").strip() or "10:00",

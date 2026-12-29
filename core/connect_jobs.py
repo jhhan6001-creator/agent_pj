@@ -1324,6 +1324,110 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             lock.release()
 
     jobs.try_run_proactive = try_run_proactive
+    async def try_run_scheduled(email, prompt, *, timeout_s: float = 600.0, allow_switch: bool = False,
+                                interactive: bool = False):
+        """Engine 4.13.0: 주간보고 예약 작성. 본인 PC · 본인 구독만 쓰고 대기열에 넣지 않는다.
+
+        사용자가 고른 모델 · 노력 정도를 그대로 쓰고(경량 전환 없음), 본인 전경 요청이 오면 양보(선점)한다.
+        「매번 승인」 공급자, AX 자동 실행 동의가 없는 PC 에는 보내지 않는다. interactive=True(본인이 누른 「내 AI로 작성」)면
+        PC 의 승인 창을 거치는 것으로 보고 두 조건을 건너뛴다. 결과는 늘 dict:
+        {"ok", "answer", "provider", "model", "reason"}. reason 은 화면이 복구 단추를 고르는 데 쓴다.
+        팀 공용 키 · 다른 사람 구독 · 유료 API 로 넘어가지 않는다."""
+        def fail(reason, provider="", model=""):
+            return {"ok": False, "answer": "", "provider": provider, "model": model, "reason": reason}
+
+        if not prompt or len(prompt) > AX_PROMPT_MAX or "\0" in prompt:
+            return fail("too_long")
+        try:
+            if not eligible(email):
+                return fail("not_allowed")
+        except Exception:  # noqa: BLE001
+            return fail("not_allowed")
+        route = prefs.selected_pc(email)
+        if not route:
+            return fail("no_pc")
+        if route == PC_RECONNECT_REQUIRED:
+            return fail("reconnect")
+        with jobs.lock:
+            if any(w.email == email for w in jobs.waiting.values()):
+                return fail("busy")  # 본인 요청이 기기를 기다리는 중이면 양보
+        try:
+            device = choose(email, route)
+        except LLMError:
+            return fail("update_connect")
+        if not device:
+            return fail("offline")
+        lock = queues[device]
+        if lock.locked() or device in jobs.bg_devices:
+            return fail("busy")
+        tried: list[str] = []
+        await lock.acquire()
+        try:
+            while True:
+                job = None
+                with closing(connect(db)) as conn, jobs.lock:
+                    if not routed(conn, email, device):
+                        return fail("reconnect")
+                    row = conn.execute("SELECT version, seen FROM connect_devices WHERE id=? AND email=? AND expires>?",
+                                       (device, email, int(time.time()))).fetchone()
+                    if not row or row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
+                        return fail("offline")
+                    consent = conn.execute("SELECT enabled FROM connect_consent WHERE device=?", (device,)).fetchone()
+                    agreed = bool(consent and consent["enabled"])
+                    if not agreed and not interactive:
+                        return fail("no_consent")
+                    if jobs.current(device) is not None:
+                        return fail("busy")
+                    order = [p for p in ai.priority(email) if prefs.allowed(email, p)]
+                    if not allow_switch:
+                        order = order[:1]  # 우선 구독 하나만. 한도 · 장애면 다른 구독으로 넘어가지 않는다
+                    cands = [p for p in order if p not in tried]
+                    usable = [p for p in cands if not jobs.cooling(device, p)]
+                    legacy = not ai.device_accounts(email).get(device)  # 계정 상태를 보고하지 않는 이전 기기
+                    ranked = [p for p in usable if (p != "agy" if legacy else ai.logged_in_on(email, device, p))]
+                    if not ranked:
+                        return fail("quota" if tried or (cands and not usable) else "login",
+                                    tried[-1] if tried else (cands[0] if cands else ""))
+                    provider = ranked[0]
+                    if approvals(conn, device)[provider] and not interactive:
+                        return fail("approval_mode", provider)
+                    job = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + int(timeout_s) + 30,
+                                        provider=provider, ax=True, ax_consent=agreed, background=True), email, device)
+                    jobs.bg_devices.add(device)
+                    jobs.items[device] = job
+                tried.append(job.provider)
+                deadline = time.monotonic() + max(5.0, float(timeout_s))
+                outcome = None
+                try:
+                    while outcome is None:
+                        await jobs.signal.wait(0.3)
+                        with jobs.lock:
+                            if jobs.current(device) is not job:
+                                outcome = fail("preempted", job.provider, job.model)
+                            elif job.state == "complete":
+                                if not eligible(email) or not prefs.allowed(email, job.provider):
+                                    outcome = fail("not_allowed", job.provider, job.model)
+                                else:
+                                    outcome = {"ok": True, "answer": job.answer, "provider": job.provider,
+                                               "model": job.model, "reason": ""}
+                            elif job.state == "quota":
+                                outcome = fail("quota", job.provider, job.model)
+                            elif job.state not in ("pending", "running"):
+                                outcome = fail("declined" if job.state == "decline" else "failed", job.provider, job.model)
+                        if outcome is None and time.monotonic() >= deadline:
+                            outcome = fail("timeout", job.provider, job.model)
+                finally:
+                    with jobs.lock:
+                        if jobs.items.get(device) is job:
+                            del jobs.items[device]
+                        jobs.bg_devices.discard(device)
+                if outcome["reason"] in ("quota", "failed") and allow_switch:
+                    continue  # 미리 허용한 본인의 다른 구독 한 번
+                return outcome
+        finally:
+            lock.release()
+
+    jobs.try_run_scheduled = try_run_scheduled
     jobs.thumbnail_available = thumbnail_available
     jobs.run_thumbnail = run_thumbnail
     run.available_families = available_families
