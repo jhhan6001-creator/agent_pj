@@ -9,6 +9,7 @@ import { api, ApiError, type MailAccount, type MailAttachment, type MailDraft, t
 import { type Ask, ask } from "../lib/ask";
 import { sizeText } from "../lib/library";
 import { addressOf, externalOf, splitRecipients } from "../lib/recipients";
+import { useLinger } from "../hooks/useLinger";
 import AiPulseBanner from "./AiPulseBanner";
 import { LoadFail } from "./LoadState";
 import { Fold, SkeletonRows } from "./motion";
@@ -53,6 +54,7 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
   const [busy, setBusy] = useState<"" | "write" | "link" | "files" | "save" | "send">(init ? "write" : "");
   const [since, setSince] = useState(() => Date.now());
   const [failed, setFailed] = useState("");
+  const writing = useLinger(busy === "write", failed ? "" : "done"); // 다 쓰면 프리즘이 합쳐지는 동안만 그 자리에 남는다. 받은 글은 아래에 바로 보인다
   const [more, setMore] = useState(false);
   const [people, setPeople] = useState<Map<string, MailPerson>>(new Map());
   const [domains, setDomains] = useState<string[]>([]);
@@ -232,8 +234,8 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
 
       <div className="win-form">
         <div className="wide">
-          {busy === "write"
-            ? <AiPulseBanner since={since} title={draft ? "초안을 다시 쓰고 있습니다" : "메일 초안을 쓰고 있습니다"} detail={instruction.trim() || "연결된 과제와 업무 내용을 읽는 중입니다."} />
+          {writing.value
+            ? <AiPulseBanner since={since} done={!!writing.end} title={writing.end ? "초안을 다 썼습니다" : draft ? "초안을 다시 쓰고 있습니다" : "메일 초안을 쓰고 있습니다"} detail={instruction.trim() || "연결된 과제와 업무 내용을 읽는 중입니다."} />
             : <form className="optical-bar flex h-12 items-center gap-2.5 pl-3.5 pr-1.5" onSubmit={(e) => { e.preventDefault(); void write(true); }}>
               <OpticalPrism size={18} className="shrink-0 text-accent-icon" />
               <input className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg-strong outline-none placeholder:text-fg-subtle" value={instruction} onChange={(e) => setInstruction(e.target.value)}

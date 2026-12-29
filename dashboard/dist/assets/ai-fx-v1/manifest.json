@@ -1,0 +1,267 @@
+{
+ "bundle": "ai-fx-v1",
+ "total_assets": 35,
+ "assets": [
+  {
+   "path": "/assets/ai-fx-v1/ax_core.webp",
+   "width": 192,
+   "height": 192,
+   "bytes": 11964
+  },
+  {
+   "path": "/assets/ai-fx-v1/ax_core_wait.webp",
+   "width": 192,
+   "height": 192,
+   "bytes": 10846
+  },
+  {
+   "path": "/assets/ai-fx-v1/my_ai.webp",
+   "width": 192,
+   "height": 128,
+   "bytes": 6630
+  },
+  {
+   "path": "/assets/ai-fx-v1/my_ai_wait.webp",
+   "width": 192,
+   "height": 128,
+   "bytes": 5168
+  },
+  {
+   "path": "/assets/ai-fx-v1/my_ai_fail.webp",
+   "width": 192,
+   "height": 128,
+   "bytes": 4900
+  },
+  {
+   "path": "/assets/ai-fx-v1/prism.webp",
+   "width": 192,
+   "height": 128,
+   "bytes": 11576
+  },
+  {
+   "path": "/assets/ai-fx-v1/lens.webp",
+   "width": 192,
+   "height": 192,
+   "bytes": 7166
+  },
+  {
+   "path": "/assets/ai-fx-v1/gate.webp",
+   "width": 192,
+   "height": 192,
+   "bytes": 11542
+  },
+  {
+   "path": "/assets/ai-fx-v1/fx_error.webp",
+   "width": 64,
+   "height": 64,
+   "bytes": 6710
+  },
+  {
+   "path": "/assets/ai-fx-v1/fx_wait.webp",
+   "width": 64,
+   "height": 64,
+   "bytes": 7500
+  },
+  {
+   "path": "/assets/ai-fx-v1/result_research.webp",
+   "width": 256,
+   "height": 256,
+   "bytes": 14974
+  },
+  {
+   "path": "/assets/ai-fx-v1/result_report.webp",
+   "width": 256,
+   "height": 256,
+   "bytes": 12350
+  },
+  {
+   "path": "/assets/ai-fx-v1/result_ppt.webp",
+   "width": 256,
+   "height": 256,
+   "bytes": 15050
+  },
+  {
+   "path": "/assets/ai-fx-v1/result_plan.webp",
+   "width": 256,
+   "height": 256,
+   "bytes": 12116
+  },
+  {
+   "path": "/assets/ai-fx-v1/result_circuit.webp",
+   "width": 256,
+   "height": 256,
+   "bytes": 15410
+  },
+  {
+   "path": "/assets/ai-fx-v1/result_firmware.webp",
+   "width": 256,
+   "height": 256,
+   "bytes": 21416
+  },
+  {
+   "path": "/assets/ai-fx-v1/result_housing.webp",
+   "width": 256,
+   "height": 256,
+   "bytes": 14820
+  },
+  {
+   "path": "/assets/ai-fx-v1/result_other.webp",
+   "width": 256,
+   "height": 256,
+   "bytes": 13132
+  },
+  {
+   "path": "/assets/ai-fx-v1/ax_core_start.strip.webp",
+   "width": 3072,
+   "height": 192,
+   "bytes": 81446,
+   "frames": 16,
+   "fps": 20,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/ax_core_run.strip.webp",
+   "width": 3840,
+   "height": 192,
+   "bytes": 100614,
+   "frames": 20,
+   "fps": 20,
+   "loop": true
+  },
+  {
+   "path": "/assets/ai-fx-v1/ax_core_done.strip.webp",
+   "width": 3072,
+   "height": 192,
+   "bytes": 82876,
+   "frames": 16,
+   "fps": 20,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/ax_core_fail.strip.webp",
+   "width": 2304,
+   "height": 192,
+   "bytes": 59552,
+   "frames": 12,
+   "fps": 15,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/my_ai_run.strip.webp",
+   "width": 3840,
+   "height": 128,
+   "bytes": 61472,
+   "frames": 20,
+   "fps": 20,
+   "loop": true
+  },
+  {
+   "path": "/assets/ai-fx-v1/my_ai_done.strip.webp",
+   "width": 3072,
+   "height": 128,
+   "bytes": 50892,
+   "frames": 16,
+   "fps": 20,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/prism_run.strip.webp",
+   "width": 3840,
+   "height": 128,
+   "bytes": 69990,
+   "frames": 20,
+   "fps": 15,
+   "loop": true
+  },
+  {
+   "path": "/assets/ai-fx-v1/prism_done.strip.webp",
+   "width": 3072,
+   "height": 128,
+   "bytes": 57328,
+   "frames": 16,
+   "fps": 20,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/lens_hello.strip.webp",
+   "width": 3072,
+   "height": 192,
+   "bytes": 78852,
+   "frames": 16,
+   "fps": 20,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/lens_think.strip.webp",
+   "width": 3840,
+   "height": 192,
+   "bytes": 93596,
+   "frames": 20,
+   "fps": 20,
+   "loop": true
+  },
+  {
+   "path": "/assets/ai-fx-v1/lens_answer.strip.webp",
+   "width": 3072,
+   "height": 192,
+   "bytes": 73924,
+   "frames": 16,
+   "fps": 20,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/gate_open.strip.webp",
+   "width": 3072,
+   "height": 192,
+   "bytes": 81184,
+   "frames": 16,
+   "fps": 20,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/result_arrive.strip.webp",
+   "width": 3072,
+   "height": 192,
+   "bytes": 81642,
+   "frames": 16,
+   "fps": 20,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/fx_start.strip.webp",
+   "width": 1536,
+   "height": 80,
+   "bytes": 21722,
+   "frames": 12,
+   "fps": 20,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/fx_handoff.strip.webp",
+   "width": 1024,
+   "height": 64,
+   "bytes": 14354,
+   "frames": 16,
+   "fps": 20,
+   "loop": true
+  },
+  {
+   "path": "/assets/ai-fx-v1/fx_done.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 43578,
+   "frames": 16,
+   "fps": 20,
+   "loop": false
+  },
+  {
+   "path": "/assets/ai-fx-v1/fx_error.strip.webp",
+   "width": 512,
+   "height": 64,
+   "bytes": 9768,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  }
+ ]
+}

@@ -318,7 +318,7 @@ for (const abs of files) {
   });
   if (kind === "css") each(/animation\s*:[^;}]*\binfinite\b/g, code, (m) => {
     const sel = cssSelectorAt(code, m.index);
-    if (/light-sweep|beam|\.skel|animate-spin|\.office-/.test(sel)) return;
+    if (/light-sweep|beam|\.skel|animate-spin|\.office-|\.fx-strip/.test(sel)) return; // .fx-strip: 실제로 AI 가 도는 동안에만 켜지는 이펙트 띠(ADR 061)
     add("L11", m.index, m[0]);
   });
 

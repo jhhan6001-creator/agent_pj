@@ -1,5 +1,19 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.59.0 · AI 동작 이펙트 · Claude Code · 2eac8d1(#143) 위 · claude/platform-4590-ai-fx
+
+[ADR 061](adr/061-ai-motion-effects.md). Blender 로 만든 이펙트 35장을 실행 카드, 초안 진행 줄, 코파일럿, 작업함 · 최근 결과, 승인 대기, 라이브 오피스에 연결했다. 대시보드만 바꿨다
+(새 `components/fx/{fxClips,FxArt,ResultArt}` · `components/CopilotLens.tsx` · `components/office/{OfficeFx,fxRules}` · `hooks/useLinger.ts` · `styles/ai-fx.css`).
+오피스 층은 별도 부품이고 `LiveOffice.tsx` 에는 두 줄만 넣었다. 캐릭터의 이동 · 대기 움직임은 다른 작업이 이어서 바꾼다.
+
+자동: `tests/test_platform_4590_ai_fx.py`, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+실제 부품을 jsdom 에서 돌려 접수 → 대기 → 실행 → 완료 → 사라짐, 내 AI 단계, 승인 뒤 문 열림, 렌즈의 찾기 → 답 → 멈춤, 작업함 도착, 오피스의 시작 · 통과 · 넘겨주기 · 오류 · 대기,
+새로 연 화면에서 한 번 동작이 나오지 않음, 움직임 줄이기에서 띠를 받지 않음, 그림을 못 받으면 예전 표시로 돌아감을 확인했다.
+
+미검증: 실제 브라우저의 1440px · 390px 화면, 실제 휴대폰에서의 끊김, Safari 의 띠 재생, 실제 AI 실행과의 연결. 다음 행동: 배포 전 화면에서 과제 지시 하나를 실행해 접수부터 완료까지 본다.
+
+다음 묶음(그림 미제작): 오피스 방 배경. 완료 물결(`.office-done`)과 새 축하 이펙트가 겹친다. 캐릭터 움직임을 바꾸는 작업에서 하나로 정리한다.
+
 ## Platform 4.58.0 · 라이브 오피스 캐릭터 10명 · Claude Code · 130d77a(#142) 위 · claude/platform-4580-office-characters
 
 [ADR 060](adr/060-office-character-sprites.md). Blender 로 만든 캐릭터 10명(그림 270장)을 오피스 장면, 캐릭터 꾸미기, AI 분석 흐름도에 연결했다. 대시보드만 바꿨다

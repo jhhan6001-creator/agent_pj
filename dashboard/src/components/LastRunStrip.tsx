@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { fmtAgo, type Flow } from "../api/client";
 import type { MarkShape } from "./Glyphs";
+import FxArt from "./fx/FxArt";
 import { IconNext } from "./icons/AxIcons";
 import { Dots, Word, type WordTone } from "./ui";
 
@@ -29,16 +30,17 @@ export default function LastRunStrip({ flow, busy, compact = false, track, note,
 }) {
   const st = lastRunState(flow.last_run_status, busy), retry = !!flow.health?.can_retry;
   const state = <Word tone={st.tone} shape={st.shape}>{st.label}</Word>;
+  const gate = flow.last_run_status === "gate" && <FxArt name="gate" className="fx-gate" />; // 4.59.0: 사람의 승인을 기다리는 문. 승인하면 실행 카드에서 열린다(AiWorking)
   const ago = flow.last_activity && <span className="last-run-ago">{fmtAgo(flow.last_activity)}</span>;
   return (
     <section aria-label="최근 AI 작업" className={children ? "card last-run" : "last-run"}>
       {compact ? (
         <button type="button" onClick={onSteps} className="last-run-row">
-          <span className="last-run-name">최근 AI 작업</span>{state}{ago}<span className="last-run-open">단계 보기<IconNext className="h-4 w-4" /></span>
+          {gate}<span className="last-run-name">최근 AI 작업</span>{state}{ago}<span className="last-run-open">단계 보기<IconNext className="h-4 w-4" /></span>
         </button>
       ) : (
         <div className="last-run-row">
-          <h2 className="last-run-name">최근 AI 작업</h2>{state}<LastRunText flow={flow} empty={note} />{ago}
+          {gate}<h2 className="last-run-name">최근 AI 작업</h2>{state}<LastRunText flow={flow} empty={note} />{ago}
           {track && <div className="last-run-track"><span>AI 산출물 단계</span>{track}</div>}
           <button type="button" className={retry ? "btn-ghost" : "btn-quiet"} onClick={onHistory}>{retry ? "실행 이력 · 재시도" : "실행 이력"}</button>
         </div>

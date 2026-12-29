@@ -1,0 +1,64 @@
+/* Platform 4.59.0 AI 동작 이펙트 (ADR 061). 미리 그린 동작 띠를 steps 로 넘긴다. --n 칸 수 · --fps 초당 칸 수.
+   되풀이는 실제로 AI 가 도는 동안에만 부르는 쪽이 켠다. 화면 밖 · 숨긴 탭 · 오피스가 가려진 동안 멈추고, 움직임 줄이기면 멈춘 그림이다. */
+.fx-art { position: relative; display: block; flex-shrink: 0; overflow: hidden; width: var(--fx-w, 96px); pointer-events: none; }
+.fx-strip, .fx-still { position: absolute; left: 0; top: 0; display: block; height: 100%; max-width: none; }
+.fx-still { width: 100%; }
+.fx-strip { width: calc(var(--n) * 100%); animation: fx-strip-run calc(var(--n) / var(--fps) * 1s) steps(var(--n)) infinite; }
+.fx-strip[data-once] { animation: fx-strip-once calc(var(--n) / var(--fps) * 1s) steps(var(--n), jump-none) both; }
+@keyframes fx-strip-run { to { transform: translateX(-100%); } }
+@keyframes fx-strip-once { to { transform: translateX(calc((1 - var(--n)) / var(--n) * 100%)); } }
+[data-offscreen] > .fx-strip, html[data-hidden] .fx-strip { animation-play-state: paused; }
+
+/* 자리마다의 크기 */
+.fx-hero { --fx-w: 96px; margin-block: -0.35rem; }
+.fx-line { --fx-w: 64px; }
+.fx-gate { --fx-w: 48px; margin-block: -0.25rem; }
+.fx-lens-hi { --fx-w: 88px; margin: 0.35rem auto 0.6rem; }
+.fx-lens-wait { --fx-w: 56px; }
+.fx-lens-sign { --fx-w: 26px; margin: -0.05rem -4px 0; }
+.cop-said[data-wait] { grid-template-columns: 56px minmax(0, 1fr); align-items: center; }
+.last-run-row > .fx-gate + .last-run-name { margin-left: -0.35rem; }
+
+/* 카드의 주인공은 왼쪽 이펙트 하나다. 아래 빛 줄은 출처의 색만 남기고 멈춘다 */
+.ai-working .light-sweep::after { width: 100%; animation: none; opacity: 0.55; }
+
+/* 결과물 그림: 보고 있는 동안 끝난 일이면 뒤의 빛이 먼저 퍼지고 그림이 튀어나온다 */
+.fx-row { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 44px; height: 44px; }
+.fx-result { position: relative; }
+.fx-result > .fx-result-item { --fx-w: 100%; }
+.fx-result > .fx-result-light { --fx-w: 133%; position: absolute; left: -16.5%; top: -16.5%; }
+.fx-result[data-arrive] > .fx-result-item { animation: fx-pop var(--dur-panel-in) var(--ease-spring) 320ms both; } /* 빛이 가장 넓은 순간(result_arrive 6번째 칸)에 맞춘다 */
+@keyframes fx-pop { from { opacity: 0; transform: scale(0.6); } }
+
+/* 라이브 오피스 (그림판 단위 --u). 바닥 층은 캐릭터 뒤, 나머지는 캐릭터와 말풍선 사이 */
+.office-fx { position: absolute; inset: 0; z-index: 998; /* design-lint-disable-line L15: 오피스 그림판 안 국소 층 */ pointer-events: none; }
+.office-fx[data-layer="floor"] { z-index: 0; }
+.office-fx .fx-art { position: absolute; }
+.office-fx-start { --fx-w: calc(38.4 * var(--u)); left: calc(-19.2 * var(--u)); top: calc(-12 * var(--u)); }
+.office-fx-done { --fx-w: calc(38.4 * var(--u)); left: calc(-19.2 * var(--u)); top: calc(-45 * var(--u)); }
+.office-fx-mark { --fx-w: calc(19.2 * var(--u)); left: calc(-9.6 * var(--u)); top: calc(-60 * var(--u)); }
+.office-fx-error { --fx-w: calc(16 * var(--u)); left: calc(7 * var(--u)); top: calc(-49 * var(--u)); }
+.office-fx-fly, .office-fx-fly > span { position: absolute; left: 0; top: 0; display: block; width: 0; height: 0; }
+.office-fx-fly { animation: office-fx-fly var(--dur-handoff) linear both; }
+.office-fx-fly > span { animation: office-fx-lift var(--dur-handoff) linear both; }
+.office-fx-doc { --fx-w: calc(19.2 * var(--u)); left: calc(-9.6 * var(--u)); top: calc(-30 * var(--u)); }
+@keyframes office-fx-fly {
+  from { transform: translate3d(calc(var(--x0) * var(--u)), calc(var(--y0) * var(--u)), 0); }
+  to { transform: translate3d(calc(var(--x1) * var(--u)), calc(var(--y1) * var(--u)), 0); }
+}
+/* 가장 높은 곳이 손보다 34 위인 포물선 */
+@keyframes office-fx-lift {
+  0% { transform: none; animation-timing-function: cubic-bezier(0.33, 0.66, 0.66, 1); } /* 던져 올린 물체의 곡선 */
+  50% { transform: translateY(calc(-34 * var(--u))); animation-timing-function: cubic-bezier(0.33, 0, 0.66, 0.33); } /* 떨어지는 물체의 곡선 */
+  100% { transform: none; }
+}
+
+@media (max-width: 767px) {
+  .fx-hero { --fx-w: 64px; margin-block: 0; }
+  .fx-lens-hi { --fx-w: 72px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-strip, .fx-strip[data-once] { animation: none !important; }
+  .fx-strip[data-once] { transform: translateX(calc((1 - var(--n)) / var(--n) * 100%)); } /* 마지막 칸 */
+  .fx-result[data-arrive] > .fx-result-item, .office-fx-fly, .office-fx-fly > span { animation: none !important; }
+}

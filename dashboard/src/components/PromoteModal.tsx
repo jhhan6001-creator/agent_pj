@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { api, type Brief, type PromoteDraft } from "../api/client";
 import { trackAssetKey } from "../lib/tactileAssets";
 import { whenText } from "../lib/when";
+import { useLinger } from "../hooks/useLinger";
 import AiPulseBanner from "./AiPulseBanner";
 import { OpticalPrism } from "./fx";
 import { TactileIcon } from "./fx/TactileIcon";
@@ -31,6 +32,8 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
   const [lost, setLost] = useState("");
   const [busy, setBusy] = useState<"" | "draft" | "submit">("");
   const [since, setSince] = useState(0);
+  const [wrote, setWrote] = useState(false);
+  const drafting = useLinger(busy === "draft", wrote ? "done" : "");
   const [f, setF] = useState({ title: "", code: "", track: "", necessity: "", background: "", evidence: "", tech: "",
     materials: "", weeks: 8, research: true });
 
@@ -47,8 +50,8 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
   useEffect(() => { void load(); }, [load]);
 
   const draft = async () => {
-    setBusy("draft"); setSince(Date.now());
-    try { fill(await api.generateDraft(projectId)); toast("초안을 썼습니다. 확인하고 고쳐 주세요.", "ok"); }
+    setBusy("draft"); setSince(Date.now()); setWrote(false);
+    try { fill(await api.generateDraft(projectId)); setWrote(true); toast("초안을 썼습니다. 확인하고 고쳐 주세요.", "ok"); }
     catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
   const submit = async () => {
@@ -80,8 +83,8 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
       </>}>
       {lost || !d ? <div className="py-2"><LoadState what="등록할 내용을" lost={lost} retry={load} rows={6} cols={[40, 60]} /></div> : (
         <>
-          {busy === "draft"
-            ? <AiPulseBanner className="plan-ai" since={since} title="초안을 쓰고 있습니다" detail="아이디어방의 대화와 첨부 파일을 읽는 중입니다. 30초에서 1분쯤 걸립니다." />
+          {drafting.value
+            ? <AiPulseBanner className="plan-ai" since={since} done={!!drafting.end} title={drafting.end ? "초안을 다 썼습니다" : "초안을 쓰고 있습니다"} detail="아이디어방의 대화와 첨부 파일을 읽는 중입니다. 30초에서 1분쯤 걸립니다." />
             : <div className="win-lead">
               <p>{d.has_brief ? <><b>AI 초안</b>{d.brief?.updated_at && <span>{whenText(d.brief.updated_at)}</span>}</> : "아이디어방의 대화와 첨부 파일을 읽고 아래 칸을 채워 드립니다. 30초에서 1분쯤 걸립니다."}</p>
               <button type="button" className={blank ? "btn-primary" : "btn-quiet"} disabled={!!busy} onClick={() => void draft()}><OpticalPrism size={16} />{d.has_brief ? "대화를 반영해 다시 쓰기" : "초안 받기"}</button>

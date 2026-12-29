@@ -16,6 +16,7 @@ import { toMs } from "../lib/motionMath";
 import { requestProjectTab } from "../lib/copilotBus";
 import { pendingTab, pendingWhy } from "../lib/homeSignals";
 import { leave, settle, Velocity } from "../lib/spring";
+import FxArt from "./fx/FxArt";
 import { haptic } from "../lib/haptics";
 import { IconApprove } from "./icons/AxIcons";
 import { PendingWord } from "./ListRows";
@@ -164,7 +165,7 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
                   {head(card)}
                   {x !== 0 && <span className="deck-act" data-armed={Math.abs(x) >= THROW || undefined} data-side={x > 0 ? "right" : "left"} style={{ opacity: Math.min(1, Math.abs(x) / THROW) }} aria-hidden>{labels(card)[x > 0 ? 1 : 0]}</span>}
                 </div>
-                <div className="mt-1 flex items-center gap-3">{card.kind !== "bn" && <ProjectThumb id={card.a.project_id} size={48} />}<p className="min-w-0 break-keep text-t2 text-fg-strong">{card.kind === "bn" ? card.b.title : card.a.project_name}</p></div>
+                <div className="mt-1 flex items-center gap-3">{card.kind !== "bn" && <ProjectThumb id={card.a.project_id} size={48} />}<p className="min-w-0 break-keep text-t2 text-fg-strong">{card.kind === "bn" ? card.b.title : card.a.project_name}</p>{card.kind === "gate" && <FxArt name="gate" className="fx-gate ml-auto" />}</div>
                 {card.kind === "bn" ? (
                   <dl className="mt-3 grid grid-cols-[6.5rem_1fr] gap-y-1.5 text-t4-sub">
                     <dt className="text-fg-muted">과제</dt><dd className="min-w-0 text-fg"><ProjectTag id={card.b.project_id} name={card.b.project_name || "공통"} /></dd>

@@ -27,6 +27,10 @@ import ArtifactLibrary from "./ArtifactLibrary";
 import LivePipeline from "./LivePipeline";
 import { TrackLabel } from "../components/Glyphs";
 import AiWorking from "../components/AiWorking";
+import { endOfRun } from "../components/fx/fxClips";
+import { useLinger } from "../hooks/useLinger";
+import { personalFor, useAiActivity } from "../lib/aiActivity";
+import { resultTone } from "../lib/mobileToday";
 import IdeaRoomPanel, { IdeaCourse, type IdeaSpot } from "../components/IdeaRoomPanel";
 import { useIdeaRoom } from "../hooks/useIdeaRoom";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
@@ -94,6 +98,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [mobileStepsOpen, setMobileStepsOpen] = useState(false);
   const [gateBusy, setGateBusy] = useState(false);
+  const approvedAt = useRef(0);
   // 1.11.0: AI 작업 진행 표시 — 누른 순간부터 끝날 때까지
   const [technology, setTechnology] = useState("");
   const [selectedStep, setSelectedStep] = useState("");
@@ -197,6 +202,13 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       <ArrowLeft className="h-4 w-4" aria-hidden />오늘 할 일
     </button>
   );
+  // 4.30.0: 실행 알림은 시킨 일을 제목으로 쓴다. PC 에서는 이 알림이 「최근 AI 작업」 줄의 자리를 대신해 같은 일을 두 번 적지 않는다
+  const doing = flow?.last_run_status === "running" ? flow.last_intent : "";
+  const working = busy ? { title: job?.title || doing || "AI가 이 과제를 처리하는 중", since: Date.parse(flow?.running_since || "") || job?.since || observed || Date.now() } : job;
+  // 4.59.0: 실행이 끝나면 어떻게 끝났는지 이펙트를 한 번 보이고 카드가 사라진다. 결과와 산출물은 기다리지 않고 아래에 함께 나온다
+  const aiNow = useAiActivity(), sinceRef = useRef(0);
+  if (working) sinceRef.current = working.since;
+  const ending = useLinger(working, endOfRun(progress, projectId, sinceRef.current, (k) => resultTone(k).tone, personalFor(aiNow, projectId)?.state), projectId);
   if (lost.flow && !flow) return ( // 과제를 못 읽어도 어느 과제인지와 돌아갈 길은 남긴다. 휴대폰은 위 줄에 둘 다 있다
     <div className="space-y-5">
       {!mobile && <header className="space-y-3">{back}<h1 className="page-t">{name}</h1></header>}
@@ -205,9 +217,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   );
   /** 보이는 값은 있는데 새로 읽지 못한 까닭 */
   const behind = (flow && lost.flow) || (info && lost.brief) || (planRes && lost.plan) || "";
-  // 4.30.0: 실행 알림은 시킨 일을 제목으로 쓴다. PC 에서는 이 알림이 「최근 AI 작업」 줄의 자리를 대신해 같은 일을 두 번 적지 않는다
-  const doing = flow?.last_run_status === "running" ? flow.last_intent : "";
-  const working = busy ? { title: job?.title || doing || "AI가 이 과제를 처리하는 중", since: Date.parse(flow?.running_since || "") || job?.since || observed || Date.now() } : job;
   const chooseStage = (key: string) => {
     setSelectedStep(key);
     setSub(key === "ideation" ? "brief" : key === "verify" ? "plan" : can("view_artifacts") ? "files" : "flow");
@@ -272,6 +281,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     setGateBusy(true);
     try {
       const r = await api.approve(projectId);
+      approvedAt.current = Date.now();
       toast(`승인했습니다${r.slack_delivery?.status === "queued" ? " · Slack 스레드 알림을 보내는 중입니다" : ""}. 다음 단계를 실행합니다.`, "ok");
       reload(); load();
     } catch (e: any) { toast(e.message, "err"); } finally { setGateBusy(false); }
@@ -388,10 +398,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         {tabs.some((t) => t.group) && <optgroup label="도구">{tabs.filter((t) => t.group).map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</optgroup>}
       </select>
 
-      {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} asker={project?.busy_by?.name} />}
+      {ending.value && <AiWorking key={projectId} projectId={projectId} title={ending.value.title} events={progress} since={ending.value.since} end={ending.end} approved={Date.now() - approvedAt.current < 20_000} asker={project?.busy_by?.name} />}
       {overview && gpsBar && (mobile ? <div className="card ws-course">{gpsBar}</div> : gpsBar)}
 
-      {!incubating && flow && (overview || attention) && (mobile || !working || attention) && (
+      {!incubating && flow && (overview || attention) && (mobile || !ending.value || attention) && (
         <LastRunStrip flow={flow} busy={busy} compact={mobile} onHistory={() => setSub("flow")} onSteps={() => setMobileStepsOpen(true)}
           note={canDesign && !flow.design_ready ? flow.design_reason : ""}
           track={planRes?.gps?.agreed && <SegmentedTrackBar fluid pct={pct} segments={flow.stages.map((st) => ({ key: st.key, label: st.label, status: st.status, artifact_count: st.artifact_count, rejections: 0, reject_reason: "" }))} />}>

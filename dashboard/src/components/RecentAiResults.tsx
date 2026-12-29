@@ -13,6 +13,8 @@ import { LoadFail } from "./LoadState";
 import MobileBottomSheet from "./MobileBottomSheet";
 import { SkeletonRows } from "./motion";
 import { ProjectTag } from "./ProjectThumb";
+import { artOfFiles } from "./fx/fxClips";
+import ResultArt from "./fx/ResultArt";
 import { Dots, Word, type WordTone } from "./ui";
 
 /** 작업함(BackgroundJobTray)과 같은 말 · 같은 색: 끝난 것은 조용히, 확인할 것은 청록, 실패는 빨강 */
@@ -48,9 +50,11 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
         {shown.map((r, i) => {
           const t = resultTone(r.kind);
           const [tone, shape] = WORD[t.tone];
+          const art = t.tone === "ok" ? artOfFiles(r.files ?? []) : null;
           return (
             <button key={`${r.run_id || r.created_at}-${i}`} type="button" onClick={() => setSel(r)} className="m-hit press-card"
               data-arrive={liveIds.has(r.run_id || r.created_at) || undefined}>
+              {art && <ResultArt art={art} arrive={liveIds.has(r.run_id || r.created_at) && Date.now() - Date.parse(r.created_at) < 5000} className="fx-row mr-3" />}
               <span className="m-body">
                 <span className="flex items-start gap-2.5">
                   <span className="line-clamp-2 min-w-0 flex-1 break-keep text-t4 font-semibold text-fg-strong">{resultLine(r)}</span>

@@ -161,7 +161,7 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
         ))}
         {running && (
           <div className="dialog-in dlg-turn">
-            <AiPulseBanner title={runTitle} live={live} since={since}
+            <AiPulseBanner core title={runTitle} live={live} since={since}
               detail={data?.brief_running ? "다 쓰면 바뀐 항목을 여기 알려 주고 왼쪽 개요서에 바로 반영합니다." : "진행 상황이 여기와 맨 위 진행 표시에 함께 나옵니다."} />
           </div>
         )}

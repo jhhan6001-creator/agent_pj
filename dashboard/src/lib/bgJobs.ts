@@ -5,6 +5,8 @@ import { useSyncExternalStore } from "react";
 import type { BackgroundJob, BusEvent } from "../api/client";
 
 const MAX = 30;
+const ARRIVED_MS = 2500;
+const arrivedAt = new Map<string, number>(); // 보고 있는 동안 끝난 작업(4.59.0). 결과 그림이 한 번 튀어나올 때만 쓴다
 let jobs: BackgroundJob[] = [];
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
@@ -27,8 +29,12 @@ export function feedBgJob(e: BusEvent): BackgroundJob | null {
   const prev = jobs.find((j) => j.job_id === job.job_id);
   jobs = sortJobs([job, ...jobs.filter((j) => j.job_id !== job.job_id)]).slice(0, MAX);
   emit();
+  if (job.status === "done" && prev?.status === "running") arrivedAt.set(job.job_id, Date.now());
   return job.status !== "running" && (!prev || prev.status === "running") ? job : null;
 }
+
+/** 방금 이 화면에서 끝난 작업인가 */
+export const justArrived = (id: string): boolean => Date.now() - (arrivedAt.get(id) ?? 0) < ARRIVED_MS;
 
 export function useBgJobs(): BackgroundJob[] {
   return useSyncExternalStore(

@@ -3,16 +3,18 @@
 //  · 실시간: 서버의 bg_job 이벤트(요청자 본인 화면에만) → lib/bgJobs 저장소. 끝나면 App 이 알림을 띄운다
 //  · 결과 열기: 그 과제 「결과 파일 또는 관련」 탭으로 바로 간다
 //  4.30.0 (ADR 050): 상태는 오른쪽 글자 하나로만 말한다(확인 필요 · 진행 중 · 실패 · 확인함). 아이콘 옆의 작은 상태 그림은 뺐다.
-//    그림은 다른 줄과 같은 선 그림(KindMark). 3D 그림은 홀로 서는 큰 자리에만 쓴다. 제목은 두 줄까지 보인다
+//    도는 중 · 실패한 줄은 선 그림(KindMark), 끝난 줄은 결과물 그림(ResultArt · 4.59.0 ADR 061). 제목은 두 줄까지 보인다
 import { ChevronRight } from "lucide-react";
 import { fmtAgo, type BackgroundJob } from "../api/client";
 import { resultLine } from "../lib/aiActivity";
-import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
+import { JOB_KIND_LABEL, justArrived, useBgJobs } from "../lib/bgJobs";
 import { jobsToCheck, markJobSeen, useJobsSeen } from "../lib/jobsSeen";
 import { knit } from "../lib/text";
 import { taskIcon } from "../lib/workIcons";
 import { openCopilot, requestProjectTab } from "../lib/copilotBus";
 import { KindMark } from "./AgentMark";
+import { artOfKind } from "./fx/fxClips";
+import ResultArt from "./fx/ResultArt";
 import { Word } from "./ui";
 
 export default function BackgroundJobTray({ onOpen, limit = 6 }: {
@@ -51,7 +53,8 @@ export default function BackgroundJobTray({ onOpen, limit = 6 }: {
             <li key={j.job_id}>
               <button type="button" disabled={!j.project_id} onClick={() => open(j)}
                 className="hover-row flex w-full items-center gap-3 px-5 py-3 text-left disabled:cursor-default max-md:px-4">
-                <KindMark icon={taskIcon(j.kind)} size={36} lit={j.status === "running" ? "run" : false} />
+                {j.status === "done" ? <ResultArt art={artOfKind(j.kind)} arrive={justArrived(j.job_id)} className="fx-row" />
+                  : <span className="fx-row"><KindMark icon={taskIcon(j.kind)} size={36} lit={j.status === "running" ? "run" : false} /></span>}
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 break-keep text-t4 font-semibold text-fg-strong">{j.title}</span>
                   <span className="line-clamp-2 break-keep text-t5 text-fg-muted">
