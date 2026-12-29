@@ -1,8 +1,8 @@
-// Platform 1.7.0: 개인 화면 설정(캐릭터 꾸미기 · 오피스 접힘) — 서버 /api/me/ui-prefs 를 한 번 읽고 화면끼리 공유
+// Platform 1.7.0: 개인 화면 설정(캐릭터 꾸미기 · 오피스 접힘 · 오피스 조명) — 서버 /api/me/ui-prefs 를 한 번 읽고 화면끼리 공유
 import { useCallback, useEffect, useState } from "react";
 import { api, type UiPrefs } from "../api/client";
 
-const DEFAULT: UiPrefs = { preset: "minimal", office_collapsed: false, agents: {} };
+const DEFAULT: UiPrefs = { preset: "minimal", office_collapsed: false, office_lights_off: false, agents: {} };
 let cache: UiPrefs | null = null;
 let loading: Promise<void> | null = null;
 const subs = new Set<(p: UiPrefs) => void>();
@@ -42,8 +42,8 @@ export function useUiPrefs() {
     loading = null;
     emit(next);
     try {
-      const { preset, office_collapsed, agents } = next;
-      const saved = await api.putUiPrefs({ preset, office_collapsed, agents });
+      const { preset, office_collapsed, office_lights_off, agents } = next;
+      const saved = await api.putUiPrefs({ preset, office_collapsed, office_lights_off, agents });
       if (id === generation) emit(saved);
     } catch (e) { if (id === generation) emit(prev); throw e; }
   }, []);

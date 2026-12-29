@@ -1,5 +1,14 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.61.1 · 라이브 오피스 조명 단추 · Claude Code · a84d57e(#147) 위 · claude/platform-4611-office-light-switch
+
+[ADR 063](adr/063-office-room-art.md) 의 「낮과 밤」을 고쳤다. 개인 화면 설정에 `office_lights_off` 를 더하고, 오피스 장면 안에서만 색이 바뀐다(`OfficeNight` · `.office-stage[data-night]`).
+
+자동: `tests/test_platform_4611_office_switch.py`, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 전체 pytest 는 CI 를 따른다.
+실제 부품을 jsdom 으로 돌려 단추를 눌러 끄고 켜는 동안의 장면을 뽑아 보았다(두 방이 한 번씩만 받아진다).
+
+미검증: 실제 브라우저의 1440px · 390px 화면, 휴대폰의 단추 자리, Safari. 다음 행동: 배포 전 실제 화면에서 끄고 켜 본다.
+
 ## Platform 4.61.0 · 라이브 오피스 방 · 다시 그린 그림 18장 · Claude Code · 3b6bb74(#146) 위 · claude/platform-4610-office-room
 
 [ADR 063](adr/063-office-room-art.md). 방 그림 10장을 오피스 장면에 연결하고(새 `components/office/{OfficeRoom,SvgRoom}`), 과제 썸네일 6장과 빈 화면 그림 12장을 다시 만들어 바꿨다. 대시보드만 바꿨다.

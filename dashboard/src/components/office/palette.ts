@@ -1,7 +1,7 @@
 // Platform 4.15.0 · 라이브 오피스 색(계획안 9.15 · 결정 4 A): 그림 구조 · 캐릭터 · 움직임은 그대로 두고 색만 두 벌로 모은다.
-//   dark = 지금까지의 밤 사무실(1.7.0 ~ 4.14.0 값 그대로), light = 낮 사무실.
+//   dark = 밤 사무실(1.7.0 ~ 4.14.0 값 · 4.61.1 부터 불을 끈 장면), light = 낮 사무실.
 //   그림 자료 hex 는 설계 검사 L03 허용 목록(components/office/**)이다. LiveOffice.tsx 에는 hex 를 두지 않는다.
-import { useTheme } from "../../lib/theme";
+import { createContext, useContext } from "react";
 
 export interface OfficePalette {
   boxTop: string; boxSide: string; boxFront: string; boxLine: string;
@@ -60,7 +60,7 @@ const dark: OfficePalette = {
   sofaTop: "#3A4A5A", sofaSide: "#24303B", sofaFront: "#2C3A47",
   zoneLabel: "#8A8A93",
   stateGlow: { working: "#FDE68A", review: "#01B2BA", research: "#60A5FA" },
-  selectRing: "#01B2BA", nameIdle: "#71717A", nameActive: "#D4D4D8",
+  selectRing: "#01B2BA", nameIdle: "#A1A1AA", nameActive: "#D4D4D8",
 };
 
 // 9.15 낮 사무실: 바닥 #E7ECF0 · 벽 #DDE4EA · 가구 #C9D2DB(윗면 #D7DEE5) · 꺼진 화면 #AEB8C2 · 켜진 화면 accent-100 면 + accent-500 선
@@ -99,8 +99,9 @@ const light: OfficePalette = {
 
 export const OFFICE_PALETTE: { light: OfficePalette; dark: OfficePalette } = { light, dark };
 
-/** 지금 테마의 오피스 색 */
+/** 4.61.1: 장면의 불을 껐는지(밤 사무실). 화면 테마는 밝은 판 하나라 장면 안에서만 바뀐다. 글자 · 말풍선 색은 design-tokens.css 의 .office-stage[data-night] */
+export const OfficeNight = createContext(false);
+/** 지금 장면의 오피스 색 */
 export function useOfficePalette(): OfficePalette {
-  const [theme] = useTheme();
-  return OFFICE_PALETTE[theme === "light" ? "light" : "dark"];
+  return OFFICE_PALETTE[useContext(OfficeNight) ? "dark" : "light"];
 }
