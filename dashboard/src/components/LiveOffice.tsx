@@ -4,13 +4,15 @@
 //  └ 미니 라이브 피드 3줄 · 캐릭터 클릭 → 해당 에이전트 실행 기록
 //  prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
 //  4.30.0 (ADR 050): 쉬는 캐릭터는 두 줄로 나란히 서고 이름은 일하는 캐릭터에만 단다(쉬는 캐릭터는 손을 대거나 고르면 나온다).
+//  4.58.0 (ADR 060): 캐릭터 10명은 Blender 그림이다. 자리를 옮기는 동안 걷고, 일하는 동안 움직이고, 통과 · 오류는 한 번 보인다(office/useAct).
 //   구역 이름은 방 밖에 적고, 말풍선 · 피드 · 기록은 「AI 분석 흐름도」와 같은 말을 쓴다. 휴대폰은 말풍선이 상태만 말하고 기록은 아래 시트로 연다
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Palette } from "lucide-react";
-import { api, fmtClock, type ExecEvent, type OfficePreset, type Project } from "../api/client";
+import { api, fmtClock, type ExecEvent, type Project } from "../api/client";
 import { useIsMobile } from "../hooks/useIsMobile";
 import useLoad from "../hooks/useLoad";
 import { useUiPrefs } from "../hooks/useUiPrefs";
+import { useReducedMotion } from "../lib/motion";
 import { StatusMark, type MarkShape } from "./Glyphs";
 import { eventWords, stepState } from "../lib/runView";
 import { requestProjectTab } from "../lib/copilotBus";
@@ -21,6 +23,8 @@ import LoadState, { LoadFail } from "./LoadState";
 import MobileBottomSheet from "./MobileBottomSheet";
 import CharacterCustomizer from "./CharacterCustomizer";
 import Character from "./office/Character";
+import { tintOf } from "./office/sprites";
+import { useAct, useStir, useWarmStrips } from "./office/useAct";
 import { useOfficePalette, type OfficePalette } from "./office/palette";
 import {
   OFFICE_AGENTS, STATE_LABEL, ZONES, countStates, deriveOffice, lookOf, officeAgentOf, type AgentLive, type AgentMeta, type OfficeState, type Zone,
@@ -251,30 +255,24 @@ const OfficeLights = memo(function OfficeLights({ lights, scope, P }: { lights: 
 });
 
 /** 캐릭터 한 명. 위치 이동은 바깥 div 의 transform(합성 레이어)만 바꾼다 */
-const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, preset, color, accessory, nickname, avatar, bodyImage, classic, onSelect, scope }: {
-  meta: AgentMeta; x: number; y: number; live: AgentLive; selected: boolean; preset: OfficePreset;
-  color: string; accessory: string; nickname: string; avatar: string; bodyImage?: string; classic?: boolean; onSelect: (id: string) => void; scope: string;
+const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, color, nickname, onSelect, scope, stir }: {
+  meta: AgentMeta; x: number; y: number; live: AgentLive; selected: boolean;
+  color: string; nickname: string; onSelect: (id: string) => void; scope: string; /** 쉬는 동안 한 번 움직이라는 신호 */ stir: number;
 }) {
   const P = useOfficePalette();
   const name = nickname || meta.label;
   // 1.23.0: 실제로 작업 → 통과(passed)로 바뀐 순간에만 한 번 완료 물결. 첫 표시·새로 불러오기·시간 경과로 쉬게 된 경우는 없다.
-  const prevState = useRef(live.state);
-  const [done, setDone] = useState(0);
-  useEffect(() => {
-    const p = prevState.current;
-    prevState.current = live.state;
-    if (live.state === "idle" && live.status === "passed" && (p === "working" || p === "review" || p === "research")) setDone((k) => k + 1);
-  }, [live.state, live.status]);
-  const motion = live.state === "idle" || live.state === "error" ? "" : "office-bob";
+  // 4.58.0: 쉬는 자리로 걸어간 뒤에 완료 동작과 함께 퍼진다
+  const { act, cheer, onEnd } = useAct({ state: live.state, passed: live.status === "passed", x, y, stir });
   return (
     <div className="office-agent" style={{ transform: `translate3d(calc(${x.toFixed(1)} * var(--u)), calc(${y.toFixed(1)} * var(--u)), 0)`, zIndex: Math.round(y) }}>
       <button type="button" className="office-hit" onClick={() => onSelect(meta.id)} aria-pressed={selected}
         aria-label={`${name} ${STATE_LABEL[live.state]}${live.message ? `: ${live.message}` : ""}`}
-        title={`${name} (${meta.en}) · ${meta.outfit.desc} · ${STATE_LABEL[live.state]}${live.message ? ` · ${live.message}` : ""}`}>
+        title={`${name} (${meta.en}) · ${meta.wear} · ${STATE_LABEL[live.state]}${live.message ? ` · ${live.message}` : ""}`}>
         <svg viewBox="-26 -50 52 66" className="h-full w-full overflow-visible" aria-hidden>
           {selected && <ellipse cx={0} cy={0} rx={15} ry={6} fill="none" stroke={P.selectRing} strokeWidth={1.2} />}
-          {done > 0 && <ellipse key={done} className="office-done" cx={0} cy={0} rx={16} ry={6.5} fill="none" stroke={P.doneRing} strokeWidth={1.4} />}
-          <g className={motion}><Character meta={meta} preset={preset} color={color} accessory={accessory} avatar={avatar} bodyImage={bodyImage} classic={classic} state={live.state} uid={`${scope}-${meta.id}`} animate /></g>
+          {cheer > 0 && <ellipse key={cheer} className="office-done" cx={0} cy={0} rx={16} ry={6.5} fill="none" stroke={P.doneRing} strokeWidth={1.4} />}
+          <Character meta={meta} color={color} state={live.state} uid={`${scope}-${meta.id}`} act={act} onEnd={onEnd} />
           <text y={7} textAnchor="middle" fill={live.state === "idle" ? P.nameIdle : P.nameActive} className="office-name select-none" data-rest={live.state === "idle" && !selected ? "true" : undefined}>{short(name, 8)}</text>
         </svg>
       </button>
@@ -391,6 +389,11 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
   /** 휴대폰 말풍선에 적는 이름. PC 는 발밑에 있어 빈 값 */
   const tagOf = useCallback((a: AgentMeta) => (mobile ? prefs.agents[a.id]?.nickname || a.label : ""), [mobile, prefs.agents]);
 
+  // 4.58.0: 장면이 보이는 동안에만 쉬는 캐릭터를 가끔 한 명 움직이고, 일이 시작되면 걷기 그림을 미리 받는다
+  const shown = !collapsed && (!mobile || showMap), still = useReducedMotion();
+  const stir = useStir(OFFICE_AGENTS.filter((a) => live[a.id].state === "idle").map((a) => a.id), shown && awake && !still);
+  useWarmStrips(OFFICE_AGENTS.map((a) => ({ id: a.id, color: tintOf(lookOf(a, prefs.agents[a.id]).color, a.color) })), shown && awake && !still && counts.idle < OFFICE_AGENTS.length);
+
   // 구역별 자리 배정 (목록 순서대로)
   const positions = useMemo(() => {
     const used: Record<string, number> = {};
@@ -471,7 +474,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                         else onSelect(agent.id);
                       }}>
                       <svg viewBox="-24 -48 48 52" width={36} height={40} className="shrink-0" aria-hidden>
-                        <Character meta={agent} preset={prefs.preset} {...lookOf(agent, prefs.agents[agent.id])} state={row.state} uid={`${scope}-list-${agent.id}`} />
+                        <Character meta={agent} color={lookOf(agent, prefs.agents[agent.id]).color} state={row.state} uid={`${scope}-list-${agent.id}`} />
                       </svg>
                       <span className="min-w-0 flex-1">
                         <span className="block break-words font-semibold text-fg-strong">{agent.label}{nickname && nickname !== agent.label ? ` · ${nickname}` : ""}</span>
@@ -503,7 +506,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                 const [x, y] = positions[a.id];
                 const look = lookOf(a, prefs.agents[a.id]);
                 return <AgentSprite key={a.id} meta={a} x={x} y={y} live={live[a.id]} selected={sel === a.id}
-                  preset={prefs.preset} color={look.color} accessory={look.accessory} nickname={look.nickname} avatar={look.avatar} bodyImage={look.bodyImage} classic={look.classic} onSelect={onSelect} scope={scope} />;
+                  color={look.color} nickname={look.nickname} onSelect={onSelect} scope={scope} stir={stir.id === a.id ? stir.n : 0} />;
               })}
               {/* 말풍선은 캐릭터 위 별도 층 — 앞줄 캐릭터에 가려지지 않는다 */}
               <div className="office-bubbles">

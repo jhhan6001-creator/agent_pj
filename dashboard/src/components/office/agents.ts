@@ -4,25 +4,19 @@ import type { AgentLook, ExecEvent } from "../../api/client";
 export type Zone = "plan" | "research" | "lab" | "review" | "lounge";
 export type OfficeState = "working" | "review" | "research" | "idle" | "error";
 
-/** Platform 1.8.1 역할별 기본 복장: 상의 · 머리 · 손에 든 소품 (사용자 소품이 머리 자리를 쓰면 머리 복장은 숨긴다) */
-export type Torso = "polo" | "blazer" | "suit" | "cardigan" | "labcoat" | "hoodie" | "safety" | "shirt" | "scarf" | "knitvest";
-export type HeadWear = "" | "headset" | "glasses" | "goggles" | "helmet" | "beret";
-export type Prop = "" | "clipboard" | "tablet" | "book" | "probe" | "laptop" | "caliper" | "checklist" | "palette" | "calendar";
-export interface Outfit { torso: Torso; head: HeadWear; prop: Prop; desc: string }
-
-export interface AgentMeta { id: string; label: string; en: string; home: Zone; color: string; shape: "circle" | "square" | "triangle" | "diamond" | "hex"; outfit: Outfit }
+export interface AgentMeta { id: string; label: string; en: string; home: Zone; color: string; /** 차림새 한 줄(이름표에 마우스를 올리면 나온다) */ wear: string }
 
 export const OFFICE_AGENTS: AgentMeta[] = [
-  { id: "router", label: "작업 배분", en: "Router", home: "plan", color: "#A1A1AA", shape: "diamond", outfit: { torso: "polo", head: "headset", prop: "", desc: "폴로셔츠 · 헤드셋" } },
-  { id: "planner", label: "기획", en: "Planner", home: "plan", color: "#D6C7A1", shape: "square", outfit: { torso: "blazer", head: "", prop: "clipboard", desc: "블레이저 · 클립보드" } },
-  { id: "strategist", label: "사업 전략", en: "Strategist", home: "plan", color: "#C4B5FD", shape: "triangle", outfit: { torso: "suit", head: "", prop: "tablet", desc: "정장 · 넥타이 · 태블릿" } },
-  { id: "researcher", label: "리서치", en: "Researcher", home: "research", color: "#60A5FA", shape: "circle", outfit: { torso: "cardigan", head: "glasses", prop: "book", desc: "카디건 · 안경 · 책" } },
-  { id: "hw_eng", label: "회로", en: "HW Eng", home: "lab", color: "#01B2BA", shape: "square", outfit: { torso: "labcoat", head: "goggles", prop: "probe", desc: "실험 가운 · 보안경 · 프로브" } },
-  { id: "fw_eng", label: "펌웨어", en: "FW Eng", home: "lab", color: "#73B956", shape: "hex", outfit: { torso: "hoodie", head: "", prop: "laptop", desc: "후드티 · 노트북" } },
-  { id: "me_eng", label: "기구", en: "ME Eng", home: "lab", color: "#94A3B8", shape: "triangle", outfit: { torso: "safety", head: "helmet", prop: "caliper", desc: "안전 조끼 · 안전모 · 캘리퍼스" } },
-  { id: "reviewer", label: "기술 검토", en: "Reviewer", home: "review", color: "#E4E4E7", shape: "circle", outfit: { torso: "shirt", head: "glasses", prop: "checklist", desc: "셔츠 · 안경 · 체크리스트" } },
-  { id: "ppt_builder", label: "보고서(PPT)", en: "PPT Builder", home: "review", color: "#F9A8D4", shape: "square", outfit: { torso: "scarf", head: "beret", prop: "palette", desc: "스카프 · 베레모 · 팔레트" } },
-  { id: "pmo_wbs", label: "일정·WBS", en: "PMO", home: "review", color: "#FCD34D", shape: "diamond", outfit: { torso: "knitvest", head: "", prop: "calendar", desc: "니트 조끼 · 일정표" } },
+  { id: "router", label: "작업 배분", en: "Router", home: "plan", color: "#A1A1AA", wear: "폴로셔츠 · 헤드셋" },
+  { id: "planner", label: "기획", en: "Planner", home: "plan", color: "#D6C7A1", wear: "블레이저 · 클립보드" },
+  { id: "strategist", label: "사업 전략", en: "Strategist", home: "plan", color: "#C4B5FD", wear: "정장 · 넥타이 · 태블릿" },
+  { id: "researcher", label: "리서치", en: "Researcher", home: "research", color: "#60A5FA", wear: "카디건 · 안경 · 책" },
+  { id: "hw_eng", label: "회로", en: "HW Eng", home: "lab", color: "#01B2BA", wear: "실험 가운 · 보안경 · 프로브" },
+  { id: "fw_eng", label: "펌웨어", en: "FW Eng", home: "lab", color: "#73B956", wear: "후드티 · 노트북" },
+  { id: "me_eng", label: "기구", en: "ME Eng", home: "lab", color: "#94A3B8", wear: "안전 조끼 · 안전모 · 캘리퍼스" },
+  { id: "reviewer", label: "기술 검토", en: "Reviewer", home: "review", color: "#E4E4E7", wear: "셔츠 · 안경 · 체크리스트" },
+  { id: "ppt_builder", label: "보고서(PPT)", en: "PPT Builder", home: "review", color: "#F9A8D4", wear: "스카프 · 베레모 · 팔레트" },
+  { id: "pmo_wbs", label: "일정·WBS", en: "PMO", home: "review", color: "#FCD34D", wear: "니트 조끼 · 일정표" },
 ];
 
 export const ZONES: { id: Zone; label: string; sub: string }[] = [
@@ -39,13 +33,6 @@ export const STATE_LABEL: Record<OfficeState, string> = {
 
 /** 사용자가 고를 수 있는 캐릭터 색 (어두운 배경에서 4.5:1 이상) */
 export const PALETTE = ["#E4E4E7", "#A1A1AA", "#01B2BA", "#73B956", "#60A5FA", "#C4B5FD", "#F9A8D4", "#FCD34D", "#D6C7A1", "#94A3B8"];
-export const ACCESSORY_LABEL: Record<string, string> = {
-  "": "없음", glasses: "안경", headset: "헤드셋", helmet: "안전모", laptop: "노트북", coffee: "커피", badge: "사원증",
-};
-export const PRESET_LABEL: Record<string, string> = {
-  minimal: "미니멀 봇(기본)", pixel: "픽셀 연구원", mascot: "귀여운 마스코트", geometric: "기하학 아이콘(초간결)",
-};
-
 /** 실행 이벤트의 agent_id → 오피스 캐릭터 id (하위 에이전트는 상위로 묶는다) */
 export function officeAgentOf(agentId: string): string | null {
   const a = (agentId || "").toLowerCase();
@@ -99,55 +86,5 @@ export function countStates(live: Record<string, AgentLive>): Record<OfficeState
   return c;
 }
 
-export const lookOf = (meta: AgentMeta, look?: AgentLook) => ({
-  color: look?.color || meta.color, accessory: look?.accessory || "", nickname: look?.nickname || "", avatar: look?.avatar || "", bodyImage: look?.bodyImage, classic: look?.classic ?? Boolean(look?.color || look?.accessory),
-});
-
-/** 브라우저에서 이미지를 64×64 PNG data URL 로 줄인다 (SVG·GIF 도 첫 장면만 PNG 로) */
-export async function toAvatar(file: File): Promise<string> {
-  if (file.size > 512 * 1024) throw new Error("512KB 이하 이미지만 올릴 수 있습니다.");
-  if (!/^image\/(png|jpeg|gif|svg\+xml|webp)$/.test(file.type)) throw new Error("PNG · JPG · GIF · SVG 이미지만 올릴 수 있습니다.");
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.decoding = "async";
-    await new Promise<void>((ok, bad) => { img.onload = () => ok(); img.onerror = () => bad(new Error("이미지를 열 수 없습니다.")); img.src = url; });
-    const c = document.createElement("canvas");
-    c.width = 64; c.height = 64;
-    const g = c.getContext("2d")!;
-    const s = Math.min(img.naturalWidth || 64, img.naturalHeight || 64);
-    const sx = ((img.naturalWidth || 64) - s) / 2, sy = ((img.naturalHeight || 64) - s) / 2;
-    g.imageSmoothingQuality = "high";
-    g.drawImage(img, sx, sy, s, s, 0, 0, 64, 64);
-    return c.toDataURL("image/png");
-  } finally { URL.revokeObjectURL(url); }
-}
-
-export async function toBodyImage(file: File): Promise<string> {
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 2 * 1024 * 1024) {
-    throw new Error("2MB 이하 PNG, JPG, WebP 그림을 선택하세요.");
-  }
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = 128;
-    canvas.height = 160;
-    const ctx = canvas.getContext("2d");
-    if (!ctx || !img.naturalWidth || !img.naturalHeight) throw new Error("그림을 열 수 없습니다.");
-    const scale = Math.min(120 / img.naturalWidth, 144 / img.naturalHeight);
-    const width = img.naturalWidth * scale;
-    const height = img.naturalHeight * scale;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(img, (128 - width) / 2, 150 - height, width, height);
-    for (const quality of [0.86, 0.72, 0.55]) {
-      const data = canvas.toDataURL("image/webp", quality);
-      if (data.startsWith("data:image/webp;base64,") && data.length <= 19000) return data;
-    }
-    throw new Error("이 그림을 저장할 수 없습니다. 배경이 단순한 그림을 선택하세요.");
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+/** 내 설정에서 쓰는 것은 색과 별명뿐이다. 4.57.0 까지 저장된 테마 · 소품 · 그림은 남겨 두되 쓰지 않는다 */
+export const lookOf = (meta: AgentMeta, look?: AgentLook) => ({ color: look?.color || meta.color, nickname: look?.nickname || "" });
