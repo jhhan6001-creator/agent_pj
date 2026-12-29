@@ -1,5 +1,19 @@
 # RD-AX 개발 현황과 인수인계
 
+## Engine 4.16.0 · Platform 4.67.0 · 시험 결과 대조 · Claude Code · 9104042(#152) 위 · claude/engine-4160-lab-compare
+
+전 분야 통합 상세실행계획안의 LAB-01. [ADR 068](adr/068-lab-result-compare.md). 새 모듈 `core/lab_compare.py`(측정 설계 동결 · 열 확인 · 시간축 검사 · 반복 판정 · 원본 · 파생 · 결과 파일 · 비서 기록),
+`core/lab_routes.py`(주소 · 권한 · 과제 기준 요구 대조 · 보드 기록 이력 대조), 화면 `components/LabPanel.tsx` · `components/lab/{PlanDialog,RunDialog}.tsx` · `lib/lab.ts` · `styles/lab.css`.
+
+자동: `tests/test_engine_4160_lab_compare.py`(시료 3개 통과 · 실패 · 미판정과 평균 없음 · s · ms · us 같은 판정 · 시간 단위 짐작 금지 · 표본 간격 · 역전 · 중복 · 끊긴 반복과 실패 우선 ·
+기록 전부터 켜진 신호 · 포화 · 문턱 단위 · 구간 값 · 기준 미승인 · 승인본 잠금과 새 판 · 열 구성 확인과 재계산 없음 · 원본 바이트 보존 · 비서 기록 · 입력 검사 ·
+과제 기준 요구 변경 · 비교용 시료 · 보드 기록 이력 · 권한과 팀장 전용), `tests/test_platform_4670_lab.py`, `npm run build`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+화면 자료 `scripts/shots/fixtures/scenarios/lab.json` 은 실제 서버의 답(합성 파형)이고 `npm run shots -- --only ws-lab` 로 볼 수 있다.
+
+미검증: 실제 브라우저 화면(이 작업 환경에 Chromium 이 없어 그림을 뽑지 못했다), 실제 오실로스코프 · 로거의 내보내기 파일, 실제 시료와 보드 기록, 운영 서버.
+범위 밖: 비서(PA-01) 카드로 보내기, 측정 불확도 · 보호 밴드, 광학 점등 측정, 여러 트리거 정렬, 오실로스코프 바이너리 형식.
+다음 행동: 배포 뒤 실제 계측 CSV 한 개로 열 해석을 확인하고, 시료 3개(통과 · 실패 · 미판정)를 넣어 08장 5절과 같은 표가 나오는지 본다.
+
 ## Engine 4.15.0 · Platform 4.66.0 · 회로 · 부품 연결표 · Claude Code · 0eb80f9(#151) 위 · claude/engine-4150-board-link
 
 전 분야 통합 상세실행계획안의 HW-02. [ADR 067](adr/067-board-link-table.md). 새 모듈 `core/board_link.py`(읽기 · 합치기 · 작업안 계획 · 관계 후보 · 부품 교체 검토),

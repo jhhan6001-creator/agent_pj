@@ -544,6 +544,7 @@ baseline_open baseline_drop baseline_item_put baseline_item_remove baseline_rela
 baseline_link_apply
 flash_switch flash_pc flash_board flash_hex flash_hex_decide flash_request flash_cancel flash_behavior flash_close flash_release
 flash_begin flash_stop flash_result
+lab_plan_open lab_plan_edit lab_plan_drop lab_plan_approve lab_run
 """.split()
 NOT_RECORDED = {
     "내 계정만의 설정 · 메일 · 연결 (남에게 보이지 않는 값)": """
@@ -557,11 +558,12 @@ NOT_RECORDED = {
         put_my_worker issue_worker_token upload_avatar delete_avatar put_notify_prefs""",
     "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
-                            "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview",
+                            "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview lab_preview",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue flash_pending flash_file flash_engine_file""",
     "이미 남긴 일의 알림만 다시 보냄": "retry_notification",
+    "계측 원본만 보관함 (결과를 낼 때 결과 기록에 파일 이름 · 지문을 남김)": "lab_upload",
     "바깥 원천(연구소 일정 시트)을 다시 읽어 스냅샷만 바꿈": "sheet_sync_now",
     "본인 주간보고 입력 (제출 시각 · 경로를 입력 기록에 함께 남김)": "submit_weekly",
     "본인만 보는 제출 전 주간보고 초안 (판 번호 · 고친 칸 · 경로를 초안 기록에 함께 남김)": "edit_weekly_draft",

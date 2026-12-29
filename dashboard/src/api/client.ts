@@ -1310,6 +1310,45 @@ export type WeeklyDraftView = {
   ai_settings?: { enabled: boolean; scheduled: boolean; allow_switch: boolean; scope: string[]; weekly_cap: number; style: string };
 };
 
+// Engine 4.16.0 시험 결과 대조(core/lab_routes.py, LAB-01, ADR 068). 판정은 서버가 하고 화면은 읽는 말로만 바꾼다
+export type LabVerdict = "PASS" | "FAIL" | "INDETERMINATE";
+export type LabPlanBody = {
+  test_no: string; req_key: string; title: string; board: string; board_rev: string; channel: string; time_column: string; time_unit: string;
+  quantity: "pulse" | "level"; unit: string; target: string; lower: string; upper: string; vih: string; vil: string; level_unit: string;
+  max_step: string; rail_lo: string; rail_hi: string; min_repeats: number; hex_sha256: string; baseline_id?: string; req_print?: string; req_text?: string;
+};
+export type LabInspect = {
+  time_column: string; channel: string; time_unit: string; header_time_unit: string; declared_time_unit: string; rows: number;
+  step: number | null; step_unit: string; step_limit?: number | null; gaps: { from: number; to: number }[]; order_breaks: number; duplicates: number;
+  clipped: number; missing_values: number; reasons: string[]; layout: string;
+};
+export type LabRepeat = { n: number; value: number | null; rise_s?: number | null; fall_s?: number | null; min?: number | null; max?: number | null;
+  reason: string; verdict: LabVerdict; provisional: string };
+export type LabWave = { t: number[]; y: number[]; y_unit?: string; edges?: { t: number; edge: "rise" | "fall" }[]; vih?: number; vil?: number };
+export type LabResult = {
+  id: string; plan_id: string; test_no: string; req_key: string; title: string; sample_id: string; sample: Record<string, string>;
+  purpose: "acceptance" | "comparison"; purpose_label: string; verdict: LabVerdict; verdict_label: string; verdict_computed: string;
+  reasons: string[]; reason_texts: string[]; repeats: LabRepeat[]; value: number | null; unit: string; diff: number | null; diff_pct: number | null;
+  outside: number | null; next_action: string; share: "team" | "lead_only"; owner: string; created_at: string; plan_seq: number; plan_status: string;
+  criteria: { target: string; lower: string; upper: string; unit: string }; inspect: LabInspect;
+  files: { raw: { name: string; sha256: string; bytes: number } }; wave?: LabWave; reused?: boolean;
+};
+export type LabPlan = {
+  id: string; test_no: string; seq: number; status: "draft" | "approved"; print: string; parent_id: string; reason: string; created_by: string;
+  created_at: string; approved_by: string; approved_at: string; approve_note: string; body: LabPlanBody; stale: boolean; summary: string;
+  latest: LabResult[]; history: number;
+};
+export type LabRequirement = { baseline_id: string; board: string; board_rev: string; seq: number; key: string; title: string; value: string; tolerance: string; condition: string };
+export type LabHome = {
+  plans: LabPlan[]; requirements: LabRequirement[]; quantities: Record<string, string>; shares: Record<string, string>; reasons: Record<string, string>;
+  max_upload: number; access: { edit: boolean; approve: boolean; lead: boolean };
+};
+export type LabUpload = { sha256: string; name: string; bytes: number; duplicate: boolean };
+export type LabPreview = { ready: boolean; error?: string; upload: LabUpload; columns?: string[]; skipped_lines?: number; sample_rows: string[][];
+  inspect?: LabInspect; layout?: string; problems?: { code: string; text: string }[] };
+export type LabSample = { sample_id: string; board: string; board_rev: string; build: string; hex_sha256: string; flash_job: string; note: string };
+export type LabFile = "raw" | "derived" | "table" | "result";
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   let res: Response;
   const headers: Record<string, string> = {};
@@ -1531,6 +1570,21 @@ export const api = {
     req<BaselineLinkPreview>("POST", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/link/preview`, b),
   applyBaselineLink: (projectId: string, id: string, b: BaselineLinkBody & { print: string; version: number }) =>
     req<BaselineCard>("POST", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/link/apply`, b),
+  // Engine 4.16.0: 시험 결과 대조
+  labHome: (projectId: string) => load<LabHome>(`/api/projects/${enc(projectId)}/lab`, "plans", "requirements", "access"),
+  openLabPlan: (projectId: string, plan: Partial<LabPlanBody>, fromId = "", reason = "") =>
+    req<LabPlan>("POST", `/api/projects/${enc(projectId)}/lab/plans`, { plan, from_id: fromId, reason }),
+  editLabPlan: (projectId: string, id: string, plan: Partial<LabPlanBody>) => req<LabPlan>("PUT", `/api/projects/${enc(projectId)}/lab/plans/${enc(id)}`, { plan }),
+  dropLabPlan: (projectId: string, id: string) => req<{ dropped: string }>("DELETE", `/api/projects/${enc(projectId)}/lab/plans/${enc(id)}`),
+  approveLabPlan: (projectId: string, id: string, print: string, note = "") =>
+    req<LabPlan>("POST", `/api/projects/${enc(projectId)}/lab/plans/${enc(id)}/approve`, { print, note }),
+  uploadLab: (projectId: string, file: File) => sendFile<LabUpload>(`/api/projects/${enc(projectId)}/lab/uploads`, file, file.name),
+  previewLab: (projectId: string, planId: string, upload: string) =>
+    req<LabPreview>("POST", `/api/projects/${enc(projectId)}/lab/plans/${enc(planId)}/preview`, { upload }),
+  runLab: (projectId: string, planId: string, body: { upload: string; layout: string; sample: LabSample; share: string }) =>
+    req<LabResult>("POST", `/api/projects/${enc(projectId)}/lab/plans/${enc(planId)}/runs`, body),
+  labResult: (projectId: string, id: string) => req<LabResult>("GET", `/api/projects/${enc(projectId)}/lab/results/${enc(id)}`), // 목록의 줄이 먼저 보이고, 답이 없으면 줄의 값만 쓴다
+  labFileUrl: (projectId: string, id: string, which: LabFile) => `${API_BASE_URL}/api/projects/${enc(projectId)}/lab/results/${enc(id)}/files/${which}`,
   // 4.63.0: 보드 기록
   flashHome: (projectId: string) => load<FlashHome>(`/api/projects/${enc(projectId)}/fw/flash`, "boards", "hexes", "jobs", "pcs"),
   setFlashBoard: (projectId: string, body: { board: string; rev: string; keep: FlashKeep[] }) => req("PUT", `/api/projects/${enc(projectId)}/fw/flash/boards`, body),
