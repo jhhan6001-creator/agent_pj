@@ -10,6 +10,7 @@ Slack 호출은 adapters/slack_weekly.py 가 맡는다.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from datetime import date, datetime, timedelta
@@ -622,13 +623,17 @@ class WeeklyFlow:
         return self.add_items("\n".join(heads), by) if heads else []
 
     def draft_items(self, week: date) -> list[dict[str, Any]]:
-        from .weekly_deck import merge_texts
+        """팀 PPT 입력 = 제출 기록(weekly_entries)만. 개인 초안 · 근거 링크는 들어가지 않는다."""
+        from .weekly_deck import merge_texts, number_conflicts
 
         entries = self.store.entries(week)
         out = []
         for it in self.store.items():
             mine = [e for e in entries if e["item_id"] == it["id"]]
-            out.append({"title": it["title"],
+            conflicts = number_conflicts({e["email"]: e["result"] for e in mine})
+            conflicts += number_conflicts({e["email"]: e["plan"] for e in mine})
+            out.append({"title": it["title"], "conflicts": conflicts,
+                        "inputs": [{"email": e["email"], "submitted_at": e["submitted_at"]} for e in mine],
                         "result_lines": merge_texts(e["result"] for e in mine),
                         "plan_lines": merge_texts(e["plan"] for e in mine),
                         "this_plan_lines": merge_texts(self.store.last_plan(it["id"], o, week) for o in it["owners"])})
@@ -657,11 +662,34 @@ class WeeklyFlow:
         folder = self.weekly_dir / "drafts" / week.isoformat()
         prev = self.store.draft(week)
         path = folder / f"v{(prev['version'] if prev else 0) + 1}_{filename}"
-        result = build(Path(tpl["stored_path"]), path, week, items)
+        source = Path(tpl["stored_path"])
+        before = hashlib.sha256(source.read_bytes()).hexdigest()
+        result = build(source, path, week, items)
+        if hashlib.sha256(source.read_bytes()).hexdigest() != before:  # 원본 양식은 덮어쓰지 않는다
+            raise RuntimeError("주간보고 양식 원본이 바뀌었습니다. 초안을 만들지 않습니다.")
         st = self.store.status(week)
         result["submitted"], result["total"] = st["submitted"], st["total"]
+        users = self._users_by_email()
+        missing = [(users.get(p["email"]) or {}).get("display_name") or p["email"].split("@")[0]
+                   for p in st["people"] if not p["done"]]
+        result["missing"] = missing
+        conflicts = [f"{it['title']}: {c}" for it in items for c in it["conflicts"]]
+        if missing:
+            result.setdefault("warnings", []).insert(0, "미제출: " + ", ".join(missing))
+        if conflicts:
+            result.setdefault("warnings", []).append("담당끼리 수치가 다른 줄(둘 다 남김): " + " / ".join(conflicts[:4]))
+        result["inputs"] = {it["title"]: it["inputs"] for it in items}  # 취합 판본 ↔ 입력 판본(제출 시각)
         return self.store.add_draft(week, stored_path=str(path), filename=filename, template_id=tpl["id"],
                                     result=result, by=by)
+
+    def draft_stale(self, week: date) -> list[str]:
+        """팀 초안을 만든 뒤 다시 낸 사람(초안에 반영 안 됨 → 갱신 필요)."""
+        draft = self.store.draft(week)
+        if draft is None:
+            return []
+        users = self._users_by_email()
+        late = {e["email"] for e in self.store.entries(week) if e["submitted_at"] > draft["created_at"]}
+        return sorted((users.get(em) or {}).get("display_name") or em.split("@")[0] for em in late)
 
     def draft_note(self, draft: dict[str, Any]) -> str:
         r = draft["result"]
@@ -710,6 +738,9 @@ class WeeklyFlow:
             line = f"*주간보고 양식* · {escape(tpl['filename'])}"
             if draft:
                 line += f"\n이번 주 초안 {draft['version']}판 ({escape(draft['created_at'][5:16].replace('T', ' '))} UTC)"
+                stale = self.draft_stale(week)
+                if stale:
+                    line += f" · 이후 다시 제출 {len(stale)}명, 갱신 필요"
             out.append(_section(line, _button("양식 바꾸기", TEMPLATE, "1")))
             buttons = [_button("초안 받기", DRAFT, week.isoformat(), "primary")]
             heads = self.template_headings()
@@ -773,6 +804,9 @@ class WeeklyFlow:
         lines = [f"미제출: {', '.join(missing)}" if missing else "모든 담당자가 제출했습니다."]
         if st["unassigned"]:
             lines.append(f"담당 미지정 과제: {', '.join(st['unassigned'][:6])}")
+        stale = self.draft_stale(week)
+        if stale:
+            lines.append(f"초안 이후 다시 제출: {', '.join(stale)} · 초안 갱신 필요")
         blocks = [_section(f"*{escape(head)}*\n" + "\n".join(escape(x) for x in lines))]
         url = getattr(self.engine.settings, "public_url", "")
         if url:
@@ -793,6 +827,8 @@ class WeeklyFlow:
             sent += 1
         await self._flush(now)
         drafted = await self.send_draft(week, leads)
+        cutoff = (datetime.now(KST) - timedelta(days=getattr(self.engine.settings, "weekly_draft_keep_days", 30))).isoformat()
+        self.store.drop_drafts_after(cutoff)  # 개인 초안 보관: 팀 확정 뒤 30일 기본안
         return f"팀장 현황 {sent}건 · {msg[0]}" + (f" · {drafted}" if drafted else "")
 
     async def send_draft(self, week: date, leads: list[dict[str, Any]], by: str = "") -> str:

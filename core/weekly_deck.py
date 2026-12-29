@@ -282,6 +282,23 @@ def merge_texts(texts: Iterable[str]) -> list[str]:
     return out
 
 
+def number_conflicts(texts_by_person: dict[str, str]) -> list[str]:
+    """Engine 4.13.0: 같은 과제에서 담당끼리 숫자만 다른 줄(예: 「시제품 3대 측정」 · 「시제품 4대 측정」).
+    합치지 않고 두 줄 모두 남긴 채 알린다. 서로 다른 개인 기여는 그대로 구분한다."""
+    seen: dict[str, tuple[str, str]] = {}
+    out: list[str] = []
+    for person, text in texts_by_person.items():
+        for line in (text or "").splitlines():
+            if not re.search(r"\d", line):
+                continue
+            skeleton = re.sub(r"\d+(?:[.,]\d+)?", "#", _norm(line))
+            prev = seen.get(skeleton)
+            if prev and prev[0] != person and _norm(prev[1]) != _norm(line):
+                out.append(f"{prev[1].strip()} ↔ {line.strip()}")
+            seen.setdefault(skeleton, (person, line))
+    return out
+
+
 def set_cell_lines(cell: Any, lines: list[str]) -> None:
     """칸의 첫 문단 · 첫 글자 모양을 본떠 줄마다 문단을 만든다."""
     tf = cell.text_frame

@@ -14,6 +14,8 @@ Engine 4.13.0, Connect 0.14.0. [ADR 059](adr/059-weekly-copilot-personal-draft.m
   17:00 `weekly_nudge`(`WEEKLY_TARGET_TIME`)가 아직 내지 않은 사람에게 한 번만 알린다.
 - 웹: 내 업무 데스크 「주간보고 초안」 카드(`components/WeeklyDraftCard.tsx`) — 요약 · 상태 · [제출] · [내 AI로 작성], 펼치면 과제별 지난 계획 · 이번 실적 · 다음 계획,
   확인 질문 선택지, 수정안 변경 전후, 제출 뒤 새 기록. API `POST /api/weekly/me/draft/answer` · `/revise` · `/proposal`.
+- 금요일: 팀장 현황 DM · App Home · `GET /api/admin/weekly/status`(`draft_stale`)에 초안 이후 다시 제출한 사람을 「갱신 필요」로 보인다.
+  초안 파일 안내에 미제출자와 담당끼리 수치가 다른 줄을 적는다. 개인 초안은 팀 확정 30일 뒤 지운다(`weekly_draft_keep_days`).
 - 새 표 `report_item_projects` · `weekly_personal_drafts` · `weekly_submitted_refs` · `weekly_ai_settings` · `weekly_runs` · `weekly_flags`. 기존 표 변경 없음.
 
 ## 4.56.0 · Blender 실험대 에셋과 3D 환경 반사

@@ -98,6 +98,7 @@ class Settings:
     briefing_time: str = "09:00"              # 아침 브리핑 (4.41)
     weekly_prepare_time: str = "13:00"        # 목요일 개인 AI 주간보고 초안 작성 (Engine 4.13.0)
     weekly_ask_time: str = "15:00"            # 목요일 주간보고 입력 요청 (4.42)
+    weekly_draft_keep_days: int = 30          # 개인 주간보고 초안 보관(팀 확정 뒤). 조직 정책이 우선 (Engine 4.13.0)
     weekly_target_time: str = "17:00"         # 목요일 개인 목표 제출 시각 · 미제출 1회 안내 (Engine 4.13.0)
     weekly_due_time: str = "09:00"            # 금요일 주간보고 마감 · 미제출 재알림 (4.42)
     weekly_status_time: str = "10:00"         # 금요일 팀장에게 제출 현황 (4.42)
