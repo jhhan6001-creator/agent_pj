@@ -1,15 +1,25 @@
 # RD-AX 개발 현황과 인수인계
 
-## Engine 4.14.0 · Platform 4.62.0 · 과제 기준판과 변경 영향 · Claude Code · 3b6bb74(#146) 위 · claude/engine-4140-project-baselines
+## Engine 4.14.0 · Platform 4.62.0 · 과제 기준판과 변경 영향 · Claude Code · a84d57e(#147) 위 · claude/engine-4140-project-baselines
 
 전 분야 통합 상세실행계획안의 첫 단위 BASE-01 · BASE-02. [ADR 064](adr/064-project-baselines.md). 새 모듈 `core/baselines.py`(저장 · 영향 판정), `core/baseline_routes.py`(주소 · 권한),
-화면 `components/BaselinePanel.tsx` · `components/baseline/*` · `lib/baseline.ts` · `styles/baseline.css`. 4.61.0 과 ADR 063 은 #147 이 쓴다. 두 PR 은 버전 파일과 `dashboard/dist` 가 겹치므로 나중에 합치는 쪽이 다시 빌드한다.
+화면 `components/BaselinePanel.tsx` · `components/baseline/*` · `lib/baseline.ts` · `styles/baseline.css`.
 
 자동: `tests/test_engine_4140_baselines.py`(판본 섞임 없음 · 위치와 단가의 영향 차이 · 미확인 · 승인본 잠금 · 권한 · 가림 · AI 실행 글), `tests/test_platform_4620_baseline_card.py`, `npm run build`, `design-lint --strict`, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
 실제 서버와 Chromium 으로 첫 기준 만들기 → 팀장 승인 → B판 작업안 → 위치 변경 → 다시 확인 → 값을 또 바꾸면 확인이 풀림 → A판 값 그대로를 합성 자료로 확인했고, 1440px · 960px · 390px 화면을 보았다.
 
 미검증: 운영 서버 PC 의 실제 DB, 실제 과제 자료, 실제 휴대폰, 실제 모델이 기준값을 따르는지. 범위 밖: 회로 · 부품표에서 핀과 좌표를 자동으로 읽기(HW-02), 과제에서 빠진 사람의 확인 책임 넘기기(COL).
 다음 행동: 배포 뒤 과제 하나에서 A판 기준을 만들고 부품 좌표 하나를 바꿔 본다.
+
+## Platform 4.61.0 · 라이브 오피스 방 · 다시 그린 그림 18장 · Claude Code · 3b6bb74(#146) 위 · claude/platform-4610-office-room
+
+[ADR 063](adr/063-office-room-art.md). 방 그림 10장을 오피스 장면에 연결하고(새 `components/office/{OfficeRoom,SvgRoom}`), 과제 썸네일 6장과 빈 화면 그림 12장을 다시 만들어 바꿨다. 대시보드만 바꿨다.
+방 그림의 가구를 옮기면 `office/floor.ts` 의 `BLOCKS` 도 같이 고친다. 선으로 그린 방은 그림을 못 받을 때만 나온다.
+
+자동: `tests/test_platform_4610_office_room.py`, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 전체 pytest 는 CI 를 따른다.
+실제 부품을 jsdom 과 가상 시계로 돌려 쉬는 장면과 실행 장면을 낮 · 밤으로 뽑아 보았다.
+
+미검증: 실제 브라우저의 1440px · 390px 화면, 실제 휴대폰에서의 받는 시간, Safari. 다음 행동: 배포 전 실제 화면으로 낮 · 밤 장면과 구역 점등을 본다.
 
 ## Platform 4.60.1 · Codex · ac7c6c2 기준 · 로컬 수정
 
@@ -39,7 +49,6 @@ Connect의 AX 요청에서 Gemini 기본 반복 승인을 해제하고 기존 �
 
 미검증: 실제 브라우저의 1440px · 390px 화면, 실제 휴대폰에서의 끊김, Safari 의 띠 재생, 실제 AI 실행과의 연결. 다음 행동: 배포 전 화면에서 과제 지시 하나를 실행해 접수부터 완료까지 본다.
 
-다음 묶음(그림 미제작): 오피스 방 배경.
 
 ## Platform 4.58.0 · 라이브 오피스 캐릭터 10명 · Claude Code · 130d77a(#142) 위 · claude/platform-4580-office-characters
 

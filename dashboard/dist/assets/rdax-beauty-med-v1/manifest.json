@@ -4,13 +4,13 @@
   "theme": "optical-bench-light",
   "domain": "beauty-medical-device-advanced-rd",
   "total_assets": 22,
-  "total_kb": 428.12,
+  "total_kb": 425.57,
   "assets": [
     {
       "path": "/assets/rdax-beauty-med-v1/presets/rf_handpiece.webp",
       "width": 512,
       "height": 512,
-      "bytes": 17858,
+      "bytes": 16192,
       "kind": "preset",
       "label": "고주파(RF) 바이폴라 · 사파이어 핸드피스"
     },
@@ -18,7 +18,7 @@
       "path": "/assets/rdax-beauty-med-v1/presets/hifu_transducer.webp",
       "width": 512,
       "height": 512,
-      "bytes": 25206,
+      "bytes": 28632,
       "kind": "preset",
       "label": "집속초음파(HIFU) 카트리지 · 압전 트랜스듀서"
     },
@@ -26,7 +26,7 @@
       "path": "/assets/rdax-beauty-med-v1/presets/led_phototherapy.webp",
       "width": 512,
       "height": 512,
-      "bytes": 24698,
+      "bytes": 29450,
       "kind": "preset",
       "label": "광테라피(LED·VCSEL) 마이크로렌즈 어레이"
     },
@@ -34,7 +34,7 @@
       "path": "/assets/rdax-beauty-med-v1/presets/peltier_cooling.webp",
       "width": 512,
       "height": 512,
-      "bytes": 24432,
+      "bytes": 21742,
       "kind": "preset",
       "label": "펠티어 크라이오 쿨링 · 사파이어 열제어 모듈"
     },
@@ -42,7 +42,7 @@
       "path": "/assets/rdax-beauty-med-v1/presets/biosensor_probe.webp",
       "width": 512,
       "height": 512,
-      "bytes": 13222,
+      "bytes": 16842,
       "kind": "preset",
       "label": "생체임피던스 · 미세전류 피부 진단 프로브"
     },
@@ -50,7 +50,7 @@
       "path": "/assets/rdax-beauty-med-v1/presets/medical_pcb_module.webp",
       "width": 512,
       "height": 512,
-      "bytes": 16106,
+      "bytes": 19350,
       "kind": "preset",
       "label": "의료·뷰티기기 고밀도 구동 및 RF 차폐 보드"
     },
@@ -90,7 +90,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_ai.webp",
       "width": 640,
       "height": 480,
-      "bytes": 18000,
+      "bytes": 16304,
       "kind": "empty",
       "label": "empty_ai"
     },
@@ -98,7 +98,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_artifacts.webp",
       "width": 640,
       "height": 480,
-      "bytes": 22426,
+      "bytes": 18568,
       "kind": "empty",
       "label": "empty_artifacts"
     },
@@ -106,7 +106,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_broken.webp",
       "width": 640,
       "height": 480,
-      "bytes": 22982,
+      "bytes": 29706,
       "kind": "empty",
       "label": "empty_broken"
     },
@@ -114,7 +114,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_done.webp",
       "width": 640,
       "height": 480,
-      "bytes": 21664,
+      "bytes": 15878,
       "kind": "empty",
       "label": "empty_done"
     },
@@ -122,7 +122,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_flow.webp",
       "width": 640,
       "height": 480,
-      "bytes": 20412,
+      "bytes": 12192,
       "kind": "empty",
       "label": "empty_flow"
     },
@@ -130,7 +130,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_locked.webp",
       "width": 640,
       "height": 480,
-      "bytes": 25714,
+      "bytes": 27362,
       "kind": "empty",
       "label": "empty_locked"
     },
@@ -138,7 +138,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_offline.webp",
       "width": 640,
       "height": 480,
-      "bytes": 19316,
+      "bytes": 19362,
       "kind": "empty",
       "label": "empty_offline"
     },
@@ -146,7 +146,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_pending.webp",
       "width": 640,
       "height": 480,
-      "bytes": 19142,
+      "bytes": 20888,
       "kind": "empty",
       "label": "empty_pending"
     },
@@ -154,7 +154,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_schedule.webp",
       "width": 640,
       "height": 480,
-      "bytes": 29042,
+      "bytes": 19602,
       "kind": "empty",
       "label": "empty_schedule"
     },
@@ -162,7 +162,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_search.webp",
       "width": 640,
       "height": 480,
-      "bytes": 25686,
+      "bytes": 24764,
       "kind": "empty",
       "label": "empty_search"
     },
@@ -170,7 +170,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_track.webp",
       "width": 640,
       "height": 480,
-      "bytes": 18398,
+      "bytes": 15858,
       "kind": "empty",
       "label": "empty_track"
     },
@@ -178,7 +178,7 @@
       "path": "/assets/rdax-beauty-med-v1/empty/empty_team.webp",
       "width": 640,
       "height": 480,
-      "bytes": 13374,
+      "bytes": 22374,
       "kind": "empty",
       "label": "empty_team"
     }
