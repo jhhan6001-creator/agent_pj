@@ -175,6 +175,34 @@ class WeeklyReports:
                     PRIMARY KEY (week, email, item_id, evidence_id)
                 );
                 CREATE INDEX IF NOT EXISTS idx_weekly_refs_person ON weekly_submitted_refs(email, week);
+                CREATE TABLE IF NOT EXISTS weekly_ai_settings (
+                    email        TEXT PRIMARY KEY,
+                    enabled      INTEGER NOT NULL DEFAULT 0,
+                    scheduled    INTEGER NOT NULL DEFAULT 1,
+                    allow_switch INTEGER NOT NULL DEFAULT 0,
+                    scope_json   TEXT NOT NULL DEFAULT '["activity","stage","schedule"]',
+                    weekly_cap   INTEGER NOT NULL DEFAULT 3,
+                    style        TEXT NOT NULL DEFAULT '',
+                    updated_at   TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS weekly_runs (
+                    week         TEXT NOT NULL,
+                    email        TEXT NOT NULL,
+                    state        TEXT NOT NULL DEFAULT 'queued',
+                    attempts     INTEGER NOT NULL DEFAULT 0,
+                    manual       INTEGER NOT NULL DEFAULT 0,
+                    input_hash   TEXT NOT NULL DEFAULT '',
+                    error_kind   TEXT NOT NULL DEFAULT '',
+                    provider     TEXT NOT NULL DEFAULT '',
+                    model        TEXT NOT NULL DEFAULT '',
+                    started_at   TEXT NOT NULL DEFAULT '',
+                    finished_at  TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY (week, email)
+                );
+                CREATE TABLE IF NOT EXISTS weekly_flags (
+                    key  TEXT PRIMARY KEY,
+                    at   TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS weekly_asks (
                     week          TEXT NOT NULL,
                     email         TEXT NOT NULL,
@@ -480,6 +508,72 @@ class WeeklyReports:
         for wk in weeks:
             n += self._exec("DELETE FROM weekly_personal_drafts WHERE week=?", (wk,))
         return n
+
+    # ------------------------------------------------------------------ Engine 4.13.0 내 AI 주간보고 설정 · 예약 실행
+    SCOPES = ("activity", "stage", "schedule")
+    AI_DEFAULT = {"enabled": False, "scheduled": True, "allow_switch": False, "scope": list(SCOPES), "weekly_cap": 3,
+                  "style": "", "auto_submit": False}
+
+    def ai_settings(self, email: str) -> dict[str, Any]:
+        rows = self._rows("SELECT * FROM weekly_ai_settings WHERE email=?", ((email or "").strip().lower(),))
+        if not rows:
+            return dict(self.AI_DEFAULT)
+        r = rows[0]
+        try:
+            scope = [x for x in json.loads(r["scope_json"]) if x in self.SCOPES]
+        except ValueError:
+            scope = list(self.SCOPES)
+        return {"enabled": bool(r["enabled"]), "scheduled": bool(r["scheduled"]), "allow_switch": bool(r["allow_switch"]),
+                "scope": scope, "weekly_cap": int(r["weekly_cap"]), "style": r["style"], "auto_submit": False}
+
+    def set_ai_settings(self, email: str, **values: Any) -> dict[str, Any]:
+        """자동 제출은 1차 범위에서 끈다(값을 받지 않는다). 주당 호출 상한은 1 ~ 3."""
+        if values.get("auto_submit"):
+            raise ValueError("자동 제출은 시범 검증 전까지 쓸 수 없습니다.")
+        cur = self.ai_settings(email)
+        for key in ("enabled", "scheduled", "allow_switch"):
+            if values.get(key) is not None:
+                cur[key] = bool(values[key])
+        if values.get("scope") is not None:
+            scope = [x for x in values["scope"] if x in self.SCOPES]
+            if not scope:
+                raise ValueError("근거 범위를 하나 이상 고르세요.")
+            cur["scope"] = scope
+        if values.get("weekly_cap") is not None:
+            cur["weekly_cap"] = max(1, min(3, int(values["weekly_cap"])))
+        if values.get("style") is not None:
+            cur["style"] = str(values["style"]).strip()[:300]
+        self._exec("INSERT OR REPLACE INTO weekly_ai_settings(email, enabled, scheduled, allow_switch, scope_json, "
+                   "weekly_cap, style, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   ((email or "").strip().lower(), int(cur["enabled"]), int(cur["scheduled"]), int(cur["allow_switch"]),
+                    json.dumps(cur["scope"]), cur["weekly_cap"], cur["style"], _now()))
+        return self.ai_settings(email)
+
+    def ai_users(self) -> list[str]:
+        return [r["email"] for r in self._rows("SELECT email FROM weekly_ai_settings WHERE enabled=1 ORDER BY email")]
+
+    def run(self, week: date, email: str) -> dict[str, Any]:
+        rows = self._rows("SELECT * FROM weekly_runs WHERE week=? AND email=?", (week.isoformat(), (email or "").lower()))
+        return rows[0] if rows else {}
+
+    def set_run(self, week: date, email: str, **fields: Any) -> dict[str, Any]:
+        cur = self.run(week, email)
+        row = {"state": "queued", "attempts": 0, "manual": 0, "input_hash": "", "error_kind": "", "provider": "",
+               "model": "", "started_at": "", "finished_at": "", **{k: cur[k] for k in cur if k not in ("week", "email")},
+               **fields}
+        self._exec("INSERT OR REPLACE INTO weekly_runs(week, email, state, attempts, manual, input_hash, error_kind, "
+                   "provider, model, started_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   (week.isoformat(), (email or "").lower(), row["state"], int(row["attempts"]), int(row["manual"]),
+                    row["input_hash"], row["error_kind"][:40], row["provider"][:20], row["model"][:60],
+                    row["started_at"], row["finished_at"]))
+        return self.run(week, email)
+
+    def flag(self, key: str) -> bool:
+        return bool(self._rows("SELECT 1 FROM weekly_flags WHERE key=?", (key,)))
+
+    def set_flag(self, key: str) -> bool:
+        """처음 세우면 True (한 번만 보내는 안내용)."""
+        return self._exec("INSERT OR IGNORE INTO weekly_flags(key, at) VALUES (?, ?)", (key[:200], _now())) > 0
 
     # ------------------------------------------------------------------ 4.44.0 양식 · 초안 (계획안 4.43 단계)
     def add_template(self, *, filename: str, stored_path: str, sha256: str, analysis: dict[str, Any],
