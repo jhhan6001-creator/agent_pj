@@ -76,7 +76,7 @@ def test_room_falls_back_to_line_art():
     assert "data-on={(on && ready)" in room  # 그림을 받은 뒤에 켜진다
     css = read("index.css")
     reduced = css[css.rindex("@media (prefers-reduced-motion: reduce)"):]
-    assert ".office-lamp { transition: none !important; }" in reduced
+    assert ".office-lamp, .office-tone, .office-stage { transition: none !important; }" in reduced
 
 
 def test_studio_pictures_have_clean_edges():

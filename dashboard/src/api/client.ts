@@ -163,7 +163,7 @@ export interface MadeBy { email: string; name: string; ai: boolean }
 /** 4.58.0: 화면은 색과 별명만 쓴다. 서버에는 예전의 테마(preset) · 소품 · 그림이 남아 있을 수 있어, 저장할 때 받은 값을 그대로 돌려보낸다 */
 export interface AgentLook { color?: string; nickname?: string }
 export interface UiPrefs {
-  preset: string; office_collapsed: boolean; agents: Record<string, AgentLook>; updated_at?: string;
+  preset: string; office_collapsed: boolean; /** 4.64.1 라이브 오피스의 불을 껐다 */ office_lights_off: boolean; agents: Record<string, AgentLook>; updated_at?: string;
 }
 // Platform 1.7.0: 연간(간트) 보기
 export interface AnnualRow {
@@ -425,7 +425,7 @@ export interface FlashJob { id: string; board: string; rev: string; basis: strin
   closed_note: string; hex_name: string; hex_sha256: string; pages: number; uid_tail: string; backup_sha256: string; checked_by: "" | "write" | "readback";
   proofs: { file: FlashProof; allowed: FlashProof; verified: FlashProof; behavior: FlashProof } }
 export interface FlashPc { id: string; hostname: string; owner: string; online: boolean; allowed: boolean; ready: boolean }
-export interface FlashHome { enabled: boolean; can: { approve: boolean; manage: boolean }; supported: string[]; boards: { board: string; rev: string; basis: string; keep: FlashKeep[] }[];
+export interface FlashHome { enabled: boolean; engine: boolean; can: { approve: boolean; manage: boolean }; supported: string[]; boards: { board: string; rev: string; basis: string; keep: FlashKeep[] }[];
   hexes: FlashHex[]; jobs: FlashJob[]; pcs: FlashPc[] }
 export interface FwHome { boards: FwBoard[]; sources: FwSource[]; runs: FwRun[]; parts: string[]; functions: string[]; tools: Record<string, string>;
   part_memory?: Record<string, { flash_kb: number | null; ram_kb: number | null }> }
@@ -1989,7 +1989,7 @@ export const api = {
   // 1.21: expected_attachments = 확인 화면에 보인 첨부 이름. 실제 발송 목록과 다르면 서버가 409로 막는다
   sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[]) =>
     req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send, expected_attachments }),
-  // 코어 PR 3: 공학 툴체인 (팀장 전용). 설치는 고정된 공식 주소 + SHA256 일치 시에만, 보드 플래시 도구는 대상 아님
+  // 코어 PR 3: 공학 툴체인 (팀장 전용). 설치는 고정된 공식 주소 + SHA256 일치 시에만, 보드 기록은 서버가 하지 않음
   toolchains: (probe = false) => load<ToolchainOverview>(`/api/admin/toolchains?probe=${probe ? "true" : "false"}`, "tools", "policy"),
   toolchainCheck: () => req<ToolchainCheck>("POST", "/api/admin/toolchains/check", {}),
   toolchainInstall: (toolId: string) => req<{ started: boolean; job: ToolchainJob | null }>("POST", `/api/admin/toolchains/${enc(toolId)}/install`, {}),

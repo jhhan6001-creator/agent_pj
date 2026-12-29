@@ -9,7 +9,7 @@
 - Python 도구(CadQuery · SKiDL)는 해시를 고정한 잠금 파일(core/toolchain_locks)로 전용 가상환경에 설치한다. 서버 .venv 는 건드리지 않는다.
 - 여러 도구 설치는 ToolchainInstaller 가 서버 PC 에서 하나씩 진행한다. 하나가 실패해도 나머지는 계속한다 (ADR 048).
 - 툴이 없으면 가짜 성공 없이 status="tool_required" 를 돌려준다 (TC03).
-- 보드 플래시 도구는 카탈로그와 실행 경로에서 영구 제외한다.
+- 서버에서 보드에 쓰는 실행 경로는 없다. 기록 엔진(OpenOCD)은 보드가 꽂힌 PC 에 내주려고 보관만 하고, 다른 플래시 도구는 제외한다 (ADR 066).
 """
 from __future__ import annotations
 
@@ -234,6 +234,8 @@ class ToolchainManager:
     def artifact(self, tool_id: str) -> dict:
         spec = self.spec(tool_id)
         art = dict((spec.get("artifacts") or {}).get(platform_key()) or {})
+        if spec.get("exact"):  # Connect 소스에도 같은 지문이 적혀 있어 주소만 따로 바꿀 수 없다
+            return art
         pin = (self.pins().get(tool_id) or {}).get(platform_key()) or {}
         for k in ("url", "sha256", "archive", "version"):
             if pin.get(k):
@@ -245,6 +247,8 @@ class ToolchainManager:
         spec = self.spec(tool_id)
         if not spec.get("license_open") or not spec.get("auto_install"):
             raise ToolchainError("NOT_INSTALLABLE", "자동 설치 대상이 아닌 툴입니다.")
+        if spec.get("exact"):
+            raise ToolchainError("NOT_INSTALLABLE", "RD-AX 판올림으로만 바꿀 수 있는 도구입니다.")
         self._check_url(spec, url)
         digest = (sha256 or "").strip().lower()
         if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
@@ -327,7 +331,7 @@ class ToolchainManager:
                 if hits and (any_of or len(hits) == len(exes)):
                     return source, hits
         hits = {}
-        if spec.get("python_env"):  # 서버의 일반 Python 을 전용 가상환경으로 오인하지 않는다.
+        if spec.get("python_env") or spec.get("exact"):  # 서버의 다른 Python · 다른 판을 이 도구로 오인하지 않는다.
             return "", {}
         for key, names in exes.items():
             for name in names:
@@ -363,7 +367,8 @@ class ToolchainManager:
                         pinned=bool(spec.get("python_env") or (art.get("url") and art.get("sha256"))),
                         optional=bool(spec.get("optional")))
         st.installable = st.license_open and st.auto_install and st.pinned
-        st.pin_editable = bool(st.license_open and st.auto_install and spec.get("artifacts") and art.get("archive") != "exe")
+        st.pin_editable = bool(st.license_open and st.auto_install and spec.get("artifacts") and art.get("archive") != "exe"
+                               and not spec.get("exact"))
         mods = spec.get("python_modules")
         if mods:
             import importlib.util

@@ -181,7 +181,7 @@ def test_7z_extract_strips_top_and_rejects_escape(tmp_path, monkeypatch):
 
 def test_manifest_pins_are_complete_and_locks_have_hashes():
     tools = load_manifest()["tools"]
-    for tid in ("arm_none_eabi_gcc", "mingw_gcc", "ngspice", "kicad_cli"):
+    for tid in ("arm_none_eabi_gcc", "mingw_gcc", "ngspice", "kicad_cli", "openocd"):
         art = tools[tid]["artifacts"]["win32"]
         assert re.fullmatch(r"[0-9a-f]{64}", art["sha256"]) and tools[tid]["pin_source"], tid
         assert art["url"].split("/")[2] in tools[tid]["allowed_hosts"], tid

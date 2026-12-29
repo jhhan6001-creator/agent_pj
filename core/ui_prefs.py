@@ -29,7 +29,7 @@ NICK_MAX = 12
 AVATAR_MAX_BYTES = 24 * 1024  # 64×64 PNG 는 보통 2~12KB
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
-DEFAULTS: dict[str, Any] = {"preset": "minimal", "office_collapsed": False, "agents": {}}
+DEFAULTS: dict[str, Any] = {"preset": "minimal", "office_collapsed": False, "office_lights_off": False, "agents": {}}
 
 
 def _connect(db: Path) -> sqlite3.Connection:
@@ -123,7 +123,8 @@ def clean_prefs(body: Any, *, previous_images: dict[str, str] | None = None) -> 
             out["classic"] = cfg["classic"]
         if out:
             agents[key] = out
-    return {"preset": preset, "office_collapsed": bool(body.get("office_collapsed", False)), "agents": agents}
+    return {"preset": preset, "office_collapsed": bool(body.get("office_collapsed", False)),
+            "office_lights_off": body.get("office_lights_off") is True, "agents": agents}
 
 
 class UiPrefsStore:

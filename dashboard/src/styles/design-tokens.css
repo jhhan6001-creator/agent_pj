@@ -474,3 +474,15 @@
   --text-secondary: rgb(var(--c-fg-muted));
   --text-muted: rgb(var(--c-fg-subtle));
 }
+
+/* 4.64.1 라이브 오피스의 불을 끈 장면(밤 사무실). 화면 테마가 아니라 그림판 한 칸의 색이라 이 안에서만 바뀐다(ADR 063) */
+.office-stage[data-night] {
+  --c-surface: 13 13 16;            /* #0D0D10 그림판 바탕 · 이름 테두리 */
+  --c-surface-raised: 27 27 32;     /* #1B1B20 말풍선 · 조명 단추 */
+  --c-surface-hover: 39 39 46;      /* #27272E */
+  --c-line-strong: 63 63 72;        /* #3F3F48 */
+  --c-fg: 228 228 231;              /* #E4E4E7 13.5:1 */
+  --c-danger: 245 138 129;          /* #F58A81 7.1:1 */
+  --c-danger-icon: 233 79 69;       /* #E94F45 */
+  --c-brand: 1 178 186;             /* #01B2BA 초점 고리 */
+}

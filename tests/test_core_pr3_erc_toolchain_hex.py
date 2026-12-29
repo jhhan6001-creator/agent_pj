@@ -290,7 +290,7 @@ def test_real_manifest_has_no_fabricated_pins_and_denies_flash_tools():
             assert art.get("sha256") in (None, "") or len(art["sha256"]) == 64, tid
         assert tid not in mf["flash_tools_denied"]
     assert mf["tools"]["iar_arm_92"]["license_open"] is False and mf["tools"]["iar_arm_92"]["auto_install"] is False
-    assert {"openocd", "jlink", "pyocd"} <= set(mf["flash_tools_denied"])
+    assert {"st-flash", "jlink", "pyocd"} <= set(mf["flash_tools_denied"])  # OpenOCD 는 PC 에 내주려고 보관한다(ADR 066)
 
 
 # ====================================================================== TC04: 핀 미확정 → 생산 .hex 차단
@@ -617,7 +617,7 @@ def test_toolchain_api_lead_only(client, settings, monkeypatch):
     assert r.status_code == 200
     ids = {t["tool_id"] for t in r.json()["tools"]}
     assert {"iar_arm_92", "arm_none_eabi_gcc", "mingw_gcc", "ngspice"} <= ids
-    assert "openocd" in r.json()["flash_tools_denied"]
+    assert "pyocd" in r.json()["flash_tools_denied"] and "openocd" in ids
     r = client.post("/api/admin/toolchains/iar_arm_92/install", headers=LEAD_H, json={})
     assert r.status_code == 400 and r.json()["detail"]["code"] == "COMMERCIAL_TOOL"
     # 4.28.0: Windows 주소는 매니페스트에 고정돼 있다. 고정값이 없는 플랫폼에서는 계속 거부한다.
