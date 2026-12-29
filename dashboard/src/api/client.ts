@@ -1226,6 +1226,26 @@ export class ApiError extends Error {
   }
 }
 
+// Engine 4.13.0 · 주간보고 개인 초안 (GET /api/weekly/me/draft). 본인만 보는 값이며 제출 전에는 팀장에게 가지 않는다.
+export type WeeklyChoice = { label: string; result?: string; plan?: string };
+export type WeeklyQuestion = { field: "result" | "plan"; text: string; choices: WeeklyChoice[]; answer?: string };
+export type WeeklyProposal = { field: "result" | "plan"; before: string; after?: string; instruction: string;
+  warnings?: string[]; schedule_note?: string; error?: string };
+export type WeeklyDraftItem = {
+  id: string; title: string; this_week_plan: string;
+  draft: { version: number; result: string; plan: string; edited: string[]; warnings: string[]; source: string;
+    updated_at: string } | null;
+  question: WeeklyQuestion | null; proposal: WeeklyProposal | null;
+  submitted: { result: string; plan: string; at: string; via: string } | null;
+  new_since_submit?: { id: string; kind: string; text: string }[];
+};
+export type WeeklyDraftView = {
+  week: string; due: string; locked: boolean; state: string; state_label: string; summary: string;
+  items: WeeklyDraftItem[]; auto_submit: false;
+  ai?: { state: string; attempts: number; error: string; action?: string; message?: string };
+  ai_settings?: { enabled: boolean; scheduled: boolean; allow_switch: boolean; scope: string[]; weekly_cap: number; style: string };
+};
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   let res: Response;
   const headers: Record<string, string> = {};
@@ -1699,6 +1719,18 @@ export const api = {
   myPlanStages: () => req<{ stages: MyPlanStage[] }>("GET", "/api/me/plan-stages"),
   // 3.2.0 내 업무 데스크 · 내 백그라운드 AI 작업함
   morningDesk: () => load<MorningDesk>("/api/me/morning-desk", "focus", "commands", "projects", "jobs"),
+  weeklyDraft: () => req<WeeklyDraftView>("GET", "/api/weekly/me/draft"),
+  weeklyDraftEdit: (week: string, item_id: string, field: "result" | "plan", text: string, version?: number) =>
+    req<WeeklyDraftView>("PATCH", "/api/weekly/me/draft", { week, item_id, [field]: text, version }),
+  weeklyAnswer: (week: string, item_id: string, choice: string) =>
+    req<WeeklyDraftView>("POST", "/api/weekly/me/draft/answer", { week, item_id, choice }),
+  weeklyGenerate: (week: string) => req<{ ai: WeeklyDraftView["ai"] }>("POST", "/api/weekly/me/draft/generate", { week }),
+  weeklyRevise: (week: string, item_id: string, field: "result" | "plan", instruction: string) =>
+    req<{ revision: { state: string } }>("POST", "/api/weekly/me/draft/revise", { week, item_id, field, instruction }),
+  weeklyProposal: (week: string, item_id: string, accept: boolean) =>
+    req<WeeklyDraftView>("POST", "/api/weekly/me/draft/proposal", { week, item_id, accept }),
+  weeklySubmitDraft: (week: string, versions: Record<string, number>) =>
+    req<{ week: string; entries: unknown[] }>("PUT", "/api/weekly/me", { week, from_draft: true, versions }),
   myJobs: (limit = 20) => req<{ jobs: BackgroundJob[]; running: number }>("GET", `/api/me/jobs?limit=${limit}`),
   promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),

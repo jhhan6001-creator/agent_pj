@@ -215,7 +215,8 @@ class WeeklyFlow:
             return "manual"
         return "preparing"
 
-    def draft_view(self, email: str, week: date, *, run: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    def draft_view(self, email: str, week: date, *, run: Optional[dict[str, Any]] = None,
+                   now: Optional[datetime] = None) -> dict[str, Any]:
         """웹 코파일럿 · Slack 이 함께 쓰는 본인 초안 화면 자료. 근거는 개수와 종류만, 원문 링크는 서버가 권한을 다시 보고 만든다."""
         em = (email or "").strip().lower()
         drafts = self.store.personal_drafts(week, em)
@@ -232,8 +233,20 @@ class WeeklyFlow:
                                    "warnings": d.get("warnings", []), "source": d.get("source", ""),
                                    "updated_at": d.get("updated_at", "")} if d else None,
                          "question": q if q.get("text") else None,
+                         "proposal": (d.get("lines") or {}).get("proposal") if d else None,
                          "submitted": {"result": e["result"], "plan": e["plan"], "at": e["submitted_at"], "via": e["via"]}
                          if e else None})
+        if entries and not self.store.is_locked(week):  # 제출 뒤 새 근거: 본인에게 차이만 보인다(재제출은 본인 선택)
+            from .weekly_evidence import collect
+
+            used = self.store.submitted_refs(week, em)
+            bundle = collect(self.engine, em, week, now or datetime.now(KST))
+            for r in rows:
+                if r["submitted"]:
+                    item = next((i for i in bundle["items"] if i["item_id"] == r["id"]), {"evidence": []})
+                    fresh = [e for e in item["evidence"] if e["source"] != "baseline" and e["id"] not in used.get(r["id"], set())
+                             and e["section"] in ("this_week", "after_last_report") and e["occurred_at"] > r["submitted"]["at"]]
+                    r["new_since_submit"] = [{"id": e["id"], "kind": e["kind"], "text": e["text"]} for e in fresh[:5]]
         state = self.person_state(em, week, drafts, run)
         open_q = sum(1 for r in rows if r["question"] and not r["question"].get("answer"))
         drafted = sum(1 for r in rows if r["draft"] and r["draft"]["result"])
@@ -273,23 +286,40 @@ class WeeklyFlow:
         return self.store.submit(week, em, answers, via=via, refs=refs)
 
     # ------------------------------------------------------------------ 요청 DM
-    def ask_message(self, email: str, week: date, *, reminder: bool = False) -> Optional[tuple[str, list[dict[str, Any]]]]:
+    def ask_message(self, email: str, week: date, *, reminder: bool = False,
+                    head: str = "") -> Optional[tuple[str, list[dict[str, Any]]]]:
+        """요청 DM. Engine 4.13.0: 개인 초안이 있으면 「초안 확인」으로 바꾸고 확인할 질문 수를 먼저 보인다."""
         items = self.store.items_for(email)
         if not items:
             return None
         submitted = {e["item_id"] for e in self.store.entries(week, email=email)}
-        head = ("아직 제출 전입니다 · " if reminder else "") + f"주간업무보고 입력 ({self.deadline_text(week)} 마감)"
-        blocks: list[dict[str, Any]] = [_section(f"*{escape(head)}*\n맡은 과제마다 실적과 다음 주 계획을 적어 주세요. "
-                                                 f"팀장은 과제별로 합쳐 보고서를 만듭니다.")]
+        drafts = self.store.personal_drafts(week, email)
+        ready = [i for i in items if (drafts.get(i["id"]) or {}).get("result")]
+        if ready and not head:
+            asks = sum(1 for i in items if (drafts.get(i["id"]) or {}).get("question", {}).get("text")
+                       and not drafts[i["id"]]["question"].get("answer"))
+            head = (f"주간보고 초안이 준비됐습니다 · {len(items)}개 과제 중 {asks}건 확인 필요" if asks
+                    else f"주간보고 초안이 준비됐습니다 · {len(ready)}/{len(items)}개 작성됨")
+        head = ("아직 제출 전입니다 · " if reminder else "") + (head or f"주간업무보고 입력 ({self.deadline_text(week)} 마감)")
+        intro = ("확인이 필요한 곳만 답하고 제출해 주세요. 팀장에게는 제출한 값만 갑니다." if ready else
+                 "맡은 과제마다 실적과 다음 주 계획을 적어 주세요. 팀장은 과제별로 합쳐 보고서를 만듭니다.")
+        blocks: list[dict[str, Any]] = [_section(f"*{escape(head)}*\n{intro}")]
         lines = []
         for it in items:
-            plan = self.store.last_plan(it["id"], email, week)
             mark = " ✅" if it["id"] in submitted else ""
-            body = f"이번 주 계획: {escape(summary(plan, 2))}" if plan else "이번 주 계획: (지난 보고 없음)"
+            d = drafts.get(it["id"]) or {}
+            if d.get("result"):
+                q = d.get("question") or {}
+                body = f"이번 주 실적: {escape(summary(d['result'], 2))}"
+                if q.get("text") and not q.get("answer"):
+                    body += f"\n확인 필요: {escape(q['text'])}"
+            else:
+                plan = self.store.last_plan(it["id"], email, week)
+                body = f"이번 주 계획: {escape(summary(plan, 2))}" if plan else "이번 주 계획: (지난 보고 없음)"
             blocks.append(_section(f"*{escape(it['title'])}*{mark}\n{body}"))
             lines.append(it["title"])
         blocks.append({"type": "actions", "block_id": "weekly_actions",
-                       "elements": [_button("작성하기", OPEN, week.isoformat(), "primary")]})
+                       "elements": [_button("초안 확인" if ready else "작성하기", OPEN, week.isoformat(), "primary")]})
         return head + "\n" + "\n".join(f"• {t}" for t in lines), blocks
 
     def submitted_blocks(self, email: str, week: date, at: str) -> list[dict[str, Any]]:
@@ -304,6 +334,10 @@ class WeeklyFlow:
     def modal(self, email: str, week: date, *, channel: str = "", ts: str = "") -> dict[str, Any]:
         items = self.store.items_for(email)[:MAX_MODAL_ITEMS]
         saved = {e["item_id"]: e for e in self.store.entries(week, email=email)}
+        drafts = self.store.personal_drafts(week, email)
+        for iid, d in drafts.items():  # Engine 4.13.0: 제출 전이거나 제출 뒤 고친 초안이 있으면 초안 값을 먼저 보인다
+            if d.get("result") or d.get("plan"):
+                saved[iid] = {**(saved.get(iid) or {}), "result": d["result"], "plan": d["plan"]}
         blocks: list[dict[str, Any]] = [{"type": "context", "elements": [{"type": "mrkdwn", "text":
             f"{escape(self.deadline_text(week))} 마감 · 「계획대로 완료」를 고르고 실적을 비우면 이번 주 계획을 실적으로 씁니다."}]}]
         for it in items:
@@ -311,7 +345,14 @@ class WeeklyFlow:
             plan = self.store.last_plan(iid, email, week)
             prev = saved.get(iid) or {}
             blocks.append({"type": "header", "text": {"type": "plain_text", "text": it["title"][:150]}})
-            if plan:
+            q = (drafts.get(iid) or {}).get("question") or {}
+            if q.get("text") and not q.get("answer") and q.get("choices"):
+                blocks.append({"type": "input", "block_id": f"q_{iid}", "optional": True,
+                               "label": {"type": "plain_text", "text": ("확인: " + q["text"])[:150]},
+                               "element": {"type": "radio_buttons", "action_id": "v", "options": [
+                                   {"text": {"type": "plain_text", "text": c["label"][:75]}, "value": str(n)}
+                                   for n, c in enumerate(q["choices"][:10])]}})
+            if plan and iid not in drafts:
                 blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text":
                     f"이번 주 계획: {escape(summary(plan, 4))[:2900]}"}]})
                 blocks.append({"type": "input", "block_id": f"asplan_{iid}", "optional": True,
@@ -352,6 +393,100 @@ class WeeklyFlow:
             answers[iid] = {"result": result, "plan": plan}
         return answers, errors
 
+    def save_modal(self, email: str, week: date, values: dict[str, Any], *, via: str = "slack") -> dict[str, str]:
+        """Engine 4.13.0: Slack 창의 값 → 개인 초안(질문 답 포함). 제출은 웹과 같은 submit_drafts 로 한다.
+        고르지 않은 칸은 그대로, 초안 그대로 두고 선택지를 고르면 선택지가 바꿀 줄을 반영한다."""
+        answers, errors = self.read_modal(email, week, values)
+        if errors:
+            return errors
+        drafts = self.store.personal_drafts(week, email)
+        for iid, a in answers.items():
+            d = drafts.get(iid) or {}
+            picked = ((values.get(f"q_{iid}") or {}).get("v") or {}).get("selected_option") or {}
+            same = d and (a["result"].strip(), a["plan"].strip()) == (d["result"].strip(), d["plan"].strip())
+            if picked and d:
+                try:
+                    label = d["question"]["choices"][int(picked.get("value"))]["label"]
+                except (KeyError, IndexError, TypeError, ValueError):
+                    label = ""
+                if label:
+                    self.answer_question(email, week, iid, label, via=via, keep_text=not same)
+            if not same:
+                self.store.save_draft(week, email, iid, result=a["result"], plan=a["plan"], via=via)
+        return {}
+
+    def answer_question(self, email: str, week: date, item_id: str, label: str, *, via: str = "web",
+                        keep_text: bool = False) -> dict[str, Any]:
+        """확인 질문에 답한다. 선택지가 바꿀 줄이 있으면 「확인」 줄만 바꾸고, 「모름」이면 확인된 줄만 남긴다.
+        사람이 고른 답도 출처로 남는다(question.answer · via). 다른 과제와 사람이 고친 문장은 그대로 둔다."""
+        d = self.store.personal_draft(week, email, item_id)
+        q = (d or {}).get("question") or {}
+        choice = next((c for c in q.get("choices", []) if c.get("label") == label), None)
+        if d is None or choice is None:
+            raise ValueError("답할 확인 질문이 없습니다.")
+        lines = dict(d.get("lines") or {})
+        result, plan = None, None
+        if not keep_text and label != "직접 입력":
+            rows = [dict(r) for r in lines.get("results", [])]
+            checked = [r for r in rows if r.get("state") == "check"]
+            if choice.get("result"):
+                rows = [r for r in rows if r.get("state") != "check"] + [
+                    {"text": choice["result"], "state": "confirmed", "evidence_ids":
+                     sorted({x for r in checked for x in r.get("evidence_ids", [])}), "origin": "user"}]
+            elif label in ("모름", "모르겠음", "확인 안 됨"):
+                rows = [r for r in rows if r.get("state") != "check"]
+            if rows != lines.get("results", []):
+                lines["results"] = rows
+                result = "\n".join(f"- {r['text']}" for r in rows)
+            if choice.get("plan"):
+                plans = [dict(p) for p in lines.get("plans", [])]
+                plans.append({"text": choice["plan"], "kind": "accepted", "evidence_ids": [], "origin": "user"})
+                lines["plans"] = plans
+                plan = "\n".join(f"- {p['text']}" for p in plans)
+        answered = {**q, "answer": label, "answered_via": via[:20],
+                    "answered_at": datetime.now(KST).isoformat()}
+        return self.store.save_draft(week, email, item_id, result=result, plan=plan, question=answered,
+                                     lines=lines, via=via)
+
+    async def mark_submitted_everywhere(self, email: str, week: date) -> int:
+        """한쪽에서 제출하면 목요일 요청 DM 도 「제출함」으로 바꾼다(웹 제출 → Slack DM)."""
+        updater = getattr(self.engine, "message_updater", None)
+        ask = self.store.ask_of(week, email) or {}
+        if updater is None or not ask.get("slack_channel", "").startswith("D") or not ask.get("slack_ts"):
+            return 0
+        at = datetime.now(KST).strftime("%m/%d %H:%M")
+        try:
+            ok = await updater(ask["slack_channel"], ask["slack_ts"], "주간업무보고 제출함",
+                               self.submitted_blocks(email, week, at))
+        except Exception:  # noqa: BLE001
+            log.warning("주간보고 DM 고치기 실패", exc_info=False)
+            return 0
+        return int(bool(ok))
+
+    async def run_nudge(self, now: datetime) -> str:
+        """목 17:00 목표 제출 시각. 아직 다 내지 않은 담당자에게 한 번만(이미 냈거나 그날 부재면 건너뜀)."""
+        today = now.astimezone(KST).date()
+        week = report_week(today)
+        if self.store.is_locked(week):
+            return "확정됨"
+        users = self._users_by_email()
+        away = set(self.engine.briefing.absent(today))
+        ref = f"weekly_nudge:{week.isoformat()}"
+        sent = 0
+        target = getattr(self.engine.settings, "weekly_target_time", "17:00")
+        for p in self.store.status(week)["people"]:
+            user = users.get(p["email"])
+            if p["done"] or not user or (user.get("display_name") or "") in away:
+                continue
+            if not self.store.set_flag(f"{ref}:{p['email']}"):
+                continue
+            msg = self.ask_message(p["email"], week, head=f"주간보고 목표 제출 시각({short_day(today.isoformat())} {target})입니다")
+            if msg:
+                await self._send(p["email"], user, "weekly_ask", msg, ref, now)
+                sent += 1
+        await self._flush(now)
+        return f"목표 시각 안내 {sent}명"
+
     # ------------------------------------------------------------------ 정시 작업
     def _users_by_email(self) -> dict[str, dict[str, Any]]:
         return {u["email"].lower(): u for u in self.engine.ops.list_users() if u.get("is_active")}
@@ -377,6 +512,9 @@ class WeeklyFlow:
         week = report_week(today)
         if self.store.is_locked(week):
             return "확정됨"
+        copilot = getattr(self.engine, "weekly_copilot", None)
+        if copilot is not None:  # Engine 4.13.0: 13:00 이후 새 근거만 반영(같은 근거면 다시 쓰지 않음)
+            await copilot.refresh_before_ask(now)
         users = self._users_by_email()
         ref = f"weekly_ask:{week.isoformat()}"
         asked = 0

@@ -81,15 +81,15 @@ class SlackWeekly:
                 await ack(response_action="errors", errors={"_": "AX 계정을 찾지 못했습니다."})
                 return
             values = body["view"]["state"]["values"]
-            answers, errors = self.flow.read_modal(row["email"], week, values)
-            if errors:
-                await ack(response_action="errors", errors=errors)
-                return
-            try:
-                self.engine.weekly.submit(week, row["email"], answers, via="slack")
+            first = next((k.removeprefix("plan_") for k in values if k.startswith("plan_")), "")
+            try:  # Engine 4.13.0: 창의 값을 개인 초안에 두고 웹과 같은 제출 경로(submit_drafts)로 낸다
+                errors = self.flow.save_modal(row["email"], week, values, via="slack")
+                if errors:
+                    await ack(response_action="errors", errors=errors)
+                    return
+                self.flow.submit_drafts(row["email"], week, via="slack")
             except (PermissionError, ValueError) as exc:
-                first = next(iter(answers), "")
-                await ack(response_action="errors", errors={f"plan_{first}": str(exc)})
+                await ack(response_action="errors", errors={f"plan_{first}": str(exc)[:150]})
                 return
             await ack()
             at = now_kst().strftime("%m/%d %H:%M")

@@ -35,12 +35,13 @@ const BRIEF_LABEL: Record<string, string> = { risk: "과제 계획 보기", revi
 /** 이 탭에서 데스크를 한 번이라도 그렸는가(차례 등장은 처음 한 번만) */
 let deskEntered = false;
 
-export default function DeskNow({ desk, err, mobile, me, armed, busy, running, onRun, onDisarm, onPlan, onBrief, reload, toast, onProjects, command, drafts, gps, tray }: {
+export default function DeskNow({ desk, err, mobile, me, armed, busy, running, onRun, onDisarm, onPlan, onBrief, reload, toast, onProjects, command, drafts, gps, tray, weekly }: {
   desk: Desk; /** 새로 읽지 못한 까닭 */ err: string; mobile: boolean; me: string; armed: string; busy: string; running: number;
   onRun: (c: DeskFocusCard, a: DeskAction) => void; onDisarm: () => void; onPlan: (pid: string) => void;
   onBrief: (b: BriefItem, outcome: "executed" | "dismissed") => void; reload: () => void;
   toast: (t: string, tone?: Tone) => void; onProjects?: () => void;
   command: ReactNode; drafts: ReactNode; gps: ReactNode; tray: ReactNode;
+  /** Engine 4.13.0: 주간보고 초안 카드 (「지금 할 일」 위) */ weekly?: ReactNode;
 }) {
   const { can } = useAuth();
   const canApprove = can("approve_gates");
@@ -168,7 +169,7 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
   return (
     <section aria-label="내 업무 데스크" className="desk-next" data-running={running || undefined}>
       <div className="desk-next-cols" data-single={!gps && !tray ? "" : undefined}>
-        <div className="min-w-0">{now}</div>
+        <div className="min-w-0">{weekly && <div className="mb-6 max-md:mb-4">{weekly}</div>}{now}</div>
         {(gps || tray) && <div ref={sideRef} className="desk-side min-w-0 space-y-6 max-md:space-y-4">{side}</div>}
       </div>
     </section>
