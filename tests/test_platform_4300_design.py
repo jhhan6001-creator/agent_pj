@@ -49,6 +49,7 @@ def test_required_fields_are_really_in_the_answers(client):
         artifact_id="art_syn", project_id=pid, artifact_type="hw", status="verified", content_path="x.md",
         author=Actor(id="hw_eng", name="HW Eng", role="ai_agent", is_human=False), author_model="mock:m",
         summary=SummaryCard(headline="합성 회로", key_findings=["합성"])))
+    base = client.post(f"/api/projects/{pid}/baselines", headers=head, json={"board": "합성 보드", "board_rev": "A판"}).json()["baseline"]["id"]
     member = client.engine.ops.team_pulse()["members"][0]["key"]
     calls = re.findall(r'\bload<.*?>\(\s*(`[^`]*`|"[^"]*")((?:,\s*"\w+")*)', read("api/client.ts"))
     assert len(calls) >= 55
@@ -57,6 +58,7 @@ def test_required_fields_are_really_in_the_answers(client):
         path = re.sub(r"\$\{testQ\(\)\}", "include_test=true", url.strip('`"')).replace("${enc(projectId)}", pid)
         path = path.replace("${enc(project)}", pid).replace("${enc(artifact)}", "art_syn").replace("${enc(artifactId)}", "art_syn")
         path = path.replace("/members/${enc(key)}", f"/members/{member}").replace("${year}", "2026")
+        path = path.replace("/baselines/${enc(id)}", f"/baselines/{base}")
         path = path.replace("?${p}", "").replace("?${p.toString()}", "").replace("${days}", "7").replace("${hours}", "24").replace("${limit}", "20")
         path = re.sub(r"\$\{(sync|includeDone|probe [^}]*)\}", "false", path)
         path = re.sub(r"=\$\{[^}]*\}", "=", path)  # 거르기 값은 비운다

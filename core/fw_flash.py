@@ -413,8 +413,8 @@ class FlashStore:
             return self._set(conn, jid, state="not_written", reason=reason if reason in REASONS else "other", finished_at=_now())
 
     @retry_locked
-    def begin(self, jid: str, ask: "Begin", device: str) -> dict[str, Any]:
-        """한 번뿐인 기록 허가. 답이 사라져 같은 번호로 다시 물으면 같은 답을 준다. 거절하면 이유를 남기고 닫는다."""
+    def begin(self, jid: str, ask: "Begin", device: str, basis: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """한 번뿐인 기록 허가. 답이 사라져 같은 번호로 다시 물으면 같은 답을 준다. 거절하면 이유를 남기고 닫는다. basis 는 지금의 과제 기준이다."""
         with self._tx() as conn, db_transaction(conn):
             j = JOB.row(conn, jid)
             if not j or j["device"] != device:
@@ -423,7 +423,7 @@ class FlashStore:
                 return j
             if j["state"] != WAITING:
                 raise Refused("이 요청은 이미 처리됐습니다. 다시 기록하지 않습니다.")
-            why, text = self._block(conn, j, ask)
+            why, text = self._block(conn, j, ask, basis)
             if why:
                 self._set(conn, jid, state="not_written", reason=why, finished_at=_now(), uid=ask.uid)
             else:
@@ -431,7 +431,7 @@ class FlashStore:
                 return self._set(conn, jid, state=WRITING, attempt=ask.attempt, uid=ask.uid, began=time.time(), write_json=ask.model_dump_json())
         raise Refused(text)
 
-    def _block(self, conn: Any, j: dict[str, Any], ask: "Begin") -> tuple[str, str]:
+    def _block(self, conn: Any, j: dict[str, Any], ask: "Begin", basis: Optional[dict[str, Any]] = None) -> tuple[str, str]:
         if not conn.execute("SELECT enabled FROM fw_flash_config WHERE id=1").fetchone()["enabled"]:
             return "refused", "보드 기록 기능이 꺼졌습니다."
         if not conn.execute("SELECT 1 FROM fw_flash_pcs WHERE device=?", (j["device"],)).fetchone():
@@ -454,6 +454,8 @@ class FlashStore:
             if not old or old["uid"] != ask.uid or json.loads(old["write_json"]).get("backup_sha256") != ask.desired_sha256:
                 return "identity", "백업을 만든 보드가 아니거나 백업 파일이 다릅니다."
             return "", ""
+        if text := off_basis(basis, j["rev"]):  # 요청은 하루까지 기다린다. 그사이 다른 판본만 승인됐으면 쓰지 않는다
+            return "refused", text
         h = conn.execute("SELECT * FROM fw_hex WHERE id=?", (j["hex_id"],)).fetchone()
         if not h or h["status"] != "approved":
             return "refused", "HEX 승인이 거둬졌습니다."
@@ -800,7 +802,7 @@ def install(app: Any, engine: Any, *, fw_store: Any, ensure_visible: Callable[..
         d = device(request)
         j = own(job_id, d)
         try:
-            attempt(lambda: store.begin(job_id, ask, d["id"]))
+            attempt(lambda: store.begin(job_id, ask, d["id"], basis_of(engine, j["project_id"], j["board"])))
         finally:
             changed(j["project_id"])
         return {"ok": True, "expires_in": GRANT_S}
