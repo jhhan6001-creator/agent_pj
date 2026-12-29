@@ -290,6 +290,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
     engine.connect_thumbnail_available = jobs.thumbnail_available
     engine.connect_thumbnail_run = jobs.run_thumbnail
     engine.llm.connect_proactive = jobs.try_run_proactive  # 4.2.0: 능동형 코파일럿 유휴 추론 슬롯 (공용 API 폴백 없음)
+    engine.connect_scheduled = jobs.try_run_scheduled  # Engine 4.13.0: 주간보고 예약 작성 (본인 PC · 본인 구독만)
     hosted = getattr(engine, "hosted_cli", None)
     if hosted is not None:  # Platform 1.9.0: 서버 GPT 로그인 실행에도 같은 모델 · 노력 정도
         hosted.model_pref = lambda email: jobs.ai.model(email, "codex")

@@ -2293,7 +2293,49 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def my_weekly_draft(request: Request, week: str = "") -> dict[str, Any]:
         """Engine 4.13.0: 제출 전 개인 초안. 사용자는 로그인 세션에서만 정한다(다른 사람 초안은 읽지 못한다)."""
         _ctx, email = me_or_403(request)
-        return engine.weekly_flow.draft_view(email, _report_week(week))
+        wk = _report_week(week)
+        return {**engine.weekly_flow.draft_view(email, wk, run=engine.weekly.run(wk, email)),
+                "ai": engine.weekly_copilot.status(email, wk), "ai_settings": engine.weekly.ai_settings(email)}
+
+    @app.post("/api/weekly/me/draft/generate")
+    async def generate_weekly_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """「내 AI로 작성」: 본인 PC 의 본인 구독으로만 쓴다. 바로 돌아오고 작업은 이어진다."""
+        _ctx, email = me_or_403(request)
+        wk = _report_week(str(body.get("week") or ""))
+        if engine.weekly.is_locked(wk):
+            raise HTTPException(409, "이번 주 보고는 이미 확정되었습니다.")
+        if not engine.weekly.items_for(email):
+            raise HTTPException(400, "맡은 보고 과제가 없습니다.")
+        return {"ai": engine.weekly_copilot.start_manual(email, wk)}
+
+    @app.get("/api/weekly/me/ai-settings")
+    async def my_weekly_ai_settings(request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        return {"settings": engine.weekly.ai_settings(email), "priority": engine_ai_priority(email)}
+
+    @app.put("/api/weekly/me/ai-settings")
+    async def put_weekly_ai_settings(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """내 AI 연결 → 주간보고 자동 작성. 우선 모델은 기존 개인 설정(구독 순서)을 따른다."""
+        _ctx, email = me_or_403(request)
+        scope = body.get("scope")
+        if scope is not None and not isinstance(scope, list):
+            raise HTTPException(400, "scope 는 목록입니다.")
+        try:
+            got = engine.weekly.set_ai_settings(email, enabled=body.get("enabled"), scheduled=body.get("scheduled"),
+                                                allow_switch=body.get("allow_switch"), scope=scope,
+                                                weekly_cap=body.get("weekly_cap"), style=body.get("style"),
+                                                auto_submit=body.get("auto_submit"))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"settings": got, "priority": engine_ai_priority(email)}
+
+    def engine_ai_priority(email: str) -> list[str]:
+        from .ai_prefs import AiPrefs
+
+        try:
+            return AiPrefs(engine.settings.db_path).priority(email)
+        except Exception:  # noqa: BLE001
+            return []
 
     @app.patch("/api/weekly/me/draft")
     async def edit_weekly_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:

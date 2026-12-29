@@ -561,6 +561,8 @@ NOT_RECORDED = {
     "바깥 원천(연구소 일정 시트)을 다시 읽어 스냅샷만 바꿈": "sheet_sync_now",
     "본인 주간보고 입력 (제출 시각 · 경로를 입력 기록에 함께 남김)": "submit_weekly",
     "본인만 보는 제출 전 주간보고 초안 (판 번호 · 고친 칸 · 경로를 초안 기록에 함께 남김)": "edit_weekly_draft",
+    "내 주간보고 AI 작성 설정 · 「내 AI로 작성」 (본인만 보는 값, 실행은 예약 실행 기록에 남김)":
+        "put_weekly_ai_settings generate_weekly_draft",
     "입력을 모아 초안 파일만 새 판으로 만듦 (판 번호 · 만든 사람을 초안 기록에 남김)": "make_weekly_draft",
     "따로 있는 감사 기록 · 원장에 남음": "vault_upload vault_revoke vault_visibility answer_commitment_action check_commitment_action "
                                   "add_project_commitment_event",

@@ -7,7 +7,9 @@ Engine 4.13.0, Connect 0.14.0. [ADR 059](adr/059-weekly-copilot-personal-draft.m
 - `GET/PATCH /api/weekly/me/draft`: 본인 개인 초안. 판본이 다르면 409 와 바뀐 줄을 돌려준다.
 - `PUT /api/weekly/me` 의 `from_draft`: 확인한 초안을 같은 경로로 제출한다. 여러 과제를 한 번에 저장하고, 같은 값 반복 제출은 접수 시각을 바꾸지 않는다.
 - `PUT /api/admin/weekly/items/{id}` 의 `project_ids`, `GET /api/admin/weekly/setup`: 보고 과제 ↔ AX 과제 연결과 양식 · 담당 점검.
-- 새 표 `report_item_projects` · `weekly_personal_drafts` · `weekly_submitted_refs`. 기존 표 변경 없음.
+- `GET/PUT /api/weekly/me/ai-settings`(내 AI 연결 → 주간보고 자동 작성: 켜기 · 예약 허용 · 다른 본인 구독 전환 · 근거 범위 · 주당 상한 · 문체),
+  `POST /api/weekly/me/draft/generate`(「내 AI로 작성」), 정시 작업 `weekly_prepare`(목 13:00, `WEEKLY_PREPARE_TIME`). 양식 · 담당이 비면 팀장에게 설정 안내를 한 번만 보낸다.
+- 새 표 `report_item_projects` · `weekly_personal_drafts` · `weekly_submitted_refs` · `weekly_ai_settings` · `weekly_runs` · `weekly_flags`. 기존 표 변경 없음.
 
 ## 4.56.0 · Blender 실험대 에셋과 3D 환경 반사
 

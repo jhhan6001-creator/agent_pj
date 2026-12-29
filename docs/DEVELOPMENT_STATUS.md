@@ -9,7 +9,11 @@
 
 미검증 · 사람이 할 일(계획안 2절 시작 조건): 서버 PC 관리자 화면에서 실제 운영 양식의 파일명 · 등록일 · 실적 / 계획 영역을 대조하고,
 보고 과제마다 담당자와 AX 과제를 한 번 연결한다(`GET /api/admin/weekly/setup` 이 빠진 곳과 후보를 보여 준다). 사무실 PC 기본 DB 사전 조회에서 양식 · 활성 과제가 0건이었으므로
-등록 이력과 실행 프로세스의 저장소가 같은지 먼저 확인한다. 다음 행동: PR 2(개인 AI 예약 작성).
+등록 이력과 실행 프로세스의 저장소가 같은지 먼저 확인한다.
+
+PR 2(개인 AI) · claude/engine-4130-weekly-pr2-personal-ai: `core/weekly_writer.py` · `core/weekly_copilot.py`, Connect 슬롯 `try_run_scheduled`, 정시 작업 `weekly_prepare`.
+자동: `tests/test_engine_4130_weekly_ai.py` 9건(가짜 작성기 · 합성 PC, 공용 LLM 호출 시 실패하는 대역). 미검증: 실제 개인 구독 한 계정으로
+초안 → 수정 → 제출까지(계획안 8절). 확인하지 않은 공급자는 검증 완료로 표시하지 않는다. 다음 행동: PR 3(목요일 미리보기 · 질문 · 제출).
 
 ## Platform 4.56.0 · Blender 실험대 에셋 · Codex · 62b675b 기반
 
