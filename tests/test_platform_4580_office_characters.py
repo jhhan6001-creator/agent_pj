@@ -10,7 +10,10 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "dashboard" / "src"
 ASSETS = ROOT / "dashboard" / "public" / "assets" / "office-characters-v2"
-CLIPS = {"idle": 8, "working": 16, "review": 16, "error": 8, "done": 12, "walkf": 8, "walkb": 8}
+CLIPS = {"idle": 8, "working": 16, "review": 16, "error": 8, "done": 12, "walkf": 8, "walkb": 8,
+         "breath": 12, "look": 16, "stretch": 18, "sip": 20, "chat": 16, "workb": 16, "reviewb": 16, "runf": 8, "runb": 8}
+# 작업과 검토가 같은 모습인 역할은 사이 동작이 한 벌이다(4.60.0)
+ONCE = {"researcher": "reviewb", "reviewer": "workb", "ppt_builder": "workb", "pmo_wbs": "workb"}
 AGENTS = ("router", "planner", "strategist", "researcher", "hw_eng", "fw_eng", "me_eng", "reviewer", "ppt_builder", "pmo_wbs")
 POSES = ("idle", "working", "review", "error", "done")
 
@@ -31,11 +34,12 @@ def run_ts(script: str):
 @pytest.mark.parametrize("agent", AGENTS)
 def test_assets_match_sizes(agent):
     want = {f"{agent}-poses@2x.tint.webp": (1280, 320), f"{agent}-face.webp": (160, 160), f"{agent}-face.tint.webp": (160, 160)}
-    for clip, n in CLIPS.items():
+    for clip, n in ((c, n) for c, n in CLIPS.items() if ONCE.get(agent) != c):
         want[f"{agent}-{clip}.strip.webp"] = want[f"{agent}-{clip}.tint.webp"] = (128 * n, 160)
     for pose in POSES:
         want[f"{agent}-{pose}.webp"], want[f"{agent}-{pose}@2x.webp"] = (128, 160), (256, 320)
-    assert len(want) == 27
+    assert len(want) == (43 if agent in ONCE else 45)
+    assert {p.name for p in ASSETS.glob(f"{agent}-*.webp")} == set(want)
     for name, size in want.items():
         with Image.open(ASSETS / name) as im:
             assert im.size == size, name
@@ -45,7 +49,7 @@ def test_assets_match_sizes(agent):
 def test_manifest_lists_every_file():
     listed = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))["assets"]
     files = {p.name: p.stat().st_size for p in ASSETS.glob("*.webp")}
-    assert {a["path"].rsplit("/", 1)[1]: a["bytes"] for a in listed} == files and len(files) == 270
+    assert {a["path"].rsplit("/", 1)[1]: a["bytes"] for a in listed} == files and len(files) == 442
     # 한 장이 커지면 첫 화면이 늦어진다: 정지 그림 16KB · 띠 72KB
     assert max(v for k, v in files.items() if k.count(".") == 1 and "@2x" not in k) <= 16 * 1024
     assert max(v for k, v in files.items() if ".strip." in k) <= 72 * 1024
@@ -55,14 +59,10 @@ def test_picture_rules():
     out = run_ts("""
 import * as s from './dashboard/src/components/office/sprites.ts';
 console.log(JSON.stringify({ clips: s.CLIPS, clip: ['idle', 'working', 'review', 'research', 'error'].map(s.clipOf),
-  walk: [[-1, 1], [1, 1], [1, -1], [-1, -1], [5, 0]].map(([x, y]) => s.walkOf(x, y)),
   done: s.stillOf('hw_eng', 'done'), big: s.stillOf('hw_eng', 'review', true), walkStill: s.stillOf('hw_eng', 'walkf').src,
   strip: s.stripOf('router', 'working').src, tint: [s.tintOf('#01b2ba', '#01B2BA'), s.tintOf('', '#01B2BA'), s.tintOf('#FCD34D', '#01B2BA')] }));""")
     assert {k: v["frames"] for k, v in out["clips"].items()} == CLIPS
     assert out["clip"] == ["idle", "working", "review", "working", "error"]
-    # walkf 는 왼쪽 아래, walkb 는 오른쪽 위를 보고 그렸다. 반대쪽은 뒤집는다
-    assert out["walk"] == [{"clip": "walkf", "flip": False}, {"clip": "walkf", "flip": True}, {"clip": "walkb", "flip": False},
-                           {"clip": "walkb", "flip": True}, {"clip": "walkf", "flip": True}]
     assert out["done"]["sx"] == 11 * 128 and out["big"]["sx"] == 2 * 256 and out["big"]["src"].endswith("hw_eng-review@2x.webp")
     assert out["walkStill"].endswith("hw_eng-idle.webp") and out["strip"].endswith("/office-characters-v2/router-working.strip.webp")
     assert out["tint"] == ["", "", "#FCD34D"]
@@ -93,18 +93,15 @@ def test_only_blender_characters_remain():
 def test_missing_picture_stays_quiet():
     """그림을 못 읽으면 한 번 더 읽고, 그래도 안 되면 그림자와 이름만 남긴다."""
     sprite = read("components/office/Sprite.tsx")
-    assert "read(true);" in sprite and "read(false), RETRY_MS" in sprite and "else setShown(null);" in sprite
-    assert "if (!shown) return null;" in sprite
+    assert "read(true);" in sprite and "read(false), RETRY_MS" in sprite and "else setNow(null);" in sprite
+    assert "if (!now) return null;" in sprite
     body = read("components/office/Character.tsx")
     assert body.index("<ellipse") < body.index("<Sprite")
 
 
 def test_motion_scope():
-    css, act, office = read("styles/office-sprite.css"), read("components/office/useAct.ts"), read("components/LiveOffice.tsx")
-    assert css.count("infinite") == 1 and "@media (prefers-reduced-motion: reduce)" in css
-    assert "--dur-walk: 900ms" in read("styles/design-tokens.css") and "const WALK_MS = 900;" in act
-    assert "reduced ? { clip: clipOf(state), moving: false }" in act
-    assert "shown && awake && !still" in office  # 보이지 않거나 움직임 줄이기면 쉬는 동작도 미리 받기도 없다
+    css = read("styles/office-sprite.css")
+    assert css.count("infinite") == 1 and "@media (prefers-reduced-motion: reduce)" in css  # 언제 움직이는지는 4600 시험이 본다
 
 
 def test_flow_faces_skip_human_gate():

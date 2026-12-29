@@ -87,20 +87,19 @@ console.log(JSON.stringify([['research', 'report', 'ppt', 'plan', 'command', 'ur
 
 def test_office_shows_only_what_just_changed():
     out = run_ts("""
-import { officeShots, isWaiting } from './dashboard/src/components/office/fxRules.ts';
+import { handoffs, isWaiting } from './dashboard/src/components/office/fxRules.ts';
 const T = Date.parse('2026-12-29T00:00:00Z'), a = (state, status, s, projectId = 'p') => ({ state, status, at: new Date(T + s * 1000).toISOString(), projectId });
 const hw = a('working', 'running', 0), rest = a('idle', '', -900, '');
 console.log(JSON.stringify([
-  officeShots({}, { hw_eng: hw }),
-  officeShots({ hw_eng: hw, fw_eng: rest }, { hw_eng: a('idle', 'passed', 10), fw_eng: a('working', 'running', 11) }),
-  officeShots({ hw_eng: hw, fw_eng: rest }, { hw_eng: a('idle', 'passed', 10), fw_eng: a('working', 'running', 11, 'other') }),
-  officeShots({ hw_eng: hw }, { hw_eng: a('idle', 'running', 0) }),
+  handoffs({}, { hw_eng: hw }),
+  handoffs({ hw_eng: hw, fw_eng: rest }, { hw_eng: a('idle', 'passed', 10), fw_eng: a('working', 'running', 11) }),
+  handoffs({ hw_eng: hw, fw_eng: rest }, { hw_eng: a('idle', 'passed', 10), fw_eng: a('working', 'running', 11, 'other') }),
+  handoffs({ hw_eng: hw }, { hw_eng: a('idle', 'running', 0) }),
   [isWaiting(a('idle', 'queued', 0), T + 60e3), isWaiting(a('idle', 'waiting', 0), T + 60e3), isWaiting(a('idle', 'queued', 0), T + 16 * 60e3), isWaiting(hw, T)],
 ]));""")
     assert out[0] == []  # 처음 읽은 상태
-    assert out[1] == [{"kind": "done", "id": "hw_eng"}, {"kind": "start", "id": "fw_eng"}, {"kind": "handoff", "from": "hw_eng", "id": "fw_eng"}]
-    assert [s["kind"] for s in out[2]] == ["done", "start"]  # 다른 과제면 넘겨준 것이 아니다
-    assert out[3] == []  # 시간이 지나 쉬게 된 것
+    assert out[1] == [{"from": "hw_eng", "id": "fw_eng"}]
+    assert out[2] == [] and out[3] == []  # 다른 과제 · 시간이 지나 쉬게 된 것은 넘겨준 것이 아니다
     assert out[4] == [True, True, False, False]
     assert "<OfficeFx" in read("components/LiveOffice.tsx") and "on={shown && awake && !still}" in read("components/LiveOffice.tsx")
 

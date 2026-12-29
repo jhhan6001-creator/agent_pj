@@ -4,20 +4,32 @@ import type { OfficeState } from "./agents";
 
 const DIR = "/assets/office-characters-v2/";
 export const CELL_W = 128, CELL_H = 160;
-export type Clip = "idle" | "working" | "review" | "error" | "done" | "walkf" | "walkb";
+export type Clip = "idle" | "working" | "review" | "error" | "done" | "walkf" | "walkb"
+  | "breath" | "look" | "stretch" | "sip" | "chat" | "workb" | "reviewb" | "runf" | "runb";
 
-/** 동작마다 칸 수 · 초당 칸 수 · 멈춘 그림이 몇 번째 칸인지(-1 = 걷기는 멈춘 그림이 없어 대기 자세를 쓴다) */
-export const CLIPS: Record<Clip, { frames: number; fps: number; still: number }> = {
-  idle: { frames: 8, fps: 8, still: 0 },
-  working: { frames: 16, fps: 12, still: 0 },
-  review: { frames: 16, fps: 10, still: 0 },
-  error: { frames: 8, fps: 12, still: 7 },
-  done: { frames: 12, fps: 12, still: 11 },
-  walkf: { frames: 8, fps: 12, still: -1 },
-  walkb: { frames: 8, fps: 12, still: -1 },
+/** 동작마다 칸 수 · 초당 칸 수 · 멈춘 모습(어느 자세의 몇 번째 칸인지). 4.60.0 의 새 동작은 모두 멈춘 모습에서 시작해 그 모습으로 끝난다 */
+export const CLIPS: Record<Clip, { frames: number; fps: number; still: [pose: Clip, frame: number] }> = {
+  idle: { frames: 8, fps: 8, still: ["idle", 0] },
+  working: { frames: 16, fps: 12, still: ["working", 0] },
+  review: { frames: 16, fps: 10, still: ["review", 0] },
+  error: { frames: 8, fps: 12, still: ["error", 7] },
+  done: { frames: 12, fps: 12, still: ["done", 11] },
+  walkf: { frames: 8, fps: 12, still: ["idle", 0] },
+  walkb: { frames: 8, fps: 12, still: ["idle", 0] },
+  runf: { frames: 8, fps: 22, still: ["idle", 0] },
+  runb: { frames: 8, fps: 22, still: ["idle", 0] },
+  breath: { frames: 12, fps: 5, still: ["idle", 0] },
+  look: { frames: 16, fps: 8, still: ["idle", 0] },
+  stretch: { frames: 18, fps: 9, still: ["idle", 0] },
+  sip: { frames: 20, fps: 9, still: ["idle", 0] },
+  chat: { frames: 16, fps: 8, still: ["idle", 0] },
+  workb: { frames: 16, fps: 8, still: ["working", 0] },
+  reviewb: { frames: 16, fps: 8, still: ["review", 0] },
 };
 /** 큰 정지 그림의 색 영역(poses@2x.tint)에 자세가 놓인 순서 */
 const POSES: Clip[] = ["idle", "working", "review", "error", "done"];
+/** 작업과 검토가 같은 모습인 역할은 사이 동작도 한 벌만 있다 */
+const TWIN: Partial<Record<string, [asked: Clip, has: Clip]>> = { researcher: ["reviewb", "workb"], reviewer: ["workb", "reviewb"], ppt_builder: ["workb", "reviewb"], pmo_wbs: ["workb", "reviewb"] };
 
 /** 상태 → 자세. 자료 조사는 작업 자세다(리서치 담당의 작업 자세가 돋보기로 읽는 모습이다) */
 export const clipOf = (state: OfficeState): Clip => (state === "research" ? "working" : state);
@@ -26,20 +38,18 @@ export interface Picture { src: string; tint: string; sx: number }
 
 /** 정지 그림. big = 256×320(꾸미기 창 미리보기) */
 export function stillOf(id: string, clip: Clip, big = false): Picture {
-  const pose = CLIPS[clip].still < 0 ? "idle" : clip;
+  const [pose, frame] = CLIPS[clip].still;
   return big
     ? { src: `${DIR}${id}-${pose}@2x.webp`, tint: `${DIR}${id}-poses@2x.tint.webp`, sx: POSES.indexOf(pose) * CELL_W * 2 }
-    : { src: `${DIR}${id}-${pose}.webp`, tint: `${DIR}${id}-${pose}.tint.webp`, sx: CLIPS[pose].still * CELL_W };
+    : { src: `${DIR}${id}-${pose}.webp`, tint: `${DIR}${id}-${pose}.tint.webp`, sx: frame * CELL_W };
 }
 
-export const stripOf = (id: string, clip: Clip): Picture => ({ src: `${DIR}${id}-${clip}.strip.webp`, tint: `${DIR}${id}-${clip}.tint.webp`, sx: 0 });
+export function stripOf(id: string, clip: Clip): Picture {
+  const twin = TWIN[id], name = twin?.[0] === clip ? twin[1] : clip;
+  return { src: `${DIR}${id}-${name}.strip.webp`, tint: `${DIR}${id}-${name}.tint.webp`, sx: 0 };
+}
 
 export const faceOf = (id: string): Picture => ({ src: `${DIR}${id}-face.webp`, tint: `${DIR}${id}-face.tint.webp`, sx: 0 });
-
-/** 걷는 방향 → 띠와 좌우 뒤집기. walkf 는 화면 왼쪽 아래, walkb 는 오른쪽 위로 걷는 모습이다 */
-export function walkOf(dx: number, dy: number): { clip: Clip; flip: boolean } {
-  return dy < 0 ? { clip: "walkb", flip: dx < 0 } : { clip: "walkf", flip: dx > 0 };
-}
 
 /** 고른 색. 역할의 기본색이면 빈 값이라 원본 그림이 그대로 나온다 */
 export const tintOf = (color: string, base: string) => (color && color.toUpperCase() !== base.toUpperCase() ? color : "");

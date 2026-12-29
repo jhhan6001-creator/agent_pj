@@ -1,1 +1,0 @@
-import{r as i}from"./index-tEi-TQBB.js";function c(o=4e3){const[e,r]=i.useState("");return i.useEffect(()=>{if(!e)return;const t=window.setTimeout(()=>r(""),o);return()=>window.clearTimeout(t)},[e,o]),{armed:e,twice:(t,s)=>()=>{e===t?(r(""),s()):r(t)}}}export{c as u};

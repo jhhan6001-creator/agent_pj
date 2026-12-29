@@ -3,8 +3,9 @@
 //  ├ 아이소메트릭 연구실(SVG): 5개 구역으로 캐릭터가 부드럽게 이동, 머리 위 말풍선에 현재 작업 1줄
 //  └ 미니 라이브 피드 3줄 · 캐릭터 클릭 → 해당 에이전트 실행 기록
 //  prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
-//  4.30.0 (ADR 050): 쉬는 캐릭터는 두 줄로 나란히 서고 이름은 일하는 캐릭터에만 단다(쉬는 캐릭터는 손을 대거나 고르면 나온다).
-//  4.58.0 (ADR 060): 캐릭터 10명은 Blender 그림이다. 자리를 옮기는 동안 걷고, 일하는 동안 움직이고, 통과 · 오류는 한 번 보인다(office/useAct).
+//  4.30.0 (ADR 050): 이름은 일하는 캐릭터에만 단다(쉬는 캐릭터는 손을 대거나 고르면 나온다).
+//  4.58.0 (ADR 060): 캐릭터 10명은 Blender 그림이다. 자리를 옮기는 동안 걷고, 일하는 동안 움직이고, 통과 · 오류는 한 번 보인다.
+//  4.60.0 (ADR 062): 쉬는 동안에도 숨 쉬고 둘러보고 서로 이야기한다. 이동은 가구를 피해 걷는다(office/crew · floor · walk).
 //   구역 이름은 방 밖에 적고, 말풍선 · 피드 · 기록은 「AI 분석 흐름도」와 같은 말을 쓴다. 휴대폰은 말풍선이 상태만 말하고 기록은 아래 시트로 연다
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Palette } from "lucide-react";
@@ -25,7 +26,9 @@ import CharacterCustomizer from "./CharacterCustomizer";
 import Character from "./office/Character";
 import OfficeFx from "./office/OfficeFx";
 import { tintOf } from "./office/sprites";
-import { useAct, useStir, useWarmStrips } from "./office/useAct";
+import type { Crew } from "./office/crew";
+import { ZONE_RECT, iso } from "./office/floor";
+import { standAt, useCrew, useView, useWalk } from "./office/useCrew";
 import { useOfficePalette, type OfficePalette } from "./office/palette";
 import {
   OFFICE_AGENTS, STATE_LABEL, ZONES, countStates, deriveOffice, lookOf, officeAgentOf, type AgentLive, type AgentMeta, type OfficeState, type Zone,
@@ -44,27 +47,9 @@ const StateMark = ({ s, live }: { s: OfficeState; live?: boolean }) =>
   <span className={`inline-flex ${STATE_MARK[s].cls}`}><StatusMark shape={STATE_MARK[s].shape} live={live} /></span>;
 
 // ---------------------------------------------------------------- 아이소메트릭 좌표
-const TW = 56, TH = 28, OX = 8 * (TW / 2) + 24, OY = 64;
 /** 그림판. 방의 앞 모서리(y 344)까지 다 들어온다 */
 const FRAME = "0 0 640 350";
-const iso = (x: number, y: number): [number, number] => [OX + (x - y) * (TW / 2), OY + (x + y) * (TH / 2)];
-const ZONE_RECT: Record<Zone, [number, number, number, number]> = {
-  plan: [0, 0, 4, 4], research: [4, 0, 8, 4], lab: [8, 0, 12, 4], review: [0, 4, 6, 8], lounge: [6, 4, 12, 8],
-};
 const pts = (...p: [number, number][]) => p.map(([x, y]) => iso(x, y).join(",")).join(" ");
-
-/** 구역 안 i 번째 자리 (그리드 좌표). 이웃과 1.2칸 넘게 떨어져 이름이 겹치지 않는다.
- *  쉬는 자리는 다섯씩 두 줄로 서서 가운데부터 차고(모두 1.3칸 간격이라 뒷줄도 24px 넘게 드러난다), 검토 자리는 회의 탁자 둘레다(탁자 위에 서지 않는다) */
-const SEATS: [number, number][] = [
-  [7.75, 4.9], [9.05, 4.9], [7.75, 6.35], [9.05, 6.35], [10.35, 6.35], [6.45, 4.9], [6.45, 6.35], [10.35, 4.9], [11.65, 6.35], [11.65, 4.9],
-];
-const AROUND: [number, number][] = [[1, 5.2], [2.2, 4.7], [3.6, 4.6], [1.2, 7], [4.9, 5]];
-export function slotOf(zone: Zone, i: number): [number, number] {
-  if (zone === "lounge") return SEATS[i % SEATS.length];
-  if (zone === "review") return AROUND[i % AROUND.length];
-  const [x0, y0] = ZONE_RECT[zone];
-  return [x0 + 1 + (i % 3) * 1.2, y0 + 1.6 + Math.floor(i / 3) * 1.25];
-}
 
 function IsoBox({ P, x, y, w, d, h, z = 0, top = P.boxTop, side = P.boxSide, front = P.boxFront, stroke = P.boxLine }: {
   P: OfficePalette; x: number; y: number; w: number; d: number; h: number; z?: number; top?: string; side?: string; front?: string; stroke?: string;
@@ -204,11 +189,13 @@ const bubbleText = (l: AgentLive, name: string) => {
 /** 말풍선 한 줄의 높이 · 글자 폭 (그림판 단위). 휴대폰은 그림이 절반으로 줄어 같은 글자가 두 배로 자리를 쓴다 */
 const BUBBLE = { wide: { row: 25, char: 11, pad: 34, most: 134, sign: 11 }, narrow: { row: 45, char: 22, pad: 62, most: 267, sign: 21 } };
 
-const Bubble = memo(function Bubble({ live, name, up, dx, x, y }: { live: AgentLive; name: string; up: number; dx: number; x: number; y: number }) {
+const Bubble = memo(function Bubble({ live, name, up, dx, crew }: { live: AgentLive; name: string; up: number; dx: number; crew: Crew }) {
+  const ref = useRef<HTMLDivElement>(null), view = useView(crew, live.id);
+  useWalk(ref, view);
   const err = live.state === "error";
   const text = bubbleText(live, name);
   return (
-    <div className="office-agent office-bubble-anchor" style={{ transform: `translate3d(calc(${x.toFixed(1)} * var(--u)), calc(${y.toFixed(1)} * var(--u)), 0)` }} aria-hidden>
+    <div ref={ref} className="office-agent office-bubble-anchor" style={{ transform: standAt(view.seat) }} aria-hidden>
       <div className={`office-bubble ${err ? "is-err" : ""}`} style={{ bottom: `calc(${up} * var(--u))`, marginLeft: `calc(${dx} * var(--u))`, ["--tail" as string]: `calc(50% - ${dx} * var(--u))` }}>
         <span className="truncate">{text}</span>
         {!err && <span className="office-dots"><i /><i /><i /></span>}
@@ -255,25 +242,24 @@ const OfficeLights = memo(function OfficeLights({ lights, scope, P }: { lights: 
   );
 });
 
-/** 캐릭터 한 명. 위치 이동은 바깥 div 의 transform(합성 레이어)만 바꾼다 */
-const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, color, nickname, onSelect, scope, stir }: {
-  meta: AgentMeta; x: number; y: number; live: AgentLive; selected: boolean;
-  color: string; nickname: string; onSelect: (id: string) => void; scope: string; /** 쉬는 동안 한 번 움직이라는 신호 */ stir: number;
+/** 캐릭터 한 명. 걸음은 바깥 div 의 transform(합성 레이어)만 바꾼다 */
+const AgentSprite = memo(function AgentSprite({ meta, live, selected, color, nickname, onSelect, scope, crew }: {
+  meta: AgentMeta; live: AgentLive; selected: boolean;
+  color: string; nickname: string; onSelect: (id: string) => void; scope: string; crew: Crew;
 }) {
   const P = useOfficePalette();
   const name = nickname || meta.label;
-  // 1.23.0: 실제로 작업 → 통과(passed)로 바뀐 순간에만 한 번 완료 물결. 첫 표시·새로 불러오기·시간 경과로 쉬게 된 경우는 없다.
-  // 4.58.0: 쉬는 자리로 걸어간 뒤에 완료 동작과 함께 퍼진다
-  const { act, cheer, onEnd } = useAct({ state: live.state, passed: live.status === "passed", x, y, stir });
+  const ref = useRef<HTMLDivElement>(null), view = useView(crew, meta.id);
+  useWalk(ref, view, true);
+  const onEnd = useCallback((seq: number) => crew.ended(meta.id, seq), [crew, meta.id]);
   return (
-    <div className="office-agent" style={{ transform: `translate3d(calc(${x.toFixed(1)} * var(--u)), calc(${y.toFixed(1)} * var(--u)), 0)`, zIndex: Math.round(y) }}>
+    <div ref={ref} className="office-agent" style={{ transform: standAt(view.seat), zIndex: Math.round(iso(...view.seat)[1]) }}>
       <button type="button" className="office-hit" onClick={() => onSelect(meta.id)} aria-pressed={selected}
         aria-label={`${name} ${STATE_LABEL[live.state]}${live.message ? `: ${live.message}` : ""}`}
         title={`${name} (${meta.en}) · ${meta.wear} · ${STATE_LABEL[live.state]}${live.message ? ` · ${live.message}` : ""}`}>
         <svg viewBox="-26 -50 52 66" className="h-full w-full overflow-visible" aria-hidden>
           {selected && <ellipse cx={0} cy={0} rx={15} ry={6} fill="none" stroke={P.selectRing} strokeWidth={1.2} />}
-          {cheer > 0 && <ellipse key={cheer} className="office-done" cx={0} cy={0} rx={16} ry={6.5} fill="none" stroke={P.doneRing} strokeWidth={1.4} />}
-          <Character meta={meta} color={color} state={live.state} uid={`${scope}-${meta.id}`} act={act} onEnd={onEnd} />
+          <Character meta={meta} color={color} state={live.state} uid={`${scope}-${meta.id}`} act={view.act} onEnd={onEnd} />
           <text y={7} textAnchor="middle" fill={live.state === "idle" ? P.nameIdle : P.nameActive} className="office-name select-none" data-rest={live.state === "idle" && !selected ? "true" : undefined}>{short(name, 8)}</text>
         </svg>
       </button>
@@ -390,18 +376,12 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
   /** 휴대폰 말풍선에 적는 이름. PC 는 발밑에 있어 빈 값 */
   const tagOf = useCallback((a: AgentMeta) => (mobile ? prefs.agents[a.id]?.nickname || a.label : ""), [mobile, prefs.agents]);
 
-  // 4.58.0: 장면이 보이는 동안에만 쉬는 캐릭터를 가끔 한 명 움직이고, 일이 시작되면 걷기 그림을 미리 받는다
+  // 4.60.0 (ADR 062): 장면이 보이고 실행 기록을 받은 동안에만 움직인다. 자리 · 동작 · 걸음은 진행표가 정한다
   const shown = !collapsed && (!mobile || showMap), still = useReducedMotion();
-  const stir = useStir(OFFICE_AGENTS.filter((a) => live[a.id].state === "idle").map((a) => a.id), shown && awake && !still);
-  useWarmStrips(OFFICE_AGENTS.map((a) => ({ id: a.id, color: tintOf(lookOf(a, prefs.agents[a.id]).color, a.color) })), shown && awake && !still && counts.idle < OFFICE_AGENTS.length);
-
-  // 구역별 자리 배정 (목록 순서대로)
-  const positions = useMemo(() => {
-    const used: Record<string, number> = {};
-    const out: Record<string, [number, number]> = {};
-    OFFICE_AGENTS.forEach((a) => { const z = live[a.id].zone; const i = used[z] ?? 0; used[z] = i + 1; out[a.id] = iso(...slotOf(z, i)); });
-    return out;
-  }, [live]);
+  const members = useMemo(() => OFFICE_AGENTS.map((a) => ({ id: a.id, state: live[a.id].state, zone: live[a.id].zone, passed: live[a.id].status === "passed" })), [live]);
+  const colors = useMemo(() => Object.fromEntries(OFFICE_AGENTS.map((a) => [a.id, tintOf(lookOf(a, prefs.agents[a.id]).color, a.color)])), [prefs.agents]);
+  const { crew, seats } = useCrew(members, colors, shown && awake && !still && !!seed);
+  const positions = useMemo(() => Object.fromEntries(OFFICE_AGENTS.map((a) => [a.id, iso(...seats[a.id])])), [seats]);
 
   // 말풍선 배치: 앞쪽(화면 아래) 캐릭터부터 자리를 잡고, 벽 위 구역 이름 · 이미 놓인 말풍선과 겹치면 좌우 · 한 줄 위로 비켜 놓는다. 그림판 안에 자리가 없으면 그리지 않는다(누가 무엇을 하는지는 발밑 이름 · 아래 피드에 있다) (SVG 좌표)
   const bubbleAt = useMemo(() => {
@@ -504,16 +484,15 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
               <svg viewBox={FRAME} className="block h-auto w-full" aria-hidden><OfficeScene P={P} /></svg>
               <OfficeLights lights={lights} scope={scope} P={P} />
               {OFFICE_AGENTS.map((a) => {
-                const [x, y] = positions[a.id];
                 const look = lookOf(a, prefs.agents[a.id]);
-                return <AgentSprite key={a.id} meta={a} x={x} y={y} live={live[a.id]} selected={sel === a.id}
-                  color={look.color} nickname={look.nickname} onSelect={onSelect} scope={scope} stir={stir.id === a.id ? stir.n : 0} />;
+                return <AgentSprite key={a.id} meta={a} live={live[a.id]} selected={sel === a.id}
+                  color={look.color} nickname={look.nickname} onSelect={onSelect} scope={scope} crew={crew} />;
               })}
-              <OfficeFx live={live} positions={positions} ready={!!seed} on={shown && awake && !still} now={now} />{/* 4.59.0 시작 · 통과 · 넘겨주기 · 오류 · 대기 (ADR 061) */}
+              <OfficeFx live={live} crew={crew} ready={!!seed} on={shown && awake && !still} now={now} />{/* 4.59.0 시작 · 통과 · 넘겨주기 · 오류 · 대기 (ADR 061) */}
               {/* 말풍선은 캐릭터 위 별도 층 — 앞줄 캐릭터에 가려지지 않는다 */}
               <div className="office-bubbles">
                 {OFFICE_AGENTS.map((a) => bubbleAt[a.id] && (
-                  <Bubble key={a.id} live={live[a.id]} name={tagOf(a)} {...bubbleAt[a.id]} x={positions[a.id][0]} y={positions[a.id][1]} />
+                  <Bubble key={a.id} live={live[a.id]} name={tagOf(a)} {...bubbleAt[a.id]} crew={crew} />
                 ))}
               </div>
             </div>

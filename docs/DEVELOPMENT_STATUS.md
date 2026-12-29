@@ -1,5 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.60.0 · 살아 있는 라이브 오피스 · Claude Code · cb8dd7b(#144) 위 · claude/platform-4600-office-alive
+
+[ADR 062](adr/062-living-office.md). 쉬는 동안 · 일하는 동안의 움직임과 길 찾기를 넣었다. 대시보드만 바꿨다(새 `components/office/{crew,floor,walk,useCrew}`, `useAct` 는 없앴다).
+언제 무엇을 할지는 `crew.ts` 한 곳이 정하고, 빈도 · 한꺼번에 움직이는 사람 수는 그 파일 위쪽의 표와 상수로 조절한다.
+
+자동: `tests/test_platform_4600_office_alive.py`(가짜 시계로 몇 분의 장면을 돌려 길 · 속도 · 겹침 · 순간 이동 · 완료 한 번 · 멈춤을 본다), `tests/test_platform_4580_office_characters.py`, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 전체 pytest 는 CI 를 따른다.
+실제 부품을 jsdom 과 가상 시계로 돌려 쉬는 장면 30초와 실행 장면 42초를 그림으로 뽑아 보았고, 이펙트와 캐릭터 자리의 어긋남이 0 인 것(순번을 기다리며 옆자리로 걷는 경우 포함)을 확인했다
+
+미검증: 실제 브라우저의 1440px · 390px 화면, 실제 휴대폰의 끊김과 배터리, Safari 의 띠 재생과 걸음. 다음 행동: 배포 전 실제 화면으로 쉬는 장면 1분과 과제 실행 한 번을 본다.
+
 ## Platform 4.59.0 · AI 동작 이펙트 · Claude Code · 2eac8d1(#143) 위 · claude/platform-4590-ai-fx
 
 [ADR 061](adr/061-ai-motion-effects.md). Blender 로 만든 이펙트 35장을 실행 카드, 초안 진행 줄, 코파일럿, 작업함 · 최근 결과, 승인 대기, 라이브 오피스에 연결했다. 대시보드만 바꿨다
@@ -12,7 +22,7 @@
 
 미검증: 실제 브라우저의 1440px · 390px 화면, 실제 휴대폰에서의 끊김, Safari 의 띠 재생, 실제 AI 실행과의 연결. 다음 행동: 배포 전 화면에서 과제 지시 하나를 실행해 접수부터 완료까지 본다.
 
-다음 묶음(그림 미제작): 오피스 방 배경. 완료 물결(`.office-done`)과 새 축하 이펙트가 겹친다. 캐릭터 움직임을 바꾸는 작업에서 하나로 정리한다.
+다음 묶음(그림 미제작): 오피스 방 배경.
 
 ## Platform 4.58.0 · 라이브 오피스 캐릭터 10명 · Claude Code · 130d77a(#142) 위 · claude/platform-4580-office-characters
 
