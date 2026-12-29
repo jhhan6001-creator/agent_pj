@@ -274,6 +274,19 @@ class FlashStore:
     def jobs(self, pid: str, limit: int = 30) -> list[dict[str, Any]]:
         return self._all("SELECT * FROM fw_flash_jobs WHERE project_id=? ORDER BY created DESC, rowid DESC LIMIT ?", (pid, limit))
 
+    def jobs_by(self, email: str, since: str, until: str, project_ids: Iterable[str]) -> list[dict[str, Any]]:
+        """Engine 4.18.0 주간보고 근거: 본인이 요청한 기록이 끝난 일과 본인이 확인한 실물 동작(기간 · 과제 한정)."""
+        pids = sorted(set(project_ids))
+        if not email or not pids:
+            return []
+        marks = ",".join("?" * len(pids))
+        em = email.strip().lower()
+        rows = self._all(f"SELECT * FROM fw_flash_jobs WHERE project_id IN ({marks}) AND ((lower(requested_by)=? AND finished_at>=? AND finished_at<=?) "
+                         "OR (lower(behavior_by)=? AND behavior_at>=? AND behavior_at<=?)) ORDER BY created, rowid",
+                         (*pids, em, since, until, em, since, until))
+        hexes = {r["id"]: r for r in self._all(f"SELECT id, name FROM fw_hex WHERE project_id IN ({marks})", tuple(pids))}
+        return [{**r, "hex_name": (hexes.get(r["hex_id"]) or {}).get("name", "")} for r in rows]
+
     def pcs(self) -> dict[str, dict[str, Any]]:
         return {r["device"]: r for r in self._all("SELECT * FROM fw_flash_pcs")}
 

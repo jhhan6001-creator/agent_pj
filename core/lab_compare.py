@@ -695,6 +695,16 @@ class LabStore:
         rows = self._all("SELECT * FROM lab_results WHERE project_id=? AND id=?", (project_id, result_id))
         return self._result_out(rows[0]) if rows else None
 
+    def results_by(self, owner: str, since: str, until: str, project_ids: Iterable[str]) -> list[dict[str, Any]]:
+        """Engine 4.18.0 주간보고 근거: 한 사람이 기록한 결과(기간 · 과제 한정, 오래된 순). 다른 사람 결과는 넣지 않는다."""
+        pids = sorted(set(project_ids))
+        if not owner or not pids:
+            return []
+        marks = ",".join("?" * len(pids))
+        rows = self._all(f"SELECT * FROM lab_results WHERE lower(owner)=? AND created_at>=? AND created_at<=? AND project_id IN ({marks}) "
+                         "ORDER BY created_at, rowid", (owner.strip().lower(), since, until, *pids))
+        return [{**self._result_out(r), "project_id": r["project_id"]} for r in rows]
+
     def latest(self, project_id: str, plan_id: str) -> list[dict[str, Any]]:
         """시료마다 마지막 결과 하나. 이전 결과는 이력으로 남는다."""
         seen: dict[str, dict[str, Any]] = {}

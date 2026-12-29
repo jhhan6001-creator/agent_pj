@@ -173,13 +173,29 @@ class WeeklyFlow:
                 issues.append({"key": f"link:{it['id']}", "text": f"「{it['title']}」에 연결한 AX 과제가 없습니다. 지난 계획만 근거로 씁니다."})
             rows.append({"id": it["id"], "title": it["title"], "owners": it["owners"], "project_ids": links,
                          "candidates": [] if links else self.project_candidates(it["title"])})
-        heads = set((tpl or {}).get("analysis", {}).get("boxes", {}).get("headings", {}).get("plan") or [])
-        missing = [it["title"] for it in items if heads and not any(it["title"] in h or h in it["title"] for h in heads)]
-        if missing:
-            issues.append({"key": "template_items", "text": "양식에 없는 보고 과제: " + ", ".join(missing[:6])})
+        from .weekly_collect import template_map
+
+        boxes = ((tpl or {}).get("analysis") or {}).get("boxes") or {}
+        tmap = template_map(items, boxes.get("headings") or {}, SKIP_HEADINGS) if boxes else None
+        if tmap:   # 4.18.0: 같은 이름 · 비슷한 이름 · 양식에 없음 · 등록 안 됨 (자동으로 잇지 않음)
+            missing = [r["title"] for r in tmap["items"] if r["status"] == "missing"]
+            if missing:
+                issues.append({"key": "template_items", "text": "양식에 없는 보고 과제: " + ", ".join(missing[:6])})
+            similar = [r["title"] for r in tmap["items"] if r["status"] == "similar"]
+            if similar:
+                issues.append({"key": "template_similar", "text": "양식 머리 줄과 이름이 조금 다른 과제: " + ", ".join(similar[:6])})
+            loose = [h["heading"] for h in tmap["headings"] if not h["skip"]]
+            if loose:
+                issues.append({"key": "template_loose", "text": "양식에는 있으나 보고 과제로 등록하지 않은 머리 줄: " + ", ".join(loose[:6])})
+        for r in rows:
+            r["co_owned"] = len(r["owners"]) > 1   # 공동 담당: 본인 이름으로 남은 기록만 각자의 근거
+        info = (tpl or {}).get("analysis") or {}
         return {"ready": not any(i["key"] in ("template", "template_file", "items") for i in issues),
-                "template": {"filename": tpl["filename"], "uploaded_at": tpl["uploaded_at"]} if tpl else None,
-                "items": rows, "issues": issues}
+                "template": {"filename": tpl["filename"], "uploaded_at": tpl["uploaded_at"], "uploaded_by": tpl["uploaded_by"],
+                             "sha256": tpl["sha256"][:12], "mode": info.get("mode", ""), "slides": info.get("slides", 0),
+                             "file_present": Path(tpl["stored_path"]).exists(), "warnings": info.get("warnings") or []}
+                if tpl else None,
+                "items": rows, "issues": issues, "map": tmap}
 
     # ------------------------------------------------------------------ Engine 4.13.0 개인 초안 (본인만)
     STATE_LABEL = {"preparing": "준비 중", "queued": "작성 대기", "writing": "작성 중", "manual": "직접 작성",
@@ -603,20 +619,18 @@ class WeeklyFlow:
                           [change("양식 파일", before["filename"] if before else "", name)], "등록")
         return row
 
-    def template_headings(self) -> list[str]:
-        """양식의 과제 머리 줄 (계획 칸 우선, 「기타」 제외, 이미 있는 과제 제외)."""
+    def template_import(self) -> dict[str, list[Any]]:
+        """양식의 과제 머리 줄 (계획 칸 우선, 「기타」 제외). 4.18.0: 이미 있는 과제와 비슷한 이름은 새로 넣지 않고 후보로 돌려준다."""
+        from .weekly_collect import import_plan
+
         tpl = self.store.template()
         if not tpl or not tpl["analysis"].get("boxes"):
-            return []
+            return {"new": [], "similar": []}
         heads = tpl["analysis"]["boxes"]["headings"]
-        names = heads.get("plan") or heads.get("result") or []
-        have = {i["title"] for i in self.store.items(include_inactive=True)}
-        out = []
-        for h in names:
-            h = " ".join(h.split())
-            if h and h not in have and h not in out and not any(h.startswith(w) for w in SKIP_HEADINGS):
-                out.append(h)
-        return out
+        return import_plan(heads.get("plan") or heads.get("result") or [], self.store.items(include_inactive=True), SKIP_HEADINGS)
+
+    def template_headings(self) -> list[str]:
+        return self.template_import()["new"]
 
     def import_template_items(self, by: str) -> list[dict[str, Any]]:
         heads = self.template_headings()
@@ -632,7 +646,7 @@ class WeeklyFlow:
             mine = [e for e in entries if e["item_id"] == it["id"]]
             conflicts = number_conflicts({e["email"]: e["result"] for e in mine})
             conflicts += number_conflicts({e["email"]: e["plan"] for e in mine})
-            out.append({"title": it["title"], "conflicts": conflicts,
+            out.append({"id": it["id"], "owners": list(it["owners"]), "title": it["title"], "conflicts": conflicts,
                         "inputs": [{"email": e["email"], "submitted_at": e["submitted_at"]} for e in mine],
                         "result_lines": merge_texts(e["result"] for e in mine),
                         "plan_lines": merge_texts(e["plan"] for e in mine),
@@ -679,6 +693,9 @@ class WeeklyFlow:
         if conflicts:
             result.setdefault("warnings", []).append("담당끼리 수치가 다른 줄(둘 다 남김): " + " / ".join(conflicts[:4]))
         result["inputs"] = {it["title"]: it["inputs"] for it in items}  # 취합 판본 ↔ 입력 판본(제출 시각)
+        from .weekly_collect import snapshot
+
+        result["lines_by_item"] = snapshot(items)   # 4.18.0: 초안 뒤 다시 낸 입력의 바뀐 줄 수를 세는 기준
         return self.store.add_draft(week, stored_path=str(path), filename=filename, template_id=tpl["id"],
                                     result=result, by=by)
 

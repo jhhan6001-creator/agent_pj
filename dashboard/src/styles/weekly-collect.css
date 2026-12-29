@@ -1,0 +1,10 @@
+/* Engine 4.18.0 · 주간보고 취합 (ADR 071). 줄 · 칸 · 상태 글자는 관리 화면의 roster · set-row · facts 를 그대로 쓰고, 여기에는 모은 글 두 칸만 둔다 */
+.weekly-lines { grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg)); }
+.weekly-lines ul { display: grid; gap: 0.15rem; margin-top: 0.25rem; }
+.weekly-lines li { white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; }
+.weekly-wide { grid-column: 1 / -1; }
+.weekly-issues { display: grid; gap: 0.35rem; padding: 0.75rem 1.25rem; font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; color: rgb(var(--c-fg-secondary)); }
+@media (max-width: 767.98px) {
+  .weekly-lines { grid-template-columns: minmax(0, 1fr); }
+  .weekly-issues { padding-inline: 1rem; }
+}

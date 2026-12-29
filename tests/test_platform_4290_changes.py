@@ -570,6 +570,7 @@ NOT_RECORDED = {
     "내 주간보고 AI 작성 설정 · 「내 AI로 작성」 (본인만 보는 값, 실행은 예약 실행 기록에 남김)":
         "put_weekly_ai_settings generate_weekly_draft answer_weekly_question revise_weekly_draft decide_weekly_proposal",
     "입력을 모아 초안 파일만 새 판으로 만듦 (판 번호 · 만든 사람을 초안 기록에 남김)": "make_weekly_draft",
+    "양식 복사본에 고정 시험 줄만 넣어 보는 시험 파일 (원본 · 팀 초안 판본은 바뀌지 않음, 만든 사람 · 시각을 시험 기록에 남김)": "weekly_template_trial",
     "따로 있는 감사 기록 · 원장에 남음": "vault_upload vault_revoke vault_visibility answer_commitment_action check_commitment_action "
                                   "add_project_commitment_event",
     "AI 가 다시 계산하는 업무 성향": "admin_refresh_work_profiles",

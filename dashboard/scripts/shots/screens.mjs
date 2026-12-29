@@ -4,7 +4,7 @@ const IDEA = "P-SYN-004"; // 발의 단계 과제(합성)
 // 4.19.0: 모바일 코파일럿은 머리줄 단추. 이전 판(떠 있는 단추)을 --dist 로 비교할 때도 같은 목록을 쓴다
 const COPILOT_BTN = "[data-copilot-open], .mobile-ai-fab button";
 // 4.30.0: 지식·기준 관리 › 관제의 구역 (짧은 이름, 목차에 적힌 말)
-const ADMIN = [["quality", "코파일럿 품질"], ["monitor", "시스템 관제"], ["providers", "AI 연결 현황"], ["rag", "지식창고"], ["cost", "API 비용"], ["access", "팀원 · 권한 설정"], ["vault", "사내 기준 자료실"], ["toolchain", "공학 툴체인"]];
+const ADMIN = [["quality", "코파일럿 품질"], ["monitor", "시스템 관제"], ["providers", "AI 연결 현황"], ["rag", "지식창고"], ["cost", "API 비용"], ["access", "팀원 · 권한 설정"], ["vault", "사내 기준 자료실"], ["toolchain", "공학 툴체인"], ["weekly", "주간보고 취합"]];
 const tab = (name) => ({ projectView: name, wait: 700 });
 const DOC = [tab("목표 · 입력자료 · 산출물"), { selector: ".shelf button:has-text('정전류 구동 회로')", wait: 700 }]; // 휴대폰: 산출물을 시트로 연다
 // 4.30.0: 공학 탭 세 개와 자료가 쌓였을 때의 화면. PC · 휴대폰이 같은 목록을 쓴다

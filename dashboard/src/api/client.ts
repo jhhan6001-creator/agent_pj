@@ -1310,6 +1310,31 @@ export type WeeklyDraftView = {
   ai_settings?: { enabled: boolean; scheduled: boolean; allow_switch: boolean; scope: string[]; weekly_cap: number; style: string };
 };
 
+// Engine 4.18.0 · 주간보고 취합(팀장, GET /api/admin/weekly/board, WR-01 · ADR 071). 제출본만 담는다. 개인 초안 · 질문 · 근거 ID 는 오지 않는다
+export type WeeklyMapBox = { heading: string; status: "same" | "similar"; score?: number } | null;
+export type WeeklyMapRow = { id: string; title: string; result: WeeklyMapBox; plan: WeeklyMapBox; status: "same" | "similar" | "missing" };
+export type WeeklySetup = {
+  ready: boolean; issues: { key: string; text: string }[];
+  template: { filename: string; uploaded_at: string; uploaded_by: string; sha256: string; mode: string; slides: number; file_present: boolean; warnings: string[] } | null;
+  items: { id: string; title: string; owners: string[]; project_ids: string[]; co_owned: boolean; candidates: { project_id: string; name: string; score: number }[] }[];
+  map: { items: WeeklyMapRow[]; headings: { heading: string; box: string; skip: boolean }[]; count: Record<"same" | "similar" | "missing" | "unregistered", number> } | null;
+};
+export type WeeklyTrial = {
+  template: string; item: string; at: string; by: string; mode: string; slide?: number; warnings: string[]; current: boolean; filename: string; original_kept: boolean;
+  styles: Partial<Record<"result" | "plan", { lines: number; heading: WeeklyLineStyle | null; detail: WeeklyLineStyle | null }>>;
+};
+export type WeeklyLineStyle = { font: string; size_pt: number | null; bold: boolean; bullet: boolean; text: string };
+export type WeeklyBoard = {
+  week: string; due: string; locked: boolean; setup: WeeklySetup;
+  status: { submitted: number; total: number; missing: string[]; unassigned: string[]; people: { name: string; items: number; submitted: number; done: boolean }[] };
+  items: { id: string; title: string; co_owned: boolean; submitted: number; owners: { email: string; name: string; submitted_at: string }[];
+    result_lines: string[]; plan_lines: string[]; conflicts: string[] }[];
+  lines: { max: number; result: { count: number; overflow_from: string | null }; plan: { count: number; overflow_from: string | null } };
+  draft: { version: number; filename: string; created_at: string; submitted: number; total: number; warnings: string[]; compared: boolean } | null;
+  after_draft: { resubmitted: string[]; items: { id: string; title: string; added: number; removed: number }[]; changed_lines: number };
+  trial: WeeklyTrial | null;
+};
+
 // Engine 4.16.0 시험 결과 대조(core/lab_routes.py, LAB-01, ADR 068). 판정은 서버가 하고 화면은 읽는 말로만 바꾼다
 export type LabVerdict = "PASS" | "FAIL" | "INDETERMINATE";
 export type LabPlanBody = {
@@ -1921,6 +1946,14 @@ export const api = {
     req<{ revision: { state: string } }>("POST", "/api/weekly/me/draft/revise", { week, item_id, field, instruction }),
   weeklyProposal: (week: string, item_id: string, accept: boolean) =>
     req<WeeklyDraftView>("POST", "/api/weekly/me/draft/proposal", { week, item_id, accept }),
+  // Engine 4.18.0 · 팀장 「주간보고 취합」 (WR-01)
+  weeklyBoard: (week = "") => req<WeeklyBoard>("GET", `/api/admin/weekly/board${week ? `?week=${enc(week)}` : ""}`),
+  weeklyTrial: (item_id: string) => req<WeeklyTrial>("POST", "/api/admin/weekly/template/trial", { item_id }),
+  weeklyTrialUrl: () => `${API_BASE_URL}/api/admin/weekly/template/trial`,
+  weeklyMakeDraft: (week: string) => req<{ week: string; version: number; filename: string; created_at: string }>("POST", "/api/admin/weekly/draft", { week }),
+  weeklyDraftUrl: (week: string) => `${API_BASE_URL}/api/admin/weekly/draft?week=${enc(week)}`,
+  weeklyLock: (week: string, locked: boolean) => req<{ locked: boolean }>("PUT", "/api/admin/weekly/lock", { week, locked }),
+  weeklyLinkItem: (item_id: string, project_ids: string[]) => req<{ item: unknown }>("PUT", `/api/admin/weekly/items/${enc(item_id)}`, { project_ids }),
   weeklySubmitDraft: (week: string, versions: Record<string, number>) =>
     req<{ week: string; entries: unknown[] }>("PUT", "/api/weekly/me", { week, from_draft: true, versions }),
   myJobs: (limit = 20) => req<{ jobs: BackgroundJob[]; running: number }>("GET", `/api/me/jobs?limit=${limit}`),

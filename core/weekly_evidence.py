@@ -14,6 +14,10 @@ AX 가 시각 · 권한 · 근거를 정하고, LLM 은 이 묶음만 보고 실
   stage      본인이 담당인 계획 단계의 상태 변경 · 기한
   schedule   연결 과제의 회의 · 마일스톤 기한 (팀 일정. 회의는 실적 근거가 되지 못한다)
   baseline   지난 보고의 「다음 주 계획」 = 이번 주 기준선
+  lab        (4.18.0) 본인이 기록한 시험 대조 결과. 통과 · 실패만 완료 근거, 미판정 · 비교용은 완료 실적에서 뺀다.
+             팀장 전용 결과는 넣지 않는다. 시험마다 「N건 중 통과 · 기준 벗어남 · 측정 보완 필요」 묶음 한 줄을 더한다.
+  board      (4.18.0) 본인이 요청한 보드 기록의 끝(기록 검증 통과 · 실패)과 본인이 확인한 실물 동작.
+             기록 검증은 기록 단계까지만 받치고, 실물 동작은 따로 확인한 경우에만 쓴다.
 
 메일 · Slack 대화 · 회의록 본문 · 로컬 파일은 넣지 않는다. 본인 이름으로 남은 기록만 본인 근거로 쓰고(담당자 격리),
 권한이 없는 과제는 건너뛴다. 지난 제출에 이미 넣은 근거 ID 는 다시 넣지 않는다.
@@ -26,6 +30,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Iterable, Optional
 
+from .lab_judge import FAIL, INDETERMINATE, PASS
 from .work_calendar import KST
 
 MAX_EVIDENCE = 24          # 과제당. 넘치면 잘린 수를 남기고 자동 제출을 막는다
@@ -34,7 +39,8 @@ ACTIVITY_KIND = {          # team_activity_logs.action_type → 근거 종류
     "file_upload": "artifact", "approve": "approval", "milestone": "milestone",
     "urgent_task": "task", "override": "decision", "command": "work",
 }
-DONE_KINDS = {"artifact", "approval", "milestone", "task", "decision", "stage_done"}  # 「완료」 실적을 받칠 수 있는 근거
+DONE_KINDS = {"artifact", "approval", "milestone", "task", "decision", "stage_done",
+              "test_pass", "test_fail", "test_summary", "board_write", "board_behavior"}  # 「완료」 실적을 받칠 수 있는 근거
 CONVERSATION = {"message", "mention"}
 
 
@@ -139,6 +145,101 @@ def _project_name(engine: Any, pid: str) -> str:
     return project_name(engine, pid)
 
 
+def _section(per: dict[str, Any], at: str) -> str:
+    return "after_last_report" if per["after_last"] and at < per["start"] else "this_week"
+
+
+def lab_evidence(engine: Any, email: str, pids: set[str], since: str, per: dict[str, Any]) -> tuple[list[Evidence], int]:
+    """시험 → 비서 (13장 4절): 시료마다 마지막 결과 하나. 미판정 · 비교용은 완료 근거가 아니다. 팀장 전용 결과는 뺀 수만 센다."""
+    store = getattr(engine, "lab", None)
+    if store is None or not pids:
+        return [], 0
+    try:
+        rows = store.results_by(email, since, per["end"], pids)
+    except Exception:  # noqa: BLE001  (시험 표가 없는 오래된 DB)
+        return [], 0
+    hidden = sum(1 for r in rows if r.get("share") == "lead_only")
+    last: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in rows:
+        if r.get("share") == "lead_only":
+            continue
+        last[(r["plan_id"], r["sample_id"])] = r          # 같은 시료를 다시 재면 나중 결과만
+    out: list[Evidence] = []
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for r in last.values():
+        groups.setdefault(r["plan_id"], []).append(r)
+    for plan_id, rs in groups.items():
+        rs.sort(key=lambda r: r["sample_id"])
+        head = _clean(f"{rs[0].get('test_no', '')} {rs[0].get('title', '')}")
+        acc = [r for r in rs if r["purpose"] == "acceptance"]
+        for r in rs:
+            val = r.get("value")
+            got = f" ({float(val):g} {r.get('unit', '')})".rstrip() if isinstance(val, (int, float)) else ""
+            at = r["created_at"]
+            if r["purpose"] != "acceptance":
+                kind, text, done = "test_compare", f"{head} 시료 {r['sample_id']} 비교용 측정{got}", False
+            elif r["verdict"] == PASS:
+                kind, text, done = "test_pass", f"{head} 시료 {r['sample_id']} 통과{got}", True
+            elif r["verdict"] == FAIL:
+                side = "초과" if (r.get("outside") or 0) > 0 else "미달" if (r.get("outside") or 0) < 0 else "벗어남"
+                kind, text, done = "test_fail", f"{head} 시료 {r['sample_id']} 기준 {side}{got}", True
+            else:
+                why = r.get("next_action") or "측정 조건 확인"
+                kind, text, done = "test_open", f"{head} 시료 {r['sample_id']} 미판정 · 측정 보완 필요({why})", False
+            out.append(Evidence(evidence_id("lab", r["id"], at), "lab", kind, _section(per, at), _clean(text),
+                                r["project_id"], r["id"], at, can_back_done=done))
+        if len(acc) > 1:
+            n = {v: sum(1 for r in acc if r["verdict"] == v) for v in (PASS, FAIL, INDETERMINATE)}
+            parts = [f"{n[PASS]}건 통과" if n[PASS] else "", f"{n[FAIL]}건 기준 벗어남" if n[FAIL] else "",
+                     f"{n[INDETERMINATE]}건 측정 보완 필요" if n[INDETERMINATE] else ""]
+            at = max(r["created_at"] for r in acc)
+            out.append(Evidence(evidence_id("lab", plan_id, "summary" + at), "lab", "test_summary", _section(per, at),
+                                _clean(f"{head} 시험 {len(acc)}건 중 " + ", ".join(p for p in parts if p)), acc[0]["project_id"],
+                                plan_id, at, can_back_done=not n[INDETERMINATE]))
+    return out, hidden
+
+
+def _flash(engine: Any) -> Any:
+    store = getattr(engine, "_weekly_flash", None)
+    if store is None:
+        from .fw_flash import FlashStore
+
+        store = FlashStore(engine.settings.db_path)
+        engine._weekly_flash = store
+    return store
+
+
+def board_evidence(engine: Any, email: str, pids: set[str], since: str, per: dict[str, Any]) -> list[Evidence]:
+    """보드 기록: 기록 검증 통과는 「기록 · 대조」까지, 실물 동작은 본인이 확인한 경우만. 요청 · 대기 · 기록 안 함은 뺀다."""
+    if not pids:
+        return []
+    try:
+        jobs = _flash(engine).jobs_by(email, since, per["end"], pids)
+    except Exception:  # noqa: BLE001
+        return []
+    em = email.strip().lower()
+    out: list[Evidence] = []
+    for j in jobs:
+        what = _clean(f"{j['board']} {j['rev']}".strip() + (f" · {j['hex_name']}" if j.get("hex_name") else ""))
+        fin = j.get("finished_at") or ""
+        if (j.get("requested_by") or "").lower() == em and since <= fin <= per["end"]:
+            if j["state"] == "verified":
+                out.append(Evidence(evidence_id("board", j["id"], "verified"), "board", "board_write", _section(per, fin),
+                                    f"{what} 보드 기록 · 기록 데이터 대조 통과(실물 동작은 별도 확인)", j["project_id"], j["id"], fin,
+                                    can_back_done=True))
+            elif j["state"] == "verify_failed":
+                out.append(Evidence(evidence_id("board", j["id"], "verify_failed"), "board", "board_write_failed",
+                                    _section(per, fin), f"{what} 보드 기록 뒤 대조 실패", j["project_id"], j["id"], fin))
+        at = j.get("behavior_at") or ""
+        if (j.get("behavior_by") or "").lower() == em and since <= at <= per["end"] and j.get("behavior") in ("confirmed", "failed"):
+            ok = j["behavior"] == "confirmed"
+            out.append(Evidence(evidence_id("board", j["id"], "behavior" + j["behavior"]), "board",
+                                "board_behavior" if ok else "board_behavior_failed", _section(per, at),
+                                f"{what} 실물 동작 " + ("확인" if ok else "기대와 다름"), j["project_id"], j["id"], at,
+                                can_back_done=ok))
+    return out
+
+
 def collect(engine: Any, email: str, week: date, now: datetime) -> dict[str, Any]:
     """이 사람이 맡은 보고 과제마다 근거 묶음. 결과는 서버에만 두고, 모델에는 이 묶음만 보낸다."""
     store = engine.weekly
@@ -203,6 +304,11 @@ def collect(engine: Any, email: str, week: date, now: datetime) -> dict[str, Any
                         evs.append(Evidence(evidence_id("stage", st["stage_id"], "carry" + due), "stage", "due",
                                             "carry_over", f"{due} 기한 미완료: " + title, st["project_id"], st["stage_id"],
                                             due_date=due))
+        labs, lead_only = lab_evidence(engine, em, pset, since, per)
+        evs += labs
+        if lead_only:
+            bundle.notes.append(f"팀장 전용 시험 결과 {lead_only}건은 근거에서 뺐습니다.")
+        evs += board_evidence(engine, em, pset, since, per)
         for pid in pids:
             for it in engine.ops.list_items(project_id=pid, statuses=("open", "in_progress"), limit=100):
                 due = it.get("due_date") or ""
