@@ -66,13 +66,13 @@
   animation: fade-in var(--dur-sheet) var(--ease-out) both; }
 
 /* 로그인 배경만 자르고, 아래 과제 미리보기는 원본 비율을 유지한다. */
-@media (min-width: 768px) { .auth-art picture { display: block; height: 100%; mask-image: linear-gradient(transparent, black 15%); } }
+@media (min-width: 768px) { .auth-art picture { display: block; height: 100%; mask-image: var(--auth-mask-top); } }
 @media (max-width: 767px) {
   .auth-bg:has(.auth-art) { grid-template-rows: 1fr auto; }
   .auth-art { height: clamp(10rem, 28svh, 16rem); min-height: 0; }
-  .auth-art picture img { object-fit: cover; object-position: center 74%; mask-image: linear-gradient(transparent, black 15%, black 87%, transparent); }
+  .auth-art picture img { object-fit: cover; object-position: center 74%; mask-image: var(--auth-mask-vertical); }
   .auth-art .gate-showcase { display: none; }
-  .auth-art picture { display: block; height: 100%; mask-image: linear-gradient(to right, transparent, black 25%, black 75%, transparent); }
+  .auth-art picture { display: block; height: 100%; mask-image: var(--auth-mask-horizontal); }
 }
 
 /* ── 모션 줄이기: 아이콘 등장 · 기울기 · 그림 등장 없음(전역 스위치 외에 명시) ───────────────────────────── */
