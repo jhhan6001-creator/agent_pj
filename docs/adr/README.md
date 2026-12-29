@@ -58,3 +58,4 @@
 | [056 AX 알림 · 승인을 Slack DM 에서 처리](056-slack-dm-actions.md) | 시험 적용 |
 | [057 @AX 프로세스 도우미와 회사 절차 문서](057-process-helper-procedures.md) | 시험 적용 |
 | [058 드물게 보는 순간의 움직임 (ADR 050 보완)](058-rare-moment-motion.md) | 시험 적용 |
+| [059 주간보고 코파일럿: 기간별 근거와 개인 초안 분리](059-weekly-copilot-personal-draft.md) | 시험 적용 |

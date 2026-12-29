@@ -1,5 +1,14 @@
 # RD-AX Platform 변경 이력
 
+## 4.56.0 · Claude Code · 주간보고 개인 초안 · 제출 · 과제 연결 (Engine 4.13.0 과 함께)
+
+Engine 4.13.0, Connect 0.14.0. [ADR 059](adr/059-weekly-copilot-personal-draft.md).
+
+- `GET/PATCH /api/weekly/me/draft`: 본인 개인 초안. 판본이 다르면 409 와 바뀐 줄을 돌려준다.
+- `PUT /api/weekly/me` 의 `from_draft`: 확인한 초안을 같은 경로로 제출한다. 여러 과제를 한 번에 저장하고, 같은 값 반복 제출은 접수 시각을 바꾸지 않는다.
+- `PUT /api/admin/weekly/items/{id}` 의 `project_ids`, `GET /api/admin/weekly/setup`: 보고 과제 ↔ AX 과제 연결과 양식 · 담당 점검.
+- 새 표 `report_item_projects` · `weekly_personal_drafts` · `weekly_submitted_refs`. 기존 표 변경 없음.
+
 ## 4.55.0 · Claude Code · 모바일 2단계: AI 비서 가운데 · 탭 밀기 · 길게 누르기 빠른 메뉴 · 완료 보상
 
 Engine 4.12.0, Connect 0.14.0 유지. 서버 · DB 변경 없음. 근거는 「RD-AX 모바일 UI/UX 검토」 2단계(6 ~ 10번). 휴대폰(767px 이하) 화면만 바뀐다.
