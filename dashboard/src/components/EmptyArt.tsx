@@ -4,7 +4,7 @@
 //   한 그림에 두 가지 그림체가 섞여 뺐다(3D 아이콘은 40px 이상으로 홀로 서는 자리에만 쓴다, ADR 042).
 // 규격: viewBox 0 0 160 120 · 선 1.75 · round cap/join. 나타날 때 선이 그려지고 광점은 마지막에 켜진다(.art-draw).
 import { useState } from "react";
-import { BEAUTY_MED_BASE } from "../lib/beautyMedAssets";
+import { BEAUTY_MED_BASE, STUDIO_REV } from "../lib/beautyMedAssets";
 import type { ReactNode, SVGProps } from "react";
 
 // 4.12.3: 색은 테마 변수(design-tokens.css --illust-*, 9.11)
@@ -175,7 +175,7 @@ function studioArt(kind: EmptyArtKind) {
   return function StudioArt({ size = 128 }: ArtProps) {
     const [failed, setFailed] = useState(false);
     if (failed) return <LineArt size={size} />;
-    return <img src={`${BEAUTY_MED_BASE}/empty/empty_${kind}.webp`} alt={descriptions[kind]}
+    return <img src={`${BEAUTY_MED_BASE}/empty/empty_${kind}.webp${STUDIO_REV}`} alt={descriptions[kind]}
       width={size} height={size * 0.75} loading="lazy" decoding="async" onError={() => setFailed(true)}
       className="mx-auto block h-auto max-w-[45vw]" />;
   };
