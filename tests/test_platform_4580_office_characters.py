@@ -87,7 +87,7 @@ def test_only_blender_characters_remain():
     for gone in ("office-characters-v1", "office-bob", "office-wiggle", "ACCESSORY_LABEL", "PRESET_LABEL"):
         assert gone not in code, gone
     # 저장할 때 서버에 남아 있던 다른 값은 그대로 되돌려 보낸다
-    assert "{ ...old, [key]: value }" in form and "putUiPrefs({ preset, office_collapsed, agents })" in read("hooks/useUiPrefs.ts")
+    assert "{ ...old, [key]: value }" in form and "putUiPrefs({ preset, office_collapsed, office_lights_off, agents })" in read("hooks/useUiPrefs.ts")
 
 
 def test_missing_picture_stays_quiet():
