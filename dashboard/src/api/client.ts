@@ -163,7 +163,7 @@ export interface MadeBy { email: string; name: string; ai: boolean }
 /** 4.58.0: 화면은 색과 별명만 쓴다. 서버에는 예전의 테마(preset) · 소품 · 그림이 남아 있을 수 있어, 저장할 때 받은 값을 그대로 돌려보낸다 */
 export interface AgentLook { color?: string; nickname?: string }
 export interface UiPrefs {
-  preset: string; office_collapsed: boolean; /** 4.61.1 라이브 오피스의 불을 껐다 */ office_lights_off: boolean; agents: Record<string, AgentLook>; updated_at?: string;
+  preset: string; office_collapsed: boolean; /** 4.63.1 라이브 오피스의 불을 껐다 */ office_lights_off: boolean; agents: Record<string, AgentLook>; updated_at?: string;
 }
 // Platform 1.7.0: 연간(간트) 보기
 export interface AnnualRow {
@@ -362,6 +362,18 @@ export interface FwRun { id: string; board: string; source_id: string; status: "
     target: { status: string; code?: string; verification_badge?: string; flash_bytes?: number; ram_bytes?: number; flash_delta_bytes?: number | null;
       ram_delta_bytes?: number | null; memory_fits?: boolean; log_tail?: string; files?: Record<string, { name: string; sha256: string; bytes: number }> };
     bench: { status: string }; bundle?: { name: string; entries: string[] }; error?: string } }
+// Platform 4.63.0 (ADR 065): 보드 기록. 네 값은 서로 대신하지 않는다
+export type FlashProof = "ok" | "waiting" | "running" | "failed" | "unknown" | "stopped" | "none";
+export interface FlashKeep { start: string; end: string; label: string }
+export interface FlashHex { id: string; board: string; rev: string; mcu_part: string; name: string; sha256: string; bytes: number; status: "draft" | "approved" | "withdrawn"; note: string;
+  uploaded_by: string; uploaded_at: string; decided_by: string; decided_at: string; info: { start: string; end: string; used: number; pages: number; page: number } }
+export interface FlashJob { id: string; board: string; rev: string; basis: string; kind: "write" | "restore"; hex_id: string; device: string; hostname: string; state: "waiting" | "writing" | "verified" | "verify_failed" | "not_written" | "unknown" | "closed";
+  state_label: string; reason: string; unit_locked: boolean; requested_by: string; requested_at: string; finished_at: string; behavior: "" | "confirmed" | "failed"; behavior_note: string; behavior_by: string;
+  closed_note: string; hex_name: string; hex_sha256: string; pages: number; uid_tail: string; backup_sha256: string; checked_by: "" | "write" | "readback";
+  proofs: { file: FlashProof; allowed: FlashProof; verified: FlashProof; behavior: FlashProof } }
+export interface FlashPc { id: string; hostname: string; owner: string; online: boolean; allowed: boolean; ready: boolean }
+export interface FlashHome { enabled: boolean; can: { approve: boolean; manage: boolean }; supported: string[]; boards: { board: string; rev: string; basis: string; keep: FlashKeep[] }[];
+  hexes: FlashHex[]; jobs: FlashJob[]; pcs: FlashPc[] }
 export interface FwHome { boards: FwBoard[]; sources: FwSource[]; runs: FwRun[]; parts: string[]; functions: string[]; tools: Record<string, string>;
   part_memory?: Record<string, { flash_kb: number | null; ram_kb: number | null }> }
 // Platform 4.24.0: 회로 모듈 부품 추천. 4.30.0: 표에 적을 값(text) · 요구(need) · 덧붙일 말(note)이 따로 온다
@@ -1445,6 +1457,32 @@ export const api = {
     req<{ run: FwRun; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/fw/runs`, { source_id: sourceId }),
   fwRun: (projectId: string, runId: string) => req<FwRun>("GET", `/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}`),
   fwBundleUrl: (projectId: string, runId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}/bundle`,
+  // 4.63.0: 보드 기록
+  flashHome: (projectId: string) => load<FlashHome>(`/api/projects/${enc(projectId)}/fw/flash`, "boards", "hexes", "jobs", "pcs"),
+  setFlashBoard: (projectId: string, body: { board: string; rev: string; keep: FlashKeep[] }) => req("PUT", `/api/projects/${enc(projectId)}/fw/flash/boards`, body),
+  uploadFlashHex: async (projectId: string, file: File, board: string) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("board", board);
+    const headers: Record<string, string> = {};
+    if (devRole()) headers["X-Dev-Role"] = devRole();
+    const res = await fetch(`${API_BASE_URL}/api/projects/${enc(projectId)}/fw/flash/hex`, { method: "POST", credentials: "same-origin", headers, body: fd });
+    if (!res.ok) {
+      const raw = await res.text();
+      let msg = raw;
+      try { msg = JSON.parse(raw).detail || raw; } catch { /* 글 그대로 */ }
+      throw new Error(msg || `올리기 실패 (${res.status})`);
+    }
+    return res.json() as Promise<{ id: string; duplicate: boolean }>;
+  },
+  decideFlashHex: (projectId: string, id: string, approve: boolean, note = "") => req("POST", `/api/projects/${enc(projectId)}/fw/flash/hex/${enc(id)}/decision`, { approve, note }),
+  flashHexUrl: (projectId: string, id: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/flash/hex/${enc(id)}/file`,
+  requestFlash: (projectId: string, body: { hex_id?: string; restore_of?: string; device_id: string }) =>
+    req<{ id: string; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/fw/flash/jobs`, body),
+  flashJob: (projectId: string, id: string, act: "cancel" | "behavior" | "close" | "release", body: Record<string, unknown> = {}) =>
+    req("POST", `/api/projects/${enc(projectId)}/fw/flash/jobs/${enc(id)}/${act}`, body),
+  switchFlash: (enabled: boolean) => req("PUT", "/api/admin/fw-flash", { enabled }),
+  allowFlashPc: (deviceId: string, allowed: boolean) => req("PUT", `/api/admin/fw-flash/pcs/${enc(deviceId)}`, { allowed }),
   // 4.22.0: 설계함
   designBox: (projectId: string) => load<DesignBoxData>(`/api/projects/${enc(projectId)}/design-box`, "files", "pairs", "rules"),
   uploadDesignFile: async (projectId: string, file: File, kind: string, board: string, revision: string) => {

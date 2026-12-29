@@ -459,7 +459,7 @@ p, li, dd { text-wrap: pretty; }
 /* 4.61.0: 방 그림과 불 켠 구역. 불은 천천히 켜지고 꺼진다 */
 .office-room { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
 .office-lamp { opacity: 0; transition: opacity var(--dur-done) var(--ease-out); } .office-lamp[data-on] { opacity: 1; }
-/* 4.61.1: 낮 방 위에 밤 방을 겹친다. 밤만 서서히 바뀌고, 낮은 다 가려진 뒤에 빠진다(비치거나 흰 테가 남지 않게) */
+/* 4.63.1: 낮 방 위에 밤 방을 겹친다. 밤만 서서히 바뀌고, 낮은 다 가려진 뒤에 빠진다(비치거나 흰 테가 남지 않게) */
 .office-tone { position: absolute; inset: 0; pointer-events: none; visibility: hidden; transition: opacity var(--dur-done) var(--ease-out), visibility var(--dur-done) var(--ease-out); }
 .office-tone[data-on] { visibility: visible; transition: opacity var(--dur-done) var(--ease-out); }
 .office-tone[data-tone="night"] { animation: fade-in var(--dur-done) var(--ease-out); } /* 처음 끌 때 */

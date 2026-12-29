@@ -63,3 +63,4 @@
 | [061 AI 동작 이펙트: 상태에 묶인 큰 그림 하나](061-ai-motion-effects.md) | 시험 적용 |
 | [062 살아 있는 라이브 오피스: 사람마다 다른 진행표와 길 찾기](062-living-office.md) | 시험 적용 |
 | [063 라이브 오피스의 방: 캐릭터와 같은 빛으로 만든 그림과 구역 점등](063-office-room-art.md) | 시험 적용 |
+| [065 보드 기록: 승인한 HEX 를 보드가 꽂힌 PC 의 Connect 가 GD-Link 로 쓴다 (ADR 046 · 048 보완)](065-local-board-write.md) | 시험 적용 |

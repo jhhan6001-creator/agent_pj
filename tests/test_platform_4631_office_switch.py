@@ -1,4 +1,4 @@
-"""Platform 4.61.1: 라이브 오피스의 불을 끄고 켠다. 사람마다 저장하고 장면 안에서만 바뀐다 (ADR 063)."""
+"""Platform 4.63.1: 라이브 오피스의 불을 끄고 켠다. 사람마다 저장하고 장면 안에서만 바뀐다 (ADR 063)."""
 from pathlib import Path
 
 from core.ui_prefs import UiPrefsStore, clean_prefs

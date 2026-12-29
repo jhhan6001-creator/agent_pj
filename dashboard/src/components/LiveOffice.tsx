@@ -6,7 +6,7 @@
 //  4.30.0 (ADR 050): 이름은 일하는 캐릭터에만 단다(쉬는 캐릭터는 손을 대거나 고르면 나온다).
 //  4.58.0 (ADR 060): 캐릭터 10명은 Blender 그림이다. 자리를 옮기는 동안 걷고, 일하는 동안 움직이고, 통과 · 오류는 한 번 보인다.
 //  4.61.0 (ADR 063): 방은 캐릭터와 같은 빛으로 만든 Blender 그림이고, 일하는 구역에만 불이 켜진다(office/OfficeRoom).
-//  4.61.1 (ADR 063): 장면 오른쪽 위에서 방의 불을 끄고 켠다. 사람마다 저장하고, 장면 안에서만 바뀐다.
+//  4.63.1 (ADR 063): 장면 오른쪽 위에서 방의 불을 끄고 켠다. 사람마다 저장하고, 장면 안에서만 바뀐다.
 //  4.60.0 (ADR 062): 쉬는 동안에도 숨 쉬고 둘러보고 서로 이야기한다. 이동은 가구를 피해 걷는다(office/crew · floor · walk).
 //   구역 이름은 방 밖에 적고, 말풍선 · 피드 · 기록은 「AI 분석 흐름도」와 같은 말을 쓴다. 휴대폰은 말풍선이 상태만 말하고 기록은 아래 시트로 연다
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
