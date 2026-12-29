@@ -407,6 +407,11 @@ class Engine:
 
         self.graph = EngineeringGraphStore(settings.db_path)
         self.memory = ProjectMemory(settings, self.llm, self.bb, self.ax, self.graph)
+        # Engine 4.14.0: 과제 기준판. 승인한 값만 모든 직군 실행의 맥락 맨 앞에 잠금값으로 넣는다 (승인한 기준이 없으면 아무것도 넣지 않음)
+        from .baselines import BaselineStore
+
+        self.baselines = BaselineStore(settings.db_path, self.graph)
+        self.runner.baseline_fn = self.baseline_text
         # Engine 2.5: 실시간 의도 반영 + 개인별 '오늘 할 일 / 일정 비서'
         from .daily_assistant import DailyAssistant
         # Engine 2.6: 계정·접속 관제 + 로컬 DB/멀티모달 파이프라인 모니터링 + 저활용 영역 자동 진단
@@ -1259,6 +1264,11 @@ class Engine:
         if project.pending_human_gate:
             project.pending_human_gate.update(meta)
             self.bb.save_project(project)
+
+    def baseline_text(self, project_id: str) -> str:
+        """AI 실행에 넣을 승인된 과제 기준. 결과는 팀 전체가 보므로 팀장 전용 산출물이 연결된 항목은 누가 시켰든 뺀다."""
+        secret = {aid for aid, m in self.ops.artifact_meta(project_id).items() if m["visibility"] == "lead_only"}
+        return self.baselines.prompt_text(project_id, secret)
 
     def _shared_evidences(self, project_id: str) -> list[dict[str, Any]]:
         """Platform 1.21: 리서치 보고서가 참고할 팀 공유(Slack) 근거. 정정으로 대체된 이전 값은 뺀다."""

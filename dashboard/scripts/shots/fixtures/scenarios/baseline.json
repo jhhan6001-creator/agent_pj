@@ -1,0 +1,1953 @@
+{
+ "_": "합성 자료(Engine 4.14.0): 커넥터 위치를 옮긴 B판 작업안과 단가만 바꾼 A판 작업안. 실제 이름 · 부품 · 도면이 아니다",
+ "routes": [
+  {
+   "path": "^/api/projects/P-SYN-001/baselines$",
+   "body": {
+    "baselines": [
+     {
+      "id": "bsl_syn01",
+      "board": "충전 보드",
+      "board_rev": "B판",
+      "seq": 1,
+      "status": "draft",
+      "work_id": "W261220-80D114",
+      "parent_id": "bsl_syn02",
+      "reason": "J2를 케이스 개구에 맞춰 옮김",
+      "version": 2,
+      "created_by": "seojun.park@example.test",
+      "created_at": "2026-12-20T15:17:00+00:00",
+      "approved_by": "",
+      "approved_at": "",
+      "approve_note": "",
+      "name": "작업안 01"
+     },
+     {
+      "id": "bsl_syn03",
+      "board": "충전 보드",
+      "board_rev": "A판",
+      "seq": 2,
+      "status": "draft",
+      "work_id": "W261220-30DE7D",
+      "parent_id": "bsl_syn02",
+      "reason": "공급처 단가 인상",
+      "version": 2,
+      "created_by": "seojun.park@example.test",
+      "created_at": "2026-12-20T09:22:00+00:00",
+      "approved_by": "",
+      "approved_at": "",
+      "approve_note": "",
+      "name": "작업안 02"
+     },
+     {
+      "id": "bsl_syn02",
+      "board": "충전 보드",
+      "board_rev": "A판",
+      "seq": 1,
+      "status": "approved",
+      "work_id": "W261220-302144",
+      "parent_id": "",
+      "reason": "",
+      "version": 12,
+      "created_by": "seojun.park@example.test",
+      "created_at": "2026-12-18T18:55:00+00:00",
+      "approved_by": "doyun.kim@example.test",
+      "approved_at": "2026-12-20T03:27:00+00:00",
+      "approve_note": "",
+      "name": "기준판 01"
+     }
+    ],
+    "current": [
+     "bsl_syn02"
+    ],
+    "default_id": "bsl_syn01",
+    "loose": [
+     {
+      "type": "input",
+      "id": "inp_syn04",
+      "label": "test_log_2025.csv",
+      "kind": "test",
+      "board": "",
+      "created_at": "2026-12-18T15:57:00+00:00",
+      "created_by": "seojun.park@example.test",
+      "type_label": "입력자료"
+     },
+     {
+      "type": "design_file",
+      "id": "dsf_syn05",
+      "label": "H03 · top_case_H03.dxf",
+      "kind": "mech",
+      "board": "충전 보드 C",
+      "created_at": "2026-12-18T07:05:00+00:00",
+      "created_by": "seojun.park@example.test",
+      "type_label": "설계함"
+     }
+    ],
+    "loose_total": 2,
+    "kinds": {
+     "requirement": {
+      "label": "요구 · 동작 조건",
+      "fields": [
+       {
+        "key": "value",
+        "label": "값",
+        "unit": "",
+        "number": false
+       },
+       {
+        "key": "tolerance",
+        "label": "허용 범위",
+        "unit": "",
+        "number": false
+       },
+       {
+        "key": "condition",
+        "label": "조건",
+        "unit": "",
+        "number": false
+       }
+      ],
+      "aspects": [
+       "behavior"
+      ]
+     },
+     "signal": {
+      "label": "핀 · 신호",
+      "fields": [
+       {
+        "key": "pin",
+        "label": "핀",
+        "unit": "",
+        "number": false
+       },
+       {
+        "key": "function",
+        "label": "기능",
+        "unit": "",
+        "number": false
+       },
+       {
+        "key": "active_level",
+        "label": "활성 극성",
+        "unit": "",
+        "number": false
+       },
+       {
+        "key": "initial",
+        "label": "초기 상태",
+        "unit": "",
+        "number": false
+       }
+      ],
+      "aspects": [
+       "signal"
+      ]
+     },
+     "part": {
+      "label": "부품",
+      "fields": [
+       {
+        "key": "mpn",
+        "label": "품번",
+        "unit": "",
+        "number": false
+       },
+       {
+        "key": "rating",
+        "label": "정격",
+        "unit": "",
+        "number": false
+       },
+       {
+        "key": "footprint",
+        "label": "풋프린트",
+        "unit": "",
+        "number": false
+       },
+       {
+        "key": "x_mm",
+        "label": "X 좌표",
+        "unit": "mm",
+        "number": true
+       },
+       {
+        "key": "y_mm",
+        "label": "Y 좌표",
+        "unit": "mm",
+        "number": true
+       },
+       {
+        "key": "rotation_deg",
+        "label": "회전",
+        "unit": "°",
+        "number": true
+       },
+       {
+        "key": "side",
+        "label": "부품면",
+        "unit": "",
+        "number": false
+       },
+       {
+        "key": "height_mm",
+        "label": "높이",
+        "unit": "mm",
+        "number": true
+       },
+       {
+        "key": "unit_price",
+        "label": "단가",
+        "unit": "원",
+        "number": true
+       },
+       {
+        "key": "supplier",
+        "label": "공급처",
+        "unit": "",
+        "number": false
+       }
+      ],
+      "aspects": [
+       "part",
+       "place",
+       "size",
+       "price"
+      ]
+     },
+     "board": {
+      "label": "기판 · 회로 파일",
+      "fields": [],
+      "aspects": [
+       "signal",
+       "part",
+       "place",
+       "size"
+      ]
+     },
+     "mech": {
+      "label": "기구 파일",
+      "fields": [
+       {
+        "key": "dimension",
+        "label": "주요 치수",
+        "unit": "",
+        "number": false
+       }
+      ],
+      "aspects": [
+       "place",
+       "size"
+      ]
+     },
+     "firmware": {
+      "label": "펌웨어",
+      "fields": [],
+      "aspects": [
+       "code"
+      ]
+     },
+     "test": {
+      "label": "시험",
+      "fields": [
+       {
+        "key": "criteria",
+        "label": "합격 기준",
+        "unit": "",
+        "number": false
+       }
+      ],
+      "aspects": [
+       "result"
+      ]
+     },
+     "doc": {
+      "label": "도면 · 조립 문서",
+      "fields": [],
+      "aspects": [
+       "content"
+      ]
+     },
+     "cost": {
+      "label": "견적 · 구매",
+      "fields": [
+       {
+        "key": "amount",
+        "label": "금액",
+        "unit": "원",
+        "number": true
+       },
+       {
+        "key": "qty",
+        "label": "수량",
+        "unit": "",
+        "number": true
+       }
+      ],
+      "aspects": [
+       "price"
+      ]
+     },
+     "record": {
+      "label": "회의 · 참고 기록",
+      "fields": [],
+      "aspects": [
+       "content"
+      ]
+     }
+    },
+    "aspects": {
+     "behavior": "동작 · 시간",
+     "signal": "핀 · 극성",
+     "part": "품번 · 정격",
+     "place": "위치",
+     "size": "형상 · 높이",
+     "price": "단가 · 금액",
+     "code": "펌웨어 내용",
+     "result": "시험 결과",
+     "content": "문서 내용"
+    }
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/baselines/bsl_syn01$",
+   "body": {
+    "baseline": {
+     "id": "bsl_syn01",
+     "board": "충전 보드",
+     "board_rev": "B판",
+     "seq": 1,
+     "status": "draft",
+     "work_id": "W261220-80D114",
+     "parent_id": "bsl_syn02",
+     "reason": "J2를 케이스 개구에 맞춰 옮김",
+     "version": 2,
+     "created_by": "seojun.park@example.test",
+     "created_at": "2026-12-20T15:17:00+00:00",
+     "approved_by": "",
+     "approved_at": "",
+     "approve_note": "",
+     "name": "작업안 01"
+    },
+    "parent": {
+     "id": "bsl_syn02",
+     "board": "충전 보드",
+     "board_rev": "A판",
+     "seq": 1,
+     "status": "approved",
+     "work_id": "W261220-302144",
+     "parent_id": "",
+     "reason": "",
+     "version": 12,
+     "created_by": "seojun.park@example.test",
+     "created_at": "2026-12-18T18:55:00+00:00",
+     "approved_by": "doyun.kim@example.test",
+     "approved_at": "2026-12-20T03:27:00+00:00",
+     "approve_note": "",
+     "name": "기준판 01"
+    },
+    "fingerprint": "0d3ba73604d1d68aa3617cd2",
+    "parent_newer": null,
+    "readers": [],
+    "access": {
+     "edit": true,
+     "approve": true,
+     "private": false
+    },
+    "items": [
+     {
+      "key": "R03",
+      "kind": "requirement",
+      "title": "LED 점등 시간",
+      "hidden": false,
+      "fields": {
+       "value": "3초",
+       "tolerance": "±0.1초"
+      },
+      "evidence": "요구사항서 2쪽 표 1",
+      "print": "058b43be066f013db28e175d",
+      "values": [
+       {
+        "label": "값",
+        "value": "3초",
+        "unit": ""
+       },
+       {
+        "label": "허용 범위",
+        "value": "±0.1초",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "다른 항목이 바뀌어도 다시 확인하지 않음",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-18T21:52:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "LED1",
+      "kind": "signal",
+      "title": "LED1 출력",
+      "hidden": false,
+      "fields": {
+       "pin": "PA5",
+       "active_level": "High"
+      },
+      "evidence": "",
+      "print": "bc6037ed13d23c9fcc818d04",
+      "values": [
+       {
+        "label": "핀",
+        "value": "PA5",
+        "unit": ""
+       },
+       {
+        "label": "활성 극성",
+        "value": "High",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "부품: 품번 · 정격",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T00:50:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "J2",
+      "kind": "part",
+      "title": "J2 전원 커넥터",
+      "hidden": false,
+      "fields": {
+       "mpn": "SYN-J2-04",
+       "x_mm": "13.2",
+       "y_mm": "4",
+       "height_mm": "6.2",
+       "unit_price": "1200"
+      },
+      "evidence": "",
+      "print": "f3624a133f2f7c7a548bfe14",
+      "values": [
+       {
+        "label": "품번",
+        "value": "SYN-J2-04",
+        "unit": ""
+       },
+       {
+        "label": "X 좌표",
+        "value": "13.2",
+        "unit": "mm"
+       },
+       {
+        "label": "Y 좌표",
+        "value": "4",
+        "unit": "mm"
+       },
+       {
+        "label": "높이",
+        "value": "6.2",
+        "unit": "mm"
+       },
+       {
+        "label": "단가",
+        "value": "1200",
+        "unit": "원"
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "다른 항목이 바뀌어도 다시 확인하지 않음",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-20T18:15:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "보드",
+      "kind": "board",
+      "title": "충전 보드 외형",
+      "hidden": false,
+      "fields": {},
+      "evidence": "",
+      "print": "bbeccb75628b38662a650510",
+      "values": [],
+      "source": {
+       "type": "design_file",
+       "id": "dsf_syn06",
+       "label": "C02 · charge_board_C02.dxf",
+       "created_at": "2026-12-18T01:10:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "설계함",
+       "missing": false
+      },
+      "newer": null,
+      "deps": [
+       {
+        "kind": "signal",
+        "keys": [],
+        "aspects": [
+         "signal"
+        ]
+       },
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part",
+         "place",
+         "size"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "핀 · 신호: 핀 · 극성 / 부품: 품번 · 정격, 위치, 형상 · 높이",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T06:45:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "케이스",
+      "kind": "mech",
+      "title": "상판 케이스",
+      "hidden": false,
+      "fields": {
+       "dimension": "J2 개구 9.0 x 4.5 mm"
+      },
+      "evidence": "",
+      "print": "1a64b4940a4dde89ac00dd83",
+      "values": [
+       {
+        "label": "주요 치수",
+        "value": "J2 개구 9.0 x 4.5 mm",
+        "unit": ""
+       }
+      ],
+      "source": {
+       "type": "design_file",
+       "id": "dsf_syn07",
+       "label": "H02 · top_case_H02.dxf",
+       "created_at": "2026-12-18T04:07:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "설계함",
+       "missing": false
+      },
+      "newer": {
+       "type": "design_file",
+       "id": "dsf_syn05",
+       "label": "H03 · top_case_H03.dxf",
+       "created_at": "2026-12-18T07:05:00+00:00",
+       "created_by": "seojun.park@example.test"
+      },
+      "deps": [
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part",
+         "place",
+         "size"
+        ]
+       },
+       {
+        "kind": "board",
+        "keys": [],
+        "aspects": [
+         "place",
+         "size"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "부품: 품번 · 정격, 위치, 형상 · 높이 / 기판 · 회로 파일: 위치, 형상 · 높이",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T09:42:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "FW",
+      "kind": "firmware",
+      "title": "버튼 펌웨어",
+      "hidden": false,
+      "fields": {},
+      "evidence": "",
+      "print": "76febce91620d244839f588f",
+      "values": [],
+      "source": {
+       "type": "input",
+       "id": "inp_syn08",
+       "label": "button_fw_0.3.1.txt",
+       "created_at": "2026-12-18T10:02:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "입력자료",
+       "missing": false
+      },
+      "newer": null,
+      "deps": [
+       {
+        "kind": "requirement",
+        "keys": [],
+        "aspects": [
+         "behavior"
+        ]
+       },
+       {
+        "kind": "signal",
+        "keys": [],
+        "aspects": [
+         "signal"
+        ]
+       },
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "요구 · 동작 조건: 동작 · 시간 / 핀 · 신호: 핀 · 극성 / 부품: 품번 · 정격",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T12:40:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "T01",
+      "kind": "test",
+      "title": "점등 시간 시험",
+      "hidden": false,
+      "fields": {
+       "criteria": "2.9 ~ 3.1초"
+      },
+      "evidence": "",
+      "print": "1e42aec800784c7b8ce0e5a8",
+      "values": [
+       {
+        "label": "합격 기준",
+        "value": "2.9 ~ 3.1초",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [
+       {
+        "kind": "requirement",
+        "keys": [],
+        "aspects": [
+         "behavior"
+        ]
+       },
+       {
+        "kind": "signal",
+        "keys": [],
+        "aspects": [
+         "signal"
+        ]
+       },
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part"
+        ]
+       },
+       {
+        "kind": "firmware",
+        "keys": [],
+        "aspects": [
+         "code"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "요구 · 동작 조건: 동작 · 시간 / 핀 · 신호: 핀 · 극성 / 부품: 품번 · 정격 / 펌웨어: 펌웨어 내용",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T15:37:00+00:00",
+      "verified": {
+       "state": "other_rev",
+       "email": "sumin.lee@example.test",
+       "note": "시제품 1대 3회 측정",
+       "at": "2026-12-20T00:30:00+00:00",
+       "board_rev": "A판"
+      }
+     },
+     {
+      "key": "조립도",
+      "kind": "doc",
+      "title": "조립 도면",
+      "hidden": false,
+      "fields": {},
+      "evidence": "",
+      "print": "4bf5ce57d05793afe86faa53",
+      "values": [],
+      "source": {
+       "type": "input",
+       "id": "inp_syn09",
+       "label": "assembly_02.txt",
+       "created_at": "2026-12-18T13:00:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "입력자료",
+       "missing": false
+      },
+      "newer": null,
+      "deps": [],
+      "deps_ok": false,
+      "deps_by": "",
+      "deps_text": "부품: 품번 · 정격, 위치, 형상 · 높이 / 기판 · 회로 파일: 품번 · 정격, 위치, 형상 · 높이 / 기구 파일: 위치, 형상 · 높이",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T18:35:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "견적",
+      "kind": "cost",
+      "title": "시제품 견적",
+      "hidden": false,
+      "fields": {
+       "amount": "310000",
+       "qty": "5"
+      },
+      "evidence": "",
+      "print": "0448356e4f7cb9a96dce8a8c",
+      "values": [
+       {
+        "label": "금액",
+        "value": "310000",
+        "unit": "원"
+       },
+       {
+        "label": "수량",
+        "value": "5",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part",
+         "price"
+        ]
+       },
+       {
+        "kind": "cost",
+        "keys": [],
+        "aspects": [
+         "price"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "부품: 품번 · 정격, 단가 · 금액 / 견적 · 구매: 단가 · 금액",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T21:32:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     }
+    ],
+    "changes": [
+     {
+      "key": "J2",
+      "title": "J2 전원 커넥터",
+      "kind": "part",
+      "change": "changed",
+      "rows": [
+       {
+        "label": "X 좌표",
+        "before": "12",
+        "after": "13.2",
+        "unit": "mm"
+       }
+      ],
+      "aspects": [
+       "place"
+      ],
+      "text": "X 좌표 12 mm → 13.2 mm"
+     }
+    ],
+    "impact": {
+     "recheck": [
+      {
+       "key": "케이스",
+       "title": "상판 케이스",
+       "kind": "mech",
+       "token": "1ea4e70e2c5666678ae52e6c",
+       "done": null,
+       "changed": false,
+       "causes": [
+        {
+         "key": "J2",
+         "title": "J2 전원 커넥터",
+         "aspects": [
+          "place"
+         ],
+         "hop": 1
+        }
+       ]
+      },
+      {
+       "key": "보드",
+       "title": "충전 보드 외형",
+       "kind": "board",
+       "token": "bf3af6d280dbe214f37ed220",
+       "done": {
+        "email": "sumin.lee@example.test",
+        "note": "개구 여유 0.6 mm로 그대로 사용",
+        "at": "2026-12-20T21:12:00+00:00"
+       },
+       "changed": false,
+       "causes": [
+        {
+         "key": "J2",
+         "title": "J2 전원 커넥터",
+         "aspects": [
+          "place"
+         ],
+         "hop": 1
+        }
+       ]
+      }
+     ],
+     "unknown": [
+      {
+       "key": "조립도",
+       "title": "조립 도면",
+       "kind": "doc",
+       "changed": false,
+       "blind": [
+        "J2 전원 커넥터"
+       ],
+       "maybe": [
+        "J2 전원 커넥터"
+       ],
+       "hints": [],
+       "reviewed": false
+      }
+     ],
+     "keep": [
+      {
+       "key": "R03",
+       "title": "LED 점등 시간",
+       "kind": "requirement",
+       "changed": false
+      },
+      {
+       "key": "LED1",
+       "title": "LED1 출력",
+       "kind": "signal",
+       "changed": false
+      },
+      {
+       "key": "FW",
+       "title": "버튼 펌웨어",
+       "kind": "firmware",
+       "changed": false
+      },
+      {
+       "key": "T01",
+       "title": "점등 시간 시험",
+       "kind": "test",
+       "changed": false
+      },
+      {
+       "key": "견적",
+       "title": "시제품 견적",
+       "kind": "cost",
+       "changed": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/baselines/bsl_syn03$",
+   "body": {
+    "baseline": {
+     "id": "bsl_syn03",
+     "board": "충전 보드",
+     "board_rev": "A판",
+     "seq": 2,
+     "status": "draft",
+     "work_id": "W261220-30DE7D",
+     "parent_id": "bsl_syn02",
+     "reason": "공급처 단가 인상",
+     "version": 2,
+     "created_by": "seojun.park@example.test",
+     "created_at": "2026-12-20T09:22:00+00:00",
+     "approved_by": "",
+     "approved_at": "",
+     "approve_note": "",
+     "name": "작업안 02"
+    },
+    "parent": {
+     "id": "bsl_syn02",
+     "board": "충전 보드",
+     "board_rev": "A판",
+     "seq": 1,
+     "status": "approved",
+     "work_id": "W261220-302144",
+     "parent_id": "",
+     "reason": "",
+     "version": 12,
+     "created_by": "seojun.park@example.test",
+     "created_at": "2026-12-18T18:55:00+00:00",
+     "approved_by": "doyun.kim@example.test",
+     "approved_at": "2026-12-20T03:27:00+00:00",
+     "approve_note": "",
+     "name": "기준판 01"
+    },
+    "fingerprint": "5607e988043bc4295f2eab66",
+    "parent_newer": null,
+    "readers": [],
+    "access": {
+     "edit": true,
+     "approve": true,
+     "private": false
+    },
+    "items": [
+     {
+      "key": "R03",
+      "kind": "requirement",
+      "title": "LED 점등 시간",
+      "hidden": false,
+      "fields": {
+       "value": "3초",
+       "tolerance": "±0.1초"
+      },
+      "evidence": "요구사항서 2쪽 표 1",
+      "print": "058b43be066f013db28e175d",
+      "values": [
+       {
+        "label": "값",
+        "value": "3초",
+        "unit": ""
+       },
+       {
+        "label": "허용 범위",
+        "value": "±0.1초",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "다른 항목이 바뀌어도 다시 확인하지 않음",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-18T21:52:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "LED1",
+      "kind": "signal",
+      "title": "LED1 출력",
+      "hidden": false,
+      "fields": {
+       "pin": "PA5",
+       "active_level": "High"
+      },
+      "evidence": "",
+      "print": "bc6037ed13d23c9fcc818d04",
+      "values": [
+       {
+        "label": "핀",
+        "value": "PA5",
+        "unit": ""
+       },
+       {
+        "label": "활성 극성",
+        "value": "High",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "부품: 품번 · 정격",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T00:50:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "J2",
+      "kind": "part",
+      "title": "J2 전원 커넥터",
+      "hidden": false,
+      "fields": {
+       "mpn": "SYN-J2-04",
+       "x_mm": "12",
+       "y_mm": "4",
+       "height_mm": "6.2",
+       "unit_price": "1350"
+      },
+      "evidence": "",
+      "print": "dd98be24cef3ea821a5c05fe",
+      "values": [
+       {
+        "label": "품번",
+        "value": "SYN-J2-04",
+        "unit": ""
+       },
+       {
+        "label": "X 좌표",
+        "value": "12",
+        "unit": "mm"
+       },
+       {
+        "label": "Y 좌표",
+        "value": "4",
+        "unit": "mm"
+       },
+       {
+        "label": "높이",
+        "value": "6.2",
+        "unit": "mm"
+       },
+       {
+        "label": "단가",
+        "value": "1350",
+        "unit": "원"
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "다른 항목이 바뀌어도 다시 확인하지 않음",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-20T12:20:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "보드",
+      "kind": "board",
+      "title": "충전 보드 외형",
+      "hidden": false,
+      "fields": {},
+      "evidence": "",
+      "print": "bbeccb75628b38662a650510",
+      "values": [],
+      "source": {
+       "type": "design_file",
+       "id": "dsf_syn06",
+       "label": "C02 · charge_board_C02.dxf",
+       "created_at": "2026-12-18T01:10:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "설계함",
+       "missing": false
+      },
+      "newer": null,
+      "deps": [
+       {
+        "kind": "signal",
+        "keys": [],
+        "aspects": [
+         "signal"
+        ]
+       },
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part",
+         "place",
+         "size"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "핀 · 신호: 핀 · 극성 / 부품: 품번 · 정격, 위치, 형상 · 높이",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T06:45:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "케이스",
+      "kind": "mech",
+      "title": "상판 케이스",
+      "hidden": false,
+      "fields": {
+       "dimension": "J2 개구 9.0 x 4.5 mm"
+      },
+      "evidence": "",
+      "print": "1a64b4940a4dde89ac00dd83",
+      "values": [
+       {
+        "label": "주요 치수",
+        "value": "J2 개구 9.0 x 4.5 mm",
+        "unit": ""
+       }
+      ],
+      "source": {
+       "type": "design_file",
+       "id": "dsf_syn07",
+       "label": "H02 · top_case_H02.dxf",
+       "created_at": "2026-12-18T04:07:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "설계함",
+       "missing": false
+      },
+      "newer": {
+       "type": "design_file",
+       "id": "dsf_syn05",
+       "label": "H03 · top_case_H03.dxf",
+       "created_at": "2026-12-18T07:05:00+00:00",
+       "created_by": "seojun.park@example.test"
+      },
+      "deps": [
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part",
+         "place",
+         "size"
+        ]
+       },
+       {
+        "kind": "board",
+        "keys": [],
+        "aspects": [
+         "place",
+         "size"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "부품: 품번 · 정격, 위치, 형상 · 높이 / 기판 · 회로 파일: 위치, 형상 · 높이",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T09:42:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "FW",
+      "kind": "firmware",
+      "title": "버튼 펌웨어",
+      "hidden": false,
+      "fields": {},
+      "evidence": "",
+      "print": "76febce91620d244839f588f",
+      "values": [],
+      "source": {
+       "type": "input",
+       "id": "inp_syn08",
+       "label": "button_fw_0.3.1.txt",
+       "created_at": "2026-12-18T10:02:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "입력자료",
+       "missing": false
+      },
+      "newer": null,
+      "deps": [
+       {
+        "kind": "requirement",
+        "keys": [],
+        "aspects": [
+         "behavior"
+        ]
+       },
+       {
+        "kind": "signal",
+        "keys": [],
+        "aspects": [
+         "signal"
+        ]
+       },
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "요구 · 동작 조건: 동작 · 시간 / 핀 · 신호: 핀 · 극성 / 부품: 품번 · 정격",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T12:40:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "T01",
+      "kind": "test",
+      "title": "점등 시간 시험",
+      "hidden": false,
+      "fields": {
+       "criteria": "2.9 ~ 3.1초"
+      },
+      "evidence": "",
+      "print": "1e42aec800784c7b8ce0e5a8",
+      "values": [
+       {
+        "label": "합격 기준",
+        "value": "2.9 ~ 3.1초",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [
+       {
+        "kind": "requirement",
+        "keys": [],
+        "aspects": [
+         "behavior"
+        ]
+       },
+       {
+        "kind": "signal",
+        "keys": [],
+        "aspects": [
+         "signal"
+        ]
+       },
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part"
+        ]
+       },
+       {
+        "kind": "firmware",
+        "keys": [],
+        "aspects": [
+         "code"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "요구 · 동작 조건: 동작 · 시간 / 핀 · 신호: 핀 · 극성 / 부품: 품번 · 정격 / 펌웨어: 펌웨어 내용",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T15:37:00+00:00",
+      "verified": {
+       "state": "ok",
+       "email": "sumin.lee@example.test",
+       "note": "시제품 1대 3회 측정",
+       "at": "2026-12-20T00:30:00+00:00",
+       "board_rev": "A판"
+      }
+     },
+     {
+      "key": "조립도",
+      "kind": "doc",
+      "title": "조립 도면",
+      "hidden": false,
+      "fields": {},
+      "evidence": "",
+      "print": "4bf5ce57d05793afe86faa53",
+      "values": [],
+      "source": {
+       "type": "input",
+       "id": "inp_syn09",
+       "label": "assembly_02.txt",
+       "created_at": "2026-12-18T13:00:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "입력자료",
+       "missing": false
+      },
+      "newer": null,
+      "deps": [],
+      "deps_ok": false,
+      "deps_by": "",
+      "deps_text": "부품: 품번 · 정격, 위치, 형상 · 높이 / 기판 · 회로 파일: 품번 · 정격, 위치, 형상 · 높이 / 기구 파일: 위치, 형상 · 높이",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T18:35:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "견적",
+      "kind": "cost",
+      "title": "시제품 견적",
+      "hidden": false,
+      "fields": {
+       "amount": "310000",
+       "qty": "5"
+      },
+      "evidence": "",
+      "print": "0448356e4f7cb9a96dce8a8c",
+      "values": [
+       {
+        "label": "금액",
+        "value": "310000",
+        "unit": "원"
+       },
+       {
+        "label": "수량",
+        "value": "5",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part",
+         "price"
+        ]
+       },
+       {
+        "kind": "cost",
+        "keys": [],
+        "aspects": [
+         "price"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "부품: 품번 · 정격, 단가 · 금액 / 견적 · 구매: 단가 · 금액",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T21:32:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     }
+    ],
+    "changes": [
+     {
+      "key": "J2",
+      "title": "J2 전원 커넥터",
+      "kind": "part",
+      "change": "changed",
+      "rows": [
+       {
+        "label": "단가",
+        "before": "1200",
+        "after": "1350",
+        "unit": "원"
+       }
+      ],
+      "aspects": [
+       "price"
+      ],
+      "text": "단가 1200 원 → 1350 원"
+     }
+    ],
+    "impact": {
+     "recheck": [
+      {
+       "key": "견적",
+       "title": "시제품 견적",
+       "kind": "cost",
+       "token": "37678dc81e0a0a7c6e60de33",
+       "done": null,
+       "changed": false,
+       "causes": [
+        {
+         "key": "J2",
+         "title": "J2 전원 커넥터",
+         "aspects": [
+          "price"
+         ],
+         "hop": 1
+        }
+       ]
+      }
+     ],
+     "unknown": [
+      {
+       "key": "조립도",
+       "title": "조립 도면",
+       "kind": "doc",
+       "changed": false,
+       "blind": [
+        "J2 전원 커넥터"
+       ],
+       "maybe": [],
+       "hints": [],
+       "reviewed": false
+      }
+     ],
+     "keep": [
+      {
+       "key": "R03",
+       "title": "LED 점등 시간",
+       "kind": "requirement",
+       "changed": false
+      },
+      {
+       "key": "LED1",
+       "title": "LED1 출력",
+       "kind": "signal",
+       "changed": false
+      },
+      {
+       "key": "보드",
+       "title": "충전 보드 외형",
+       "kind": "board",
+       "changed": false
+      },
+      {
+       "key": "케이스",
+       "title": "상판 케이스",
+       "kind": "mech",
+       "changed": false
+      },
+      {
+       "key": "FW",
+       "title": "버튼 펌웨어",
+       "kind": "firmware",
+       "changed": false
+      },
+      {
+       "key": "T01",
+       "title": "점등 시간 시험",
+       "kind": "test",
+       "changed": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/baselines/bsl_syn02$",
+   "body": {
+    "baseline": {
+     "id": "bsl_syn02",
+     "board": "충전 보드",
+     "board_rev": "A판",
+     "seq": 1,
+     "status": "approved",
+     "work_id": "W261220-302144",
+     "parent_id": "",
+     "reason": "",
+     "version": 12,
+     "created_by": "seojun.park@example.test",
+     "created_at": "2026-12-18T18:55:00+00:00",
+     "approved_by": "doyun.kim@example.test",
+     "approved_at": "2026-12-20T03:27:00+00:00",
+     "approve_note": "",
+     "name": "기준판 01"
+    },
+    "parent": null,
+    "fingerprint": "ad6b581ecff8ae2aee688c60",
+    "parent_newer": null,
+    "readers": [
+     {
+      "email": "sumin.lee@example.test",
+      "at": "2026-12-20T06:25:00+00:00"
+     }
+    ],
+    "access": {
+     "edit": true,
+     "approve": true,
+     "private": false
+    },
+    "items": [
+     {
+      "key": "R03",
+      "kind": "requirement",
+      "title": "LED 점등 시간",
+      "hidden": false,
+      "fields": {
+       "value": "3초",
+       "tolerance": "±0.1초"
+      },
+      "evidence": "요구사항서 2쪽 표 1",
+      "print": "058b43be066f013db28e175d",
+      "values": [
+       {
+        "label": "값",
+        "value": "3초",
+        "unit": ""
+       },
+       {
+        "label": "허용 범위",
+        "value": "±0.1초",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "다른 항목이 바뀌어도 다시 확인하지 않음",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-18T21:52:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "LED1",
+      "kind": "signal",
+      "title": "LED1 출력",
+      "hidden": false,
+      "fields": {
+       "pin": "PA5",
+       "active_level": "High"
+      },
+      "evidence": "",
+      "print": "bc6037ed13d23c9fcc818d04",
+      "values": [
+       {
+        "label": "핀",
+        "value": "PA5",
+        "unit": ""
+       },
+       {
+        "label": "활성 극성",
+        "value": "High",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "부품: 품번 · 정격",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T00:50:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "J2",
+      "kind": "part",
+      "title": "J2 전원 커넥터",
+      "hidden": false,
+      "fields": {
+       "mpn": "SYN-J2-04",
+       "x_mm": "12",
+       "y_mm": "4",
+       "height_mm": "6.2",
+       "unit_price": "1200"
+      },
+      "evidence": "",
+      "print": "d4a160eea89c5a4b7c9e2988",
+      "values": [
+       {
+        "label": "품번",
+        "value": "SYN-J2-04",
+        "unit": ""
+       },
+       {
+        "label": "X 좌표",
+        "value": "12",
+        "unit": "mm"
+       },
+       {
+        "label": "Y 좌표",
+        "value": "4",
+        "unit": "mm"
+       },
+       {
+        "label": "높이",
+        "value": "6.2",
+        "unit": "mm"
+       },
+       {
+        "label": "단가",
+        "value": "1200",
+        "unit": "원"
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "다른 항목이 바뀌어도 다시 확인하지 않음",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T03:47:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "보드",
+      "kind": "board",
+      "title": "충전 보드 외형",
+      "hidden": false,
+      "fields": {},
+      "evidence": "",
+      "print": "bbeccb75628b38662a650510",
+      "values": [],
+      "source": {
+       "type": "design_file",
+       "id": "dsf_syn06",
+       "label": "C02 · charge_board_C02.dxf",
+       "created_at": "2026-12-18T01:10:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "설계함",
+       "missing": false
+      },
+      "newer": null,
+      "deps": [
+       {
+        "kind": "signal",
+        "keys": [],
+        "aspects": [
+         "signal"
+        ]
+       },
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part",
+         "place",
+         "size"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "핀 · 신호: 핀 · 극성 / 부품: 품번 · 정격, 위치, 형상 · 높이",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T06:45:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "케이스",
+      "kind": "mech",
+      "title": "상판 케이스",
+      "hidden": false,
+      "fields": {
+       "dimension": "J2 개구 9.0 x 4.5 mm"
+      },
+      "evidence": "",
+      "print": "1a64b4940a4dde89ac00dd83",
+      "values": [
+       {
+        "label": "주요 치수",
+        "value": "J2 개구 9.0 x 4.5 mm",
+        "unit": ""
+       }
+      ],
+      "source": {
+       "type": "design_file",
+       "id": "dsf_syn07",
+       "label": "H02 · top_case_H02.dxf",
+       "created_at": "2026-12-18T04:07:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "설계함",
+       "missing": false
+      },
+      "newer": {
+       "type": "design_file",
+       "id": "dsf_syn05",
+       "label": "H03 · top_case_H03.dxf",
+       "created_at": "2026-12-18T07:05:00+00:00",
+       "created_by": "seojun.park@example.test"
+      },
+      "deps": [
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part",
+         "place",
+         "size"
+        ]
+       },
+       {
+        "kind": "board",
+        "keys": [],
+        "aspects": [
+         "place",
+         "size"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "부품: 품번 · 정격, 위치, 형상 · 높이 / 기판 · 회로 파일: 위치, 형상 · 높이",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T09:42:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "FW",
+      "kind": "firmware",
+      "title": "버튼 펌웨어",
+      "hidden": false,
+      "fields": {},
+      "evidence": "",
+      "print": "76febce91620d244839f588f",
+      "values": [],
+      "source": {
+       "type": "input",
+       "id": "inp_syn08",
+       "label": "button_fw_0.3.1.txt",
+       "created_at": "2026-12-18T10:02:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "입력자료",
+       "missing": false
+      },
+      "newer": null,
+      "deps": [
+       {
+        "kind": "requirement",
+        "keys": [],
+        "aspects": [
+         "behavior"
+        ]
+       },
+       {
+        "kind": "signal",
+        "keys": [],
+        "aspects": [
+         "signal"
+        ]
+       },
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "요구 · 동작 조건: 동작 · 시간 / 핀 · 신호: 핀 · 극성 / 부품: 품번 · 정격",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T12:40:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "T01",
+      "kind": "test",
+      "title": "점등 시간 시험",
+      "hidden": false,
+      "fields": {
+       "criteria": "2.9 ~ 3.1초"
+      },
+      "evidence": "",
+      "print": "1e42aec800784c7b8ce0e5a8",
+      "values": [
+       {
+        "label": "합격 기준",
+        "value": "2.9 ~ 3.1초",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [
+       {
+        "kind": "requirement",
+        "keys": [],
+        "aspects": [
+         "behavior"
+        ]
+       },
+       {
+        "kind": "signal",
+        "keys": [],
+        "aspects": [
+         "signal"
+        ]
+       },
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part"
+        ]
+       },
+       {
+        "kind": "firmware",
+        "keys": [],
+        "aspects": [
+         "code"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "요구 · 동작 조건: 동작 · 시간 / 핀 · 신호: 핀 · 극성 / 부품: 품번 · 정격 / 펌웨어: 펌웨어 내용",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T15:37:00+00:00",
+      "verified": {
+       "state": "ok",
+       "email": "sumin.lee@example.test",
+       "note": "시제품 1대 3회 측정",
+       "at": "2026-12-20T00:30:00+00:00",
+       "board_rev": "A판"
+      }
+     },
+     {
+      "key": "조립도",
+      "kind": "doc",
+      "title": "조립 도면",
+      "hidden": false,
+      "fields": {},
+      "evidence": "",
+      "print": "4bf5ce57d05793afe86faa53",
+      "values": [],
+      "source": {
+       "type": "input",
+       "id": "inp_syn09",
+       "label": "assembly_02.txt",
+       "created_at": "2026-12-18T13:00:00+00:00",
+       "created_by": "seojun.park@example.test",
+       "type_label": "입력자료",
+       "missing": false
+      },
+      "newer": null,
+      "deps": [],
+      "deps_ok": false,
+      "deps_by": "",
+      "deps_text": "부품: 품번 · 정격, 위치, 형상 · 높이 / 기판 · 회로 파일: 품번 · 정격, 위치, 형상 · 높이 / 기구 파일: 위치, 형상 · 높이",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T18:35:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     },
+     {
+      "key": "견적",
+      "kind": "cost",
+      "title": "시제품 견적",
+      "hidden": false,
+      "fields": {
+       "amount": "310000",
+       "qty": "5"
+      },
+      "evidence": "",
+      "print": "0448356e4f7cb9a96dce8a8c",
+      "values": [
+       {
+        "label": "금액",
+        "value": "310000",
+        "unit": "원"
+       },
+       {
+        "label": "수량",
+        "value": "5",
+        "unit": ""
+       }
+      ],
+      "source": null,
+      "newer": null,
+      "deps": [
+       {
+        "kind": "part",
+        "keys": [],
+        "aspects": [
+         "part",
+         "price"
+        ]
+       },
+       {
+        "kind": "cost",
+        "keys": [],
+        "aspects": [
+         "price"
+        ]
+       }
+      ],
+      "deps_ok": true,
+      "deps_by": "seojun.park@example.test",
+      "deps_text": "부품: 품번 · 정격, 단가 · 금액 / 견적 · 구매: 단가 · 금액",
+      "set_by": "seojun.park@example.test",
+      "set_at": "2026-12-19T21:32:00+00:00",
+      "verified": {
+       "state": "none"
+      }
+     }
+    ],
+    "changes": [],
+    "impact": {
+     "recheck": [],
+     "unknown": [],
+     "keep": []
+    }
+   }
+  }
+ ]
+}

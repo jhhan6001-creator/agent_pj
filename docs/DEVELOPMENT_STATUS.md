@@ -1,5 +1,16 @@
 # RD-AX 개발 현황과 인수인계
 
+## Engine 4.14.0 · Platform 4.62.0 · 과제 기준판과 변경 영향 · Claude Code · 3b6bb74(#146) 위 · claude/engine-4140-project-baselines
+
+전 분야 통합 상세실행계획안의 첫 단위 BASE-01 · BASE-02. [ADR 064](adr/064-project-baselines.md). 새 모듈 `core/baselines.py`(저장 · 영향 판정), `core/baseline_routes.py`(주소 · 권한),
+화면 `components/BaselinePanel.tsx` · `components/baseline/*` · `lib/baseline.ts` · `styles/baseline.css`. 4.61.0 과 ADR 063 은 #147 이 쓴다. 두 PR 은 버전 파일과 `dashboard/dist` 가 겹치므로 나중에 합치는 쪽이 다시 빌드한다.
+
+자동: `tests/test_engine_4140_baselines.py`(판본 섞임 없음 · 위치와 단가의 영향 차이 · 미확인 · 승인본 잠금 · 권한 · 가림 · AI 실행 글), `tests/test_platform_4620_baseline_card.py`, `npm run build`, `design-lint --strict`, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+실제 서버와 Chromium 으로 첫 기준 만들기 → 팀장 승인 → B판 작업안 → 위치 변경 → 다시 확인 → 값을 또 바꾸면 확인이 풀림 → A판 값 그대로를 합성 자료로 확인했고, 1440px · 960px · 390px 화면을 보았다.
+
+미검증: 운영 서버 PC 의 실제 DB, 실제 과제 자료, 실제 휴대폰, 실제 모델이 기준값을 따르는지. 범위 밖: 회로 · 부품표에서 핀과 좌표를 자동으로 읽기(HW-02), 과제에서 빠진 사람의 확인 책임 넘기기(COL).
+다음 행동: 배포 뒤 과제 하나에서 A판 기준을 만들고 부품 좌표 하나를 바꿔 본다.
+
 ## Platform 4.60.1 · Codex · ac7c6c2 기준 · 로컬 수정
 
 Connect의 AX 요청에서 Gemini 기본 반복 승인을 해제하고 기존 명시적 제한과 PC 동의를 유지했다. 구독 연결 화면, 설정 저장 알림과 개인·관리·과제 설정 재조회, 브라우저 표시 설정 동기화를 수정했다. Connect 실행 파일은 그대로다.

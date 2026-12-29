@@ -1,0 +1,36 @@
+/* Engine 4.14.0 · 과제 기준 (ADR 064). 판본 띠 · 표 · 창은 공학 탭의 모양을 그대로 쓰고, 여기에는 영향 목록의 줄만 둔다 */
+.base-top { display: grid; gap: 0.2rem; padding: 1rem 1.25rem 1.05rem; border-top: 1px solid rgb(var(--c-line)); }
+.base-top > h3 { font-size: 1.1333rem; line-height: 1.5; font-weight: 600; word-break: keep-all; text-wrap: pretty; color: rgb(var(--c-fg-strong)); }
+.base-top > p { font-size: 0.9333rem; line-height: 1.65; word-break: keep-all; color: rgb(var(--c-fg-secondary)); }
+.base-part + .base-part { border-top: 1px solid rgb(var(--c-line)); }
+.base-part > .side-h { padding: 0.45rem 1.25rem 0; }
+.base-part > p + .base-list { margin-top: -0.65rem; }
+.base-part > .side-h > button { margin-left: auto; }
+.base-part > p { padding: 0 1.25rem 0.9rem; font-size: 0.9333rem; line-height: 1.65; word-break: keep-all; color: rgb(var(--c-fg-secondary)); }
+.base-list { padding-bottom: 0.45rem; }
+.base-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 1rem; min-height: 3rem; padding: 0.5rem 1.25rem; }
+.base-list > li + li { border-top: 1px solid rgb(var(--c-line)); }
+.base-list b { font-size: 0.9333rem; line-height: 1.5; font-weight: 600; word-break: keep-all; color: rgb(var(--c-fg-strong)); }
+.base-list p { font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg-secondary)); }
+.base-list del { color: rgb(var(--c-fg-muted)); text-decoration-color: rgb(var(--c-line-control)); }
+.base-facts { padding: 0.9rem 1.25rem 1rem; }
+.base-facts .facts > div { grid-template-columns: 5.5rem minmax(0, 1fr); }
+.base-act { display: grid; gap: 0.7rem; padding: 0.95rem 1.25rem 1.1rem; border-top: 1px solid rgb(var(--c-line)); }
+.base-act > p { font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; color: rgb(var(--c-fg-secondary)); }
+.base-act > :is(.btn-primary, .btn-ghost) { justify-content: center; }
+.base-open { display: block; width: 100%; min-height: 1.4467rem; text-align: left; font-weight: 600; word-break: keep-all; color: rgb(var(--c-fg-strong)); }
+.base-deps { display: grid; gap: 0.1rem; margin-top: 0.45rem; }
+.base-deps > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 1rem; min-height: 2.6rem; padding: 0.25rem 0; }
+.base-deps > div + div { border-top: 1px solid rgb(var(--c-line)); }
+.base-deps > div > b { min-width: 7.5rem; font-size: 0.9333rem; font-weight: 500; color: rgb(var(--c-fg-secondary)); }
+.base-deps label { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2rem; font-size: 0.9333rem; color: rgb(var(--c-fg)); }
+.base-deps select.input { width: auto; max-width: 14rem; }
+@media (hover: hover) and (pointer: fine) { .base-open:hover { color: rgb(var(--c-accent)); } }
+@media (max-width: 767.98px) {
+  .base-top, .base-facts, .base-act { padding-inline: 1rem; }
+  .base-part > .side-h, .base-part > p, .base-list > li { padding-inline: 1rem; }
+  .base-open, .base-deps label { min-height: 44px; }
+  /* 좁은 화면의 항목 한 줄: 이름(종류) → 값과 파일 → 검증 → 다시 확인할 때 */
+  .rig-table .base-open { width: auto; display: inline-block; }
+  .rig-table.m-pack td[data-say], .rig-table.m-pack td[data-label="값과 파일"] { flex: 0 0 100%; }
+}
