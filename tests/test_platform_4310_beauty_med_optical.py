@@ -14,7 +14,10 @@ def test_beauty_med_webp_bundle_and_manifest():
     assert manifest_path.is_file()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["bundle"] == "rdax-beauty-med-v1"
-    assert manifest["total_assets"] == 9 and len(manifest["assets"]) == 9
+    assert manifest["total_assets"] == 22 and len(manifest["assets"]) == 22
+    kinds = [item["kind"] for item in manifest["assets"]]
+    assert (kinds.count("preset"), kinds.count("empty"), kinds.count("login_hero")) == (6, 12, 2)
+    assert len({item["path"] for item in manifest["assets"]}) == len(kinds)
 
     for item in manifest["assets"]:
         rel = item["path"].removeprefix("/assets/rdax-beauty-med-v1/")
@@ -23,7 +26,24 @@ def test_beauty_med_webp_bundle_and_manifest():
         assert fp.stat().st_size == item["bytes"], rel
         with Image.open(fp) as im:
             assert im.format == "WEBP"
+            if item["kind"] in ("preset", "empty"):
+                assert im.mode == "RGBA"
+                assert im.size == ((512, 512) if item["kind"] == "preset" else (640, 480))
+                assert item["bytes"] <= (40000 if item["kind"] == "preset" else 35000)
+            elif item["kind"] == "login_hero":
+                assert im.size == ((900, 1200) if "phone" in rel else (1600, 1200))
+                assert item["bytes"] <= 120000
             assert im.size == (item["width"], item["height"]), rel
+
+
+def test_studio_environment():
+    folder = BUNDLE_DIR.parent / "env"
+    item, = json.loads((folder / "manifest.json").read_text(encoding="utf8"))["assets"]
+    hdr = folder / "studio_bench_2k.hdr"
+    assert item["path"] == "/assets/env/" + hdr.name
+    assert hdr.stat().st_size == item["bytes"] <= 1500000
+    assert (item["width"], item["height"]) == (2048, 1024)
+    assert b"-Y 1024 +X 2048" in hdr.read_bytes()[:512]
 
 
 @needs_node
@@ -43,7 +63,7 @@ def test_domain_preset_matching_for_beauty_and_medical_projects():
         f"({{ auth: AUTH_ARTWORK_URL, count: BEAUTY_MED_PRESETS.length, showcase: AUTH_SHOWCASE_PRESETS.length,"
         f" matched: {json.dumps(samples, ensure_ascii=False)}.map((p) => matchBeautyMedPreset(p)?.id ?? null) }})",
     )
-    assert got["auth"] == "/assets/rdax-beauty-med-v1/auth-beauty-med-bench.webp"
+    assert got["auth"] == "/assets/rdax-beauty-med-v1/auth-caustic-wide.webp"
     assert got["count"] == 6 and got["showcase"] == 3
     assert got["matched"] == [
         "rf_handpiece",

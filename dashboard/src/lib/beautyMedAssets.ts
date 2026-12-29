@@ -1,12 +1,14 @@
 // Platform 4.31.0: 뷰티기기 및 의료기기 선행연구팀 전용 광학 실험대 에셋 묶음(rdax-beauty-med-v1)
-//  · 나노바나나 스튜디오 촬영 톤(밝은 #F5F8FA 붕규산 유리 · 브러시드 알루미늄 · 사파이어 광학 · 청록 굴절광)
-//  · 로그인 무대 그림 1종 + 과제 스튜디오 프리셋 썸네일 6종 + 공학·리서치 스팟 그림 2종
+//  · Blender 스튜디오 촬영 톤(밝은 #F5F8FA 붕규산 유리 · 브러시드 알루미늄 · 사파이어 광학 · 청록 굴절광)
+//  · 로그인 무대 그림 2종 + 과제 스튜디오 프리셋 썸네일 6종 + 공학·리서치 스팟 그림 2종
 import type { Project } from "../api/client";
 
 export const BEAUTY_MED_BUNDLE = "rdax-beauty-med-v1";
 export const BEAUTY_MED_BASE = `/assets/${BEAUTY_MED_BUNDLE}`;
 
-export const BEAUTY_MED_AUTH_URL = `${BEAUTY_MED_BASE}/auth-beauty-med-bench.webp`;
+export const BEAUTY_MED_AUTH_URL = `${BEAUTY_MED_BASE}/auth-caustic-wide.webp`;
+
+export const AUTH_PHONE_URL = `${BEAUTY_MED_BASE}/auth-caustic-phone.webp`;
 
 export interface BeautyMedPreset {
   id: "rf_handpiece" | "hifu_transducer" | "led_phototherapy" | "peltier_cooling" | "biosensor_probe" | "medical_pcb_module";

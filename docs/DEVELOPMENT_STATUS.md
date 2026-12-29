@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.56.0 · Blender 실험대 에셋 · Codex · 62b675b 기반
+
+과제 프리셋 6종, 빈 상태 12종, 계정 화면 2종, 기구 뷰어 HDR 1종을 연결했다. Blender 원본은 저장소 밖에서 관리한다. Engine과 Connect는 유지했다.
+
+로컬 빌드와 에셋 관련 pytest 4건 통과. 합성 승인 대기 계정으로 1440px와 390px 화면을 비교하고 Blender에서 내보낸 예제 GLB로 PMREM 생성 및 바닥 그림자를 확인했다. 실제 사용자 기기와 운영 환경은 미확인이다. 다음 단계는 배포 전 기존 기구 과제의 단면 보기와 모바일 실기기 확인이다.
+
 ## Platform 4.55.0 · 모바일 2단계 · Claude Code · claude/platform-4550-mobile-stage2
 
 「RD-AX 모바일 UI/UX 검토」 2단계 6 ~ 10번: AI 비서를 하단 메뉴 가운데로, 과제 탭 칩과 본문 밀기, 달력 밀기, 과제 줄 길게 누르기 빠른 메뉴, 완료 보상. 대시보드만 바꿨다(새 `hooks/useSwipeTabs.ts` · `lib/projectQuick.ts` · `styles/reward.css`). 새 라이브러리 없음.
