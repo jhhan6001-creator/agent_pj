@@ -800,6 +800,16 @@ class PlanStore:
             (e,))
         return [r for r in rows if project_ids is None or r["project_id"] in project_ids]
 
+    def stages_owned(self, email: str, project_ids: set[str]) -> list[dict[str, Any]]:
+        """Engine 4.13.0 주간보고 근거: 이 사람이 담당인 모든 단계(상태 무관). 계획 판본은 따지지 않는다."""
+        e = (email or "").strip().lower()
+        if not e or not project_ids:
+            return []
+        rows = self._rows("SELECT s.stage_id, s.project_id, s.title, s.stage_deliverable, s.status, s.due_date, "
+                          "s.updated_at FROM project_plan_stages s WHERE lower(s.owner_email) = ? ORDER BY s.updated_at DESC",
+                          (e,))
+        return [r for r in rows if r["project_id"] in project_ids]
+
     def projects_with_owner(self, email: str) -> set[str]:
         """Engine 3.2.0 내 업무 데스크: 내가 어느 단계든 담당으로 들어간 계획의 과제."""
         e = (email or "").strip().lower()

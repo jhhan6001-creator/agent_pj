@@ -2289,10 +2289,54 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                            "submitted_at": (saved.get(i["id"]) or {}).get("submitted_at", "")}
                           for i in store.items_for(email)]}
 
+    @app.get("/api/weekly/me/draft")
+    async def my_weekly_draft(request: Request, week: str = "") -> dict[str, Any]:
+        """Engine 4.13.0: 제출 전 개인 초안. 사용자는 로그인 세션에서만 정한다(다른 사람 초안은 읽지 못한다)."""
+        _ctx, email = me_or_403(request)
+        return engine.weekly_flow.draft_view(email, _report_week(week))
+
+    @app.patch("/api/weekly/me/draft")
+    async def edit_weekly_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        from .weekly_report import DraftConflict
+
+        _ctx, email = me_or_403(request)
+        wk = _report_week(str(body.get("week") or ""))
+        item_id = str(body.get("item_id") or "")
+        version = body.get("version")
+        try:
+            engine.weekly.save_draft(wk, email, item_id,
+                                     result=str(body["result"]) if body.get("result") is not None else None,
+                                     plan=str(body["plan"]) if body.get("plan") is not None else None,
+                                     base_version=int(version) if version is not None else None, via="web")
+        except DraftConflict as exc:
+            raise HTTPException(409, {"message": str(exc), "version": exc.current["version"],
+                                      "changed": exc.changed_lines()}) from exc
+        except PermissionError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return engine.weekly_flow.draft_view(email, wk)
+
     @app.put("/api/weekly/me")
     async def submit_weekly(body: dict[str, Any], request: Request) -> dict[str, Any]:
         _ctx, email = me_or_403(request)
         wk = _report_week(str(body.get("week") or ""))
+        if body.get("from_draft"):  # Engine 4.13.0: 확인한 개인 초안을 같은 제출 경로로
+            from .weekly_report import DraftConflict
+
+            versions = body.get("versions") or {}
+            if not isinstance(versions, dict):
+                raise HTTPException(400, "versions 는 {과제 id: 판본} 입니다.")
+            try:
+                entries = engine.weekly_flow.submit_drafts(email, wk, versions={str(k): int(v) for k, v in versions.items()},
+                                                           via="web")
+            except DraftConflict as exc:
+                raise HTTPException(409, {"message": str(exc), "version": exc.current["version"]}) from exc
+            except PermissionError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            return {"week": wk.isoformat(), "entries": entries}
         answers = body.get("answers")
         if not isinstance(answers, dict) or not answers:
             raise HTTPException(400, "answers 는 {과제 id: {result, plan}} 입니다.")
@@ -2442,16 +2486,26 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         owners = body.get("owners")
         if owners is not None and not isinstance(owners, list):
             raise HTTPException(400, "owners 는 이메일 목록입니다.")
+        links = body.get("project_ids")
+        if links is not None and not isinstance(links, list):
+            raise HTTPException(400, "project_ids 는 AX 과제 id 목록입니다.")
         try:
             item = engine.weekly_flow.set_item(
                 item_id, title=body.get("title"), owners=[str(o) for o in owners] if owners is not None else None,
                 active=bool(body["active"]) if "active" in body else None,
-                sort_order=int(body["sort_order"]) if body.get("sort_order") is not None else None)
+                sort_order=int(body["sort_order"]) if body.get("sort_order") is not None else None,
+                project_ids=[str(x) for x in links] if links is not None else None)
+            item["project_ids"] = engine.weekly.projects_of(item_id)
         except KeyError as exc:
             raise HTTPException(404, "없는 보고 과제입니다.") from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         return {"item": item}
+
+    @app.get("/api/admin/weekly/setup", dependencies=[Depends(need("manage_users_permissions"))])
+    async def weekly_setup() -> dict[str, Any]:
+        """Engine 4.13.0: 양식 · 과제 · 담당 · AX 과제 연결 점검. 이름이 비슷한 과제는 후보로만 보인다."""
+        return engine.weekly_flow.setup_check()
 
     @app.get("/api/admin/weekly/status", dependencies=[Depends(need("manage_users_permissions"))])
     async def weekly_status(week: str = "") -> dict[str, Any]:

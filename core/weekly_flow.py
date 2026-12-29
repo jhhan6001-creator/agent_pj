@@ -80,7 +80,8 @@ class WeeklyFlow:
         return added
 
     def set_item(self, item_id: str, *, title: Optional[str] = None, owners: Optional[list[str]] = None,
-                 active: Optional[bool] = None, sort_order: Optional[int] = None) -> dict[str, Any]:
+                 active: Optional[bool] = None, sort_order: Optional[int] = None,
+                 project_ids: Optional[list[str]] = None, by: str = "") -> dict[str, Any]:
         """담당자는 AX 에 등록된 활성 계정만. 바뀐 값은 변경 이력(팀 설정)에 남는다."""
         from .change_log import change, switched
 
@@ -93,8 +94,19 @@ class WeeklyFlow:
             unknown = [o for o in owners if o not in active_users]
             if unknown:
                 raise ValueError("AX 에 등록되지 않은 담당자: " + ", ".join(unknown))
+        before_links = self.store.projects_of(item_id)
+        if project_ids is not None:
+            known = self.project_names()
+            unknown = [p for p in project_ids if p and p.strip() not in known]
+            if unknown:
+                raise ValueError("AX 에 없는 과제: " + ", ".join(unknown))
+            self.store.link_projects(item_id, project_ids, by=by)
         after = self.store.update_item(item_id, title=title, owners=owners, active=active, sort_order=sort_order)
         changes: list[dict[str, Any]] = []
+        after_links = self.store.projects_of(item_id)
+        if before_links != after_links:
+            names = self.project_names()
+            changes.append(change("연결 과제", [names.get(p, p) for p in before_links], [names.get(p, p) for p in after_links]))
         if before["title"] != after["title"]:
             changes.append(change("이름", before["title"], after["title"]))
         if before["owners"] != after["owners"]:
@@ -112,6 +124,153 @@ class WeeklyFlow:
     def deadline_text(self, week: date) -> str:
         due = getattr(self.engine.settings, "weekly_due_time", "09:00")
         return f"{short_day(week.isoformat())} {due}"
+
+    # ------------------------------------------------------------------ Engine 4.13.0 설정 점검 · 과제 연결
+    def project_names(self) -> dict[str, str]:
+        try:
+            return {r["project"].project_id: r["project"].project_name for r in self.engine.bb.list_project_rows(False)}
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def project_candidates(self, title: str, limit: int = 3) -> list[dict[str, Any]]:
+        """이름이 비슷한 AX 과제 후보만 보여 준다. 자동으로 잇지 않는다."""
+        import difflib
+
+        def norm(t: str) -> str:
+            return "".join(ch for ch in (t or "").lower() if ch.isalnum())
+
+        want = norm(title)
+        scored = []
+        for pid, name in self.project_names().items():
+            got = norm(name)
+            if not want or not got:
+                continue
+            score = difflib.SequenceMatcher(None, want, got).ratio()
+            if want in got or got in want:
+                score = max(score, 0.8)
+            if score >= 0.5:
+                scored.append({"project_id": pid, "name": name, "score": round(score, 2)})
+        return sorted(scored, key=lambda x: -x["score"])[:limit]
+
+    def setup_check(self) -> dict[str, Any]:
+        """계획안 2절 시작 조건 중 코드로 확인할 수 있는 것. 운영 양식 · 등록 이력 대조는 서버 PC 에서 사람이 한다."""
+        tpl = self.store.template()
+        items = self.store.items()
+        issues: list[dict[str, str]] = []
+        if tpl is None:
+            issues.append({"key": "template", "text": "주간보고 양식이 등록되지 않았습니다. 일반 글 초안만 만들고 양식 적용 성공으로 표시하지 않습니다."})
+        elif not Path(tpl["stored_path"]).exists():
+            issues.append({"key": "template_file", "text": f"등록한 양식 파일({tpl['filename']})을 서버에서 찾지 못했습니다. 다시 올려 주세요."})
+        if not items:
+            issues.append({"key": "items", "text": "활성 보고 과제가 없습니다."})
+        rows = []
+        for it in items:
+            links = self.store.projects_of(it["id"])
+            if not it["owners"]:
+                issues.append({"key": f"owner:{it['id']}", "text": f"「{it['title']}」 담당자가 없습니다."})
+            if not links:
+                issues.append({"key": f"link:{it['id']}", "text": f"「{it['title']}」에 연결한 AX 과제가 없습니다. 지난 계획만 근거로 씁니다."})
+            rows.append({"id": it["id"], "title": it["title"], "owners": it["owners"], "project_ids": links,
+                         "candidates": [] if links else self.project_candidates(it["title"])})
+        heads = set((tpl or {}).get("analysis", {}).get("boxes", {}).get("headings", {}).get("plan") or [])
+        missing = [it["title"] for it in items if heads and not any(it["title"] in h or h in it["title"] for h in heads)]
+        if missing:
+            issues.append({"key": "template_items", "text": "양식에 없는 보고 과제: " + ", ".join(missing[:6])})
+        return {"ready": not any(i["key"] in ("template", "template_file", "items") for i in issues),
+                "template": {"filename": tpl["filename"], "uploaded_at": tpl["uploaded_at"]} if tpl else None,
+                "items": rows, "issues": issues}
+
+    # ------------------------------------------------------------------ Engine 4.13.0 개인 초안 (본인만)
+    STATE_LABEL = {"preparing": "준비 중", "queued": "작성 대기", "writing": "작성 중", "manual": "직접 작성",
+                   "needs_check": "확인 필요", "ready": "제출 가능", "submitted": "제출됨", "confirmed": "팀장 확정"}
+
+    def person_state(self, email: str, week: date, drafts: Optional[dict[str, Any]] = None,
+                     run: Optional[dict[str, Any]] = None) -> str:
+        """개인 초안 흐름의 지금 단계. 저장하지 않고 초안 · 제출 · 잠금 · 예약 실행 기록에서 매번 계산한다."""
+        if self.store.is_locked(week):
+            return "confirmed"
+        items = self.store.items_for(email)
+        if not items:
+            return "preparing"
+        drafts = self.store.personal_drafts(week, email) if drafts is None else drafts
+        entries = {e["item_id"]: e for e in self.store.entries(week, email=email)}
+
+        def submitted(iid: str) -> bool:
+            e, d = entries.get(iid), drafts.get(iid)
+            return bool(e) and (not d or (d["result"].strip(), d["plan"].strip()) == (e["result"], e["plan"]))
+
+        if all(submitted(i["id"]) for i in items):
+            return "submitted"
+        run = run or {}
+        if run.get("state") == "running":
+            return "writing"
+        if any((drafts.get(i["id"]) or {}).get("question", {}).get("text") and
+               not (drafts.get(i["id"]) or {}).get("question", {}).get("answer") for i in items):
+            return "needs_check"
+        if all((drafts.get(i["id"]) or {}).get("result") and (drafts.get(i["id"]) or {}).get("plan") for i in items):
+            return "ready"
+        if run.get("state") == "queued":
+            return "queued"
+        if run.get("state") in ("failed", "blocked") or drafts:
+            return "manual"
+        return "preparing"
+
+    def draft_view(self, email: str, week: date, *, run: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """웹 코파일럿 · Slack 이 함께 쓰는 본인 초안 화면 자료. 근거는 개수와 종류만, 원문 링크는 서버가 권한을 다시 보고 만든다."""
+        em = (email or "").strip().lower()
+        drafts = self.store.personal_drafts(week, em)
+        entries = {e["item_id"]: e for e in self.store.entries(week, email=em)}
+        rows = []
+        for it in self.store.items_for(em):
+            d = drafts.get(it["id"]) or {}
+            e = entries.get(it["id"]) or {}
+            q = d.get("question") or {}
+            rows.append({"id": it["id"], "title": it["title"],
+                         "this_week_plan": self.store.last_plan(it["id"], em, week),
+                         "draft": {"version": d.get("version", 0), "result": d.get("result", ""), "plan": d.get("plan", ""),
+                                   "lines": d.get("lines", {}), "edited": d.get("edited", []),
+                                   "warnings": d.get("warnings", []), "source": d.get("source", ""),
+                                   "updated_at": d.get("updated_at", "")} if d else None,
+                         "question": q if q.get("text") else None,
+                         "submitted": {"result": e["result"], "plan": e["plan"], "at": e["submitted_at"], "via": e["via"]}
+                         if e else None})
+        state = self.person_state(em, week, drafts, run)
+        open_q = sum(1 for r in rows if r["question"] and not r["question"].get("answer"))
+        drafted = sum(1 for r in rows if r["draft"] and r["draft"]["result"])
+        return {"week": week.isoformat(), "due": self.deadline_text(week), "locked": self.store.is_locked(week),
+                "state": state, "state_label": self.STATE_LABEL[state], "items": rows,
+                "summary": f"{len(rows)}개 중 {drafted}개 작성됨" + (f" · 확인 {open_q}건" if open_q else ""),
+                "auto_submit": False}
+
+    def submit_drafts(self, email: str, week: date, *, versions: Optional[dict[str, int]] = None,
+                      via: str = "web") -> list[dict[str, Any]]:
+        """확인한 판본을 기존 제출 경로로 낸다. 담당 · 잠금 · 판본 · 필수 칸 · 길이 · 미해결 질문을 다시 본다."""
+        from .weekly_report import MAX_TEXT, DraftConflict
+
+        em = (email or "").strip().lower()
+        drafts = self.store.personal_drafts(week, em)
+        items = self.store.items_for(em)
+        if not items:
+            raise ValueError("맡은 보고 과제가 없습니다.")
+        answers: dict[str, dict[str, str]] = {}
+        refs: dict[str, list[dict[str, Any]]] = {}
+        for it in items:
+            d = drafts.get(it["id"])
+            if d is None:
+                raise ValueError(f"「{it['title']}」 초안이 없습니다. 직접 적거나 초안을 만든 뒤 제출해 주세요.")
+            want = (versions or {}).get(it["id"])
+            if want is not None and int(want) != int(d["version"]):
+                raise DraftConflict(d, {})
+            q = d.get("question") or {}
+            if q.get("text") and not q.get("answer"):
+                raise ValueError(f"「{it['title']}」 확인 질문에 먼저 답해 주세요.")
+            if not d["result"].strip() or not d["plan"].strip():
+                raise ValueError(f"「{it['title']}」 실적과 다음 주 계획을 모두 채워 주세요.")
+            if len(d["result"]) > MAX_TEXT or len(d["plan"]) > MAX_TEXT:
+                raise ValueError(f"「{it['title']}」 글이 {MAX_TEXT}자를 넘습니다.")
+            answers[it["id"]] = {"result": d["result"], "plan": d["plan"]}
+            refs[it["id"]] = list((d.get("lines") or {}).get("evidence", {}).values())
+        return self.store.submit(week, em, answers, via=via, refs=refs)
 
     # ------------------------------------------------------------------ 요청 DM
     def ask_message(self, email: str, week: date, *, reminder: bool = False) -> Optional[tuple[str, list[dict[str, Any]]]]:

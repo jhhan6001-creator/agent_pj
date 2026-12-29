@@ -103,14 +103,14 @@ def priorities(engine, email, can, visible, names, focus, upcoming, mine, today)
     if not selected:
         lines.append("현재 표시할 우선 업무가 없습니다.")
     since = datetime.combine(day - timedelta(days=6), datetime.min.time(), KST)
-    activity = engine.ops.list_activity(since=since.astimezone(timezone.utc).isoformat(), limit=500, actor_email=email,
-                                        project_ids={p for p in names if visible(p)})
+    from .weekly_evidence import activity_rows  # Engine 4.13.0: 주간보고 근거와 같은 본인 기록 필터
+
+    activity = activity_rows(engine.ops, email, since.astimezone(timezone.utc).isoformat(),
+                             project_ids={p for p in names if visible(p)})
     weekly = [f"{since.date()} ~ {today} · 내 업무 기록"]
     included = set()
     for row in activity:
         pid = row["project_id"]
-        if not email or (row.get("actor_email") or "").lower() != email or pid not in names or not visible(pid):
-            continue
         summary = " ".join((row.get("summary") or "").split())[:120]
         if not summary or (pid, summary) in included:
             continue

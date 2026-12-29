@@ -1,5 +1,16 @@
 # RD-AX 개발 현황과 인수인계
 
+## Engine 4.13.0 · Platform 4.57.0 · 주간보고 코파일럿 1차 · Claude Code · 64fdd05(#137) 위 · claude/engine-4130-weekly-pr1-evidence
+
+[계획안](PLAN_AX_COPILOT_WEEKLY_FIRST_2026-12-29.md) 8절 PR 1(기반). [ADR 059](adr/059-weekly-copilot-personal-draft.md). 새 모듈 `core/weekly_evidence.py`,
+`core/weekly_report.py` 에 과제 연결 · 개인 초안 · 제출 근거 표, `core/weekly_flow.py` 에 설정 점검 · 초안 화면 자료 · 초안 제출.
+
+자동: `tests/test_engine_4130_weekly_evidence.py` 12건(가상 팀원 2명 · 합성 과제). 기존 주간보고 시험 19건 그대로 통과. 전체 pytest 는 PR 본문과 CI 를 따른다.
+
+미검증 · 사람이 할 일(계획안 2절 시작 조건): 서버 PC 관리자 화면에서 실제 운영 양식의 파일명 · 등록일 · 실적 / 계획 영역을 대조하고,
+보고 과제마다 담당자와 AX 과제를 한 번 연결한다(`GET /api/admin/weekly/setup` 이 빠진 곳과 후보를 보여 준다). 사무실 PC 기본 DB 사전 조회에서 양식 · 활성 과제가 0건이었으므로
+등록 이력과 실행 프로세스의 저장소가 같은지 먼저 확인한다. 다음 행동: PR 2(개인 AI 예약 작성).
+
 ## Platform 4.56.0 · Blender 실험대 에셋 · Codex · 62b675b 기반
 
 과제 프리셋 6종, 빈 상태 12종, 계정 화면 2종, 기구 뷰어 HDR 1종을 연결했다. Blender 원본은 저장소 밖에서 관리한다. Engine과 Connect는 유지했다.
