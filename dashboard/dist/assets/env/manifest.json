@@ -1,0 +1,15 @@
+{
+  "bundle": "env",
+  "version": "1.0.0",
+  "assets": [
+    {
+      "path": "/assets/env/studio_bench_2k.hdr",
+      "width": 2048,
+      "height": 1024,
+      "bytes": 144611,
+      "kind": "environment"
+    }
+  ],
+  "total_assets": 1,
+  "total_kb": 141.22
+}

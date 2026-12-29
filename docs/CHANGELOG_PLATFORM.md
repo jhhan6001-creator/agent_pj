@@ -1,6 +1,6 @@
 # RD-AX Platform 변경 이력
 
-## 4.56.0 · Claude Code · 주간보고 개인 초안 · 제출 · 과제 연결 (Engine 4.13.0 과 함께)
+## 4.57.0 · Claude Code · 주간보고 개인 초안 · 제출 · 과제 연결 (Engine 4.13.0 과 함께)
 
 Engine 4.13.0, Connect 0.14.0. [ADR 059](adr/059-weekly-copilot-personal-draft.md).
 
@@ -10,6 +10,10 @@ Engine 4.13.0, Connect 0.14.0. [ADR 059](adr/059-weekly-copilot-personal-draft.m
 - `GET/PUT /api/weekly/me/ai-settings`(내 AI 연결 → 주간보고 자동 작성: 켜기 · 예약 허용 · 다른 본인 구독 전환 · 근거 범위 · 주당 상한 · 문체),
   `POST /api/weekly/me/draft/generate`(「내 AI로 작성」), 정시 작업 `weekly_prepare`(목 13:00, `WEEKLY_PREPARE_TIME`). 양식 · 담당이 비면 팀장에게 설정 안내를 한 번만 보낸다.
 - 새 표 `report_item_projects` · `weekly_personal_drafts` · `weekly_submitted_refs` · `weekly_ai_settings` · `weekly_runs` · `weekly_flags`. 기존 표 변경 없음.
+
+## 4.56.0 · Blender 실험대 에셋과 3D 환경 반사
+
+기기 프리셋 6종을 교체하고 빈 화면 12종에 투명 WebP를 사용한다. 그림 로드 실패 시 기존 선화를 표시한다. 계정 확인 화면에는 폭에 따라 사파이어 렌즈 배경 한 장만 불러온다. 기구 모델을 열 때 HDR 환경 반사와 접지 그림자를 적용하고 단면 보기에서는 바닥을 숨긴다. Engine 4.12.0과 Connect 0.14.0은 유지한다.
 
 ## 4.55.0 · Claude Code · 모바일 2단계: AI 비서 가운데 · 탭 밀기 · 길게 누르기 빠른 메뉴 · 완료 보상
 
