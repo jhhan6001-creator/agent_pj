@@ -416,6 +416,10 @@ class Engine:
         from .lab_compare import LabStore
 
         self.lab = LabStore(settings.db_path, settings.workspace_dir)
+        # Engine 4.17.0: AI 요청 관측(AI-01, ADR 069). 의도 · 근거 범위 · 호출 · 토큰 · 시간. 원문은 비교 실행에만 남는다
+        from .ai_observe import ObserveStore
+
+        self.observe = ObserveStore(settings.db_path)
         # Engine 2.5: 실시간 의도 반영 + 개인별 '오늘 할 일 / 일정 비서'
         from .daily_assistant import DailyAssistant
         # Engine 2.6: 계정·접속 관제 + 로컬 DB/멀티모달 파이프라인 모니터링 + 저활용 영역 자동 진단
@@ -732,6 +736,11 @@ class Engine:
         if getattr(self, "weekly", None) is not None:
             try:
                 self.weekly.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if getattr(self, "observe", None) is not None:
+            try:
+                self.observe.close()
             except Exception:  # noqa: BLE001
                 pass
         if getattr(self, "procedures", None) is not None:
@@ -1149,6 +1158,46 @@ class Engine:
 
     async def handle_event(self, event: IncomingEvent, on_progress: ProgressFn = None,
                            project_name: Optional[str] = None) -> EngineResult:
+        """Engine 4.17.0(AI-01): 과제 지시 한 건을 관측한다. 처리는 _handle_event 가 하고 여기서는 결과를 기록만 한다."""
+        trace = self._observe_begin(event)
+        result: Optional[EngineResult] = None
+        try:
+            result = await self._handle_event(event, on_progress, project_name)
+            return result
+        finally:
+            self._observe_finish(trace, event, result)
+
+    def _observe_begin(self, event: IncomingEvent) -> Any:
+        from .ai_observe import NULL
+
+        store = getattr(self, "observe", None)
+        if store is None or not event.actor.is_human:
+            return NULL
+        req = current_requester()
+        return store.begin(surface="command", message=event.message, actor=(req.email if req else "") or event.actor.id,
+                           project_id=event.project_id)
+
+    def _observe_finish(self, trace: Any, event: IncomingEvent, result: Optional["EngineResult"]) -> None:
+        if not trace.id:
+            return
+        try:
+            scope = self.router.scopes.pop(event.event_id, None)
+            if scope:
+                trace.scope(scope)
+            if result is not None:
+                trace.add_calls(result.usage)
+                if result.message:
+                    trace.first()  # 과제 지시는 결과가 한 번에 나온다. 첫 내용 = 결과 시각
+                    trace.text(result.message)
+            kind = result.kind if result is not None else "error"
+            status = {"clarify": "clarify", "error": "failed", "blocked": "blocked", "cancelled": "failed"}.get(kind, "ok")
+            trace.finish(status, mode=kind, error=(result.message if result is not None and status == "failed" else
+                                                    ("other" if result is None else "")), run_id=result.run_id if result else "")
+        except Exception:  # noqa: BLE001
+            log.debug("과제 지시 관측 기록 실패", exc_info=True)
+
+    async def _handle_event(self, event: IncomingEvent, on_progress: ProgressFn = None,
+                            project_name: Optional[str] = None) -> EngineResult:
         on_progress = self._progress(event.project_id, on_progress)
         from .worker_hub import set_current_project
 

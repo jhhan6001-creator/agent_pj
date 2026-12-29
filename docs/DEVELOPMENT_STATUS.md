@@ -1,5 +1,22 @@
 # RD-AX 개발 현황과 인수인계
 
+## Engine 4.17.0 · Platform 4.68.0 · AI 요청 관측 · Claude Code · 7e55b81(#153) 위 · claude/engine-4170-ai-observe
+
+전 분야 통합 상세실행계획안의 AI-01. [ADR 069](adr/069-ai-request-observe.md). 새 모듈 `core/ai_observe.py`(의도 · 처리 경로 분류 · 근거 범위 · 호출 · 토큰 · 시간 기록 · 결과당 토큰 · 같은 입력 묶기 · 전후 비교),
+`core/ai_observe_routes.py`(주소 · 권한 · 비교 실행 · 판정), 입구 두 곳(`Copilot.chat`, `Engine.handle_event` → `_handle_event`), 라우터 블록 목록 `Router.build_parts`(프롬프트 글은 종전과 같음),
+화면 `components/AiObservePanel.tsx` · `lib/aiObserve.ts` · `styles/ai-observe.css`.
+
+자동: `tests/test_engine_4170_ai_observe.py`(계획안 예문의 의도 · 경로 · 예산 · 같은 입력 지문 · 근거 묶음과 뺀 이유 · 원문 미저장 · 결과당 토큰 12,500 → 8,750 과 보류 · 산출 불가 ·
+판정 전 제외 · 출처 분리와 누락률 · 재사용 · 개별 시간과 중앙값 · 20건 전 95 백분위 없음 · 예산 초과 · 코파일럿 기록 · 비교 실행과 반복 구분 · 토큰 권한 · 판정 권한과 과제 대조 ·
+다른 사람 요청 숨김 · 전후 비교 · 과제 지시 기록과 라우터 근거 · 라우터 프롬프트 불변), `tests/test_platform_4680_ai_observe.py`, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict`.
+모델은 모의 LLM 이다(유료 호출 없음). 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+화면 자료 `scripts/shots/fixtures/scenarios/ai-observe.json` 은 실제 서버의 답(합성 자료, 모의 모델 답변)이고 `npm run shots -- --only ws-ai-observe` 로 볼 수 있다.
+
+미검증: 실제 브라우저 화면(이 작업 환경에 Chromium 이 없어 그림을 뽑지 못했다), 실제 모델(팀 공용 · 개인 구독)의 토큰 · 시간, 개인 구독 경로에서 사용량 미제공 비율, 운영 서버.
+범위 밖: 개인 연결 가용성 · 예약 동의(AI-02), 고정 사례 24건 등록, 처리 경로를 실제로 바꾸는 일(관측만 함), 기록 보관 기간과 정리.
+다음 행동: 배포 뒤 과제 하나에서 같은 질문을 두세 번 「비교 실행」하고 답변을 맞음 · 틀림으로 판정해 처리 시간 · 호출 수가 나란히 보이는지 본다.
+
+
 ## Engine 4.16.0 · Platform 4.67.0 · 시험 결과 대조 · Claude Code · 9104042(#152) 위 · claude/engine-4160-lab-compare
 
 전 분야 통합 상세실행계획안의 LAB-01. [ADR 068](adr/068-lab-result-compare.md). 새 모듈 `core/lab_compare.py`(측정 설계 동결 · 열 확인 · 시간축 검사 · 반복 판정 · 원본 · 파생 · 결과 파일 · 비서 기록),

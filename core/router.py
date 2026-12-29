@@ -140,49 +140,67 @@ class Router:
         # Engine 3.0.0: Fast 티어 사용 가능 여부 (팀 공용 즉답 한도 · 키). Engine 이 연결한다. None 이면 항상 시도
         self.fast_gate: Optional[Callable[[], bool]] = None
         self.plan_gps_fn: Optional[Callable[[str], str]] = None  # Engine 3.1.0: <current_plan_gps> 블록 (Phase 2)
+        self.scopes: dict[str, Any] = {}  # Engine 4.17.0(AI-01): 요청(event_id)별 근거 범위. 엔진이 꺼내 관측에 남긴다
 
     def build_prompt(self, project: ProjectBlackboard, event: IncomingEvent) -> str:
+        parts = self.build_parts(project, event)
+        try:
+            from .ai_observe import Scope
+
+            sc = Scope()
+            for bucket, label, text, extra in parts:
+                sc.add(bucket, label, text, **extra)
+            if len(self.scopes) > 200:
+                self.scopes.clear()
+            self.scopes[event.event_id] = sc.summary()
+        except Exception:  # noqa: BLE001
+            log.debug("라우팅 근거 범위 기록 실패", exc_info=True)
+        return "\n\n".join(text for _b, _l, text, extra in parts if extra.get("kept", True))
+
+    def build_parts(self, project: ProjectBlackboard, event: IncomingEvent) -> list[tuple[str, str, str, dict[str, Any]]]:
+        """라우팅 프롬프트의 블록을 근거 묶음(공통 · 필수 · 관련 · 선택)과 함께 돌려준다. 순서는 종전 프롬프트와 같다."""
         summaries = self.bb.get_verified_summaries(project.project_id)
         history = self.bb.recent_events(project.project_id, event.thread_id, limit=6)
-        parts = []
+        parts: list[tuple[str, str, str, dict[str, Any]]] = []
         if self.plan_gps_fn is not None:
             try:
                 gps = self.plan_gps_fn(project.project_id)
                 if gps:
-                    parts.append(gps)
+                    parts.append(("common", "계획 위치", gps, {}))
             except Exception:  # noqa: BLE001
                 pass
         parts += [
-            f"<project name=\"{project.project_name}\" phase=\"{project.phase}\" />",
-            "<poc_charter>\n" + project.charter.model_dump_json(indent=1) + "\n</poc_charter>",
+            ("common", "과제 · 단계", f"<project name=\"{project.project_name}\" phase=\"{project.phase}\" />", {}),
+            ("common", "PoC 헌장", "<poc_charter>\n" + project.charter.model_dump_json(indent=1) + "\n</poc_charter>", {}),
         ]
         if summaries:
-            parts.append("<verified_summaries>\n" + "\n".join(
-                f"- {t}: {summary_to_text(c)}" for t, c in summaries.items()) + "\n</verified_summaries>")
+            parts.append(("related", f"검증된 요약 {len(summaries)}건", "<verified_summaries>\n" + "\n".join(
+                f"- {t}: {summary_to_text(c)}" for t, c in summaries.items()) + "\n</verified_summaries>", {"count": len(summaries)}))
         if self.memory_fn is not None:
             try:
                 mem_xml, ont_xml = self.memory_fn(project.project_id, event.message)
                 if mem_xml:
-                    parts.append(mem_xml)
+                    parts.append(("related", "과제 기억", mem_xml, {}))
                 if ont_xml:
-                    parts.append(ont_xml)
+                    parts.append(("related", "공학 관계", ont_xml, {}))
             except Exception:  # noqa: BLE001
                 pass
         prior = [h for h in history if h["event_id"] != event.event_id]
         if prior:
-            parts.append("<thread_history>\n" + "\n".join(
+            parts.append(("optional", f"스레드 이전 대화 {len(prior)}개", "<thread_history>\n" + "\n".join(
                 f"- {json.loads(h['actor_json']).get('name', '?')}: {h['message'][:300]}" for h in prior
-            ) + "\n</thread_history>")
+            ) + "\n</thread_history>", {"count": len(prior), "reason": "cut" if any(len(h["message"]) > 300 for h in prior) else ""}))
         if event.attachments:
-            parts.append("<attachments>\n" + "\n".join(f"- {p}" for p in event.attachments) + "\n</attachments>")
+            parts.append(("required", f"첨부 {len(event.attachments)}건", "<attachments>\n" + "\n".join(f"- {p}" for p in event.attachments)
+                          + "\n</attachments>", {"count": len(event.attachments)}))
         if self.settings.refine_loop == "on":
             from .verifiers.rules import missing
             fields = missing(event.message + " " + project.charter.model_dump_json())
             if fields:
-                parts.append("필수 조건 중 아직 근거가 없으면 역질문하라. 입력 또는 추정 보류 선택지를 제공: "
-                             + ", ".join(fields))
-        parts.append(f"<request>\n{event.message}\n</request>")
-        return "\n\n".join(parts)
+                parts.append(("common", "필수 조건 확인 지시", "필수 조건 중 아직 근거가 없으면 역질문하라. 입력 또는 추정 보류 선택지를 제공: "
+                              + ", ".join(fields), {}))
+        parts.append(("required", "요청", f"<request>\n{event.message}\n</request>", {}))
+        return parts
 
     def use_fast(self) -> bool:
         if (self.settings.router_tier or "fast") != "fast" or not hasattr(self.llm, "fast_structured"):

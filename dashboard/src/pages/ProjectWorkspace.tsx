@@ -15,6 +15,7 @@ import { BriefView, EvidenceTable, GradeCounts, TrackStepper } from "../componen
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
 import BaselinePanel from "../components/BaselinePanel";
 import LabPanel from "../components/LabPanel";
+import AiObservePanel from "../components/AiObservePanel";
 import DesignBox from "../components/DesignBox";
 import FwBuildPanel from "../components/FwBuildPanel";
 import PartsAdvisor from "../components/PartsAdvisor";
@@ -51,8 +52,8 @@ import { ViewersNow, LastEdited } from "../components/ProjectPeople";
 import { useSwipeTabs } from "../hooks/useSwipeTabs";
 import { ThumbButton } from "../components/ProjectThumb";
 
-type Sub = "brief" | "plan" | "spec" | "base" | "ecad" | "design" | "fw" | "lab" | "files" | "flow" | "history";
-const SUBS: Sub[] = ["brief", "plan", "spec", "base", "ecad", "design", "fw", "lab", "files", "flow", "history"];
+type Sub = "brief" | "plan" | "spec" | "base" | "ecad" | "design" | "fw" | "lab" | "aio" | "files" | "flow" | "history";
+const SUBS: Sub[] = ["brief", "plan", "spec", "base", "ecad", "design", "fw", "lab", "aio", "files", "flow", "history"];
 const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
@@ -187,6 +188,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "design", label: "설계함", show: can("view_artifacts") && !incubating, hint: "PCB · 기구 파일을 겹쳐 보는 곳", tool: true },
     { id: "fw", label: "펌웨어 빌드", show: can("view_artifacts") && !incubating, hint: "소스 판본을 검증 빌드하는 곳", tool: true },
     { id: "lab", label: "시험 대조", show: can("view_artifacts") && !incubating, hint: "계측 파일을 기준 · 단위 · 시간축과 대조하는 곳", tool: true },
+    { id: "aio", label: "AI 관측", show: can("view_artifacts"), hint: "같은 입력의 답변 · 처리 시간 · 호출을 비교하는 곳", tool: true },
     { id: "history", label: "변경 이력", show: true, tool: true },
   ];
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
@@ -480,6 +482,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "spec" && <ArtifactStudio projectId={projectId} busy={busy} tick={tick} toast={toast} />}
       {curSub === "base" && <BaselinePanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "lab" && <LabPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
+      {curSub === "aio" && <AiObservePanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "ecad" && <PartsAdvisor key={`parts-${projectId}`} projectId={projectId} toast={toast} />}
       {curSub === "fw" && <FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}

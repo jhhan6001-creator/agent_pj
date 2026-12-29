@@ -12,6 +12,7 @@ const FULL = [
   { name: "ws-baseline", hash: `p/${P}`, scenario: "baseline", steps: [tab("과제 기준")], must: [".base-top", ".rig-table"] }, // Engine 4.14.0
   { name: "ws-baseline-link", hash: `p/${P}`, scenario: "baseline-link", steps: [tab("과제 기준")], must: [".base-check"] }, // Engine 4.15.0: 부품 교체 검토
   { name: "ws-baseline-read", hash: `p/${P}`, scenario: "baseline-link", steps: [tab("과제 기준"), { selector: "button:has-text('회로 자료 읽기')", wait: 600 }], must: [".link-pick"] },
+  { name: "ws-ai-observe", hash: `p/${P}`, scenario: "ai-observe", steps: [tab("AI 관측"), { selector: ".aio-table .base-open:has-text('첫 실행')", wait: 600 }], must: [".aio-table", ".aio-answer"] }, // Engine 4.17.0: AI 관측
   { name: "ws-lab", hash: `p/${P}`, scenario: "lab", steps: [tab("시험 대조"), { selector: ".lab-table .base-open:has-text('B-02')", wait: 700 }], must: [".lab-table", ".lab-wave"] }, // Engine 4.16.0: 시험 대조
   { name: "ws-circuit", hash: `p/${P}`, scenario: "bench", steps: [tab("회로")], must: [".rig"] },
   { name: "ws-design", hash: `p/${P}`, scenario: "bench", steps: [tab("설계함")], must: [".rig"] },

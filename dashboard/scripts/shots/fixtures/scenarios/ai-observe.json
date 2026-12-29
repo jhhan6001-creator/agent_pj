@@ -1,0 +1,1894 @@
+{
+ "_": "합성 자료(Engine 4.17.0): 같은 질문 2회(맞음 1 · 틀림 1)와 다른 질문 1회의 비교 실행, 글을 남기지 않은 일반 요청 1건. 답변은 모의 LLM 의 글이다. lead 는 토큰 권한이 있는 답, member 는 없는 답",
+ "routes": [
+  {
+   "path": "^/api/projects/P-SYN-001/ai-observe$",
+   "body": {
+    "days": 30,
+    "cases": [
+     {
+      "fp": "aedfff1ccc391681275582a4",
+      "label": "LED 점등 시간 질문",
+      "input_text": "이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+      "runs": [
+       {
+        "id": "ai_b8fbb611e97a",
+        "created_at": "2026-12-29T11:43:49+00:00",
+        "actor": "kim@example.com",
+        "project_id": "P-SYN-001",
+        "surface": "compare",
+        "input_fp": "aedfff1ccc391681275582a4",
+        "input_chars": 24,
+        "route": "general",
+        "status": "ok",
+        "error_class": "",
+        "mode": "llm",
+        "tools": [],
+        "first_ms": 14,
+        "total_ms": 15,
+        "run_id": "",
+        "case_label": "LED 점등 시간 질문",
+        "input_text": "이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+        "answer_text": "[MOCK 코파일럿] 이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+        "verdict": "pass",
+        "verdict_at": "2026-12-29T11:43:49+00:00",
+        "verdict_note": "",
+        "kinds": [
+         "change"
+        ],
+        "kind_labels": [
+         "변경"
+        ],
+        "route_label": "일반 요청",
+        "budget": {
+         "calls": null,
+         "extra": null,
+         "lo": null,
+         "hi": null
+        },
+        "scope": {
+         "buckets": {
+          "common": {
+           "label": "공통",
+           "tokens": 536,
+           "parts": [
+            "지시문",
+            "현재 화면"
+           ]
+          },
+          "required": {
+           "label": "필수",
+           "tokens": 18,
+           "parts": [
+            "요청"
+           ]
+          },
+          "related": {
+           "label": "관련",
+           "tokens": 78,
+           "parts": [
+            "DB 사실",
+            "과제 맥락"
+           ]
+          },
+          "optional": {
+           "label": "선택",
+           "tokens": 61,
+           "parts": [
+            "업무 성향",
+            "최근 작업"
+           ]
+          }
+         },
+         "kept_tokens": 693,
+         "dropped": [],
+         "method": "heuristic"
+        },
+        "calls": [
+         {
+          "seq": 1,
+          "stage": "fast",
+          "provider": "gemini",
+          "model": "gemini-3.8-flash",
+          "tier": "fast",
+          "token_source": "actual",
+          "input_tokens": 384,
+          "output_tokens": 60,
+          "elapsed_ms": 0,
+          "outcome": "ok",
+          "error_class": ""
+         }
+        ],
+        "status_label": "답변",
+        "verdict_label": "맞음",
+        "surface_label": "비교 실행",
+        "error_label": "",
+        "tokens": {
+         "actual": 444,
+         "estimated": 0,
+         "unavailable_calls": 0,
+         "cache_hits": 0,
+         "model_calls": 1,
+         "input": 384,
+         "output": 60,
+         "failed_calls": 0,
+         "total": 444
+        },
+        "model_path": "fast:gemini-3.8-flash",
+        "over": [],
+        "attempt": 2,
+        "verdict_by": "kim@example.com"
+       },
+       {
+        "id": "ai_7d356e96504a",
+        "created_at": "2026-12-29T11:43:49+00:00",
+        "actor": "kim@example.com",
+        "project_id": "P-SYN-001",
+        "surface": "compare",
+        "input_fp": "aedfff1ccc391681275582a4",
+        "input_chars": 24,
+        "route": "general",
+        "status": "ok",
+        "error_class": "",
+        "mode": "llm",
+        "tools": [],
+        "first_ms": 1,
+        "total_ms": 2,
+        "run_id": "",
+        "case_label": "",
+        "input_text": "이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+        "answer_text": "[MOCK 코파일럿] 이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+        "verdict": "fail",
+        "verdict_at": "2026-12-29T11:43:49+00:00",
+        "verdict_note": "",
+        "kinds": [
+         "change"
+        ],
+        "kind_labels": [
+         "변경"
+        ],
+        "route_label": "일반 요청",
+        "budget": {
+         "calls": null,
+         "extra": null,
+         "lo": null,
+         "hi": null
+        },
+        "scope": {
+         "buckets": {
+          "common": {
+           "label": "공통",
+           "tokens": 536,
+           "parts": [
+            "지시문",
+            "현재 화면"
+           ]
+          },
+          "required": {
+           "label": "필수",
+           "tokens": 18,
+           "parts": [
+            "요청"
+           ]
+          },
+          "related": {
+           "label": "관련",
+           "tokens": 78,
+           "parts": [
+            "DB 사실",
+            "과제 맥락"
+           ]
+          },
+          "optional": {
+           "label": "선택",
+           "tokens": 61,
+           "parts": [
+            "업무 성향",
+            "최근 작업"
+           ]
+          }
+         },
+         "kept_tokens": 693,
+         "dropped": [],
+         "method": "heuristic"
+        },
+        "calls": [
+         {
+          "seq": 1,
+          "stage": "fast",
+          "provider": "gemini",
+          "model": "gemini-3.8-flash",
+          "tier": "fast",
+          "token_source": "actual",
+          "input_tokens": 384,
+          "output_tokens": 60,
+          "elapsed_ms": 0,
+          "outcome": "ok",
+          "error_class": ""
+         }
+        ],
+        "status_label": "답변",
+        "verdict_label": "틀림",
+        "surface_label": "비교 실행",
+        "error_label": "",
+        "tokens": {
+         "actual": 444,
+         "estimated": 0,
+         "unavailable_calls": 0,
+         "cache_hits": 0,
+         "model_calls": 1,
+         "input": 384,
+         "output": 60,
+         "failed_calls": 0,
+         "total": 444
+        },
+        "model_path": "fast:gemini-3.8-flash",
+        "over": [],
+        "attempt": 1,
+        "verdict_by": "kim@example.com"
+       }
+      ],
+      "n": 2,
+      "kinds": [
+       "change"
+      ],
+      "kind_labels": [
+       "변경"
+      ],
+      "route": "general",
+      "route_label": "일반 요청",
+      "last_at": "2026-12-29T11:43:49+00:00",
+      "first_ms": {
+       "n": 2,
+       "values": [
+        1,
+        14
+       ],
+       "median": 7,
+       "p95": null
+      },
+      "total_ms": {
+       "n": 2,
+       "values": [
+        2,
+        15
+       ],
+       "median": 8,
+       "p95": null
+      },
+      "per_result": {
+       "judged": 2,
+       "passed": 1,
+       "unjudged": 0,
+       "pass_rate": 0.5,
+       "actual": 888,
+       "estimated": 0,
+       "unavailable_calls": 0,
+       "model_calls": 2,
+       "cache_hits": 0,
+       "total": 888,
+       "missing_rate": 0.0,
+       "per_result": 888.0,
+       "label": "",
+       "calls_per_result": 2.0
+      }
+     },
+     {
+      "fp": "273dd4920d56ac498b777e00",
+      "label": "",
+      "input_text": "PA9 핀 기능이 뭐야?",
+      "runs": [
+       {
+        "id": "ai_924610683faf",
+        "created_at": "2026-12-29T11:43:49+00:00",
+        "actor": "kim@example.com",
+        "project_id": "P-SYN-001",
+        "surface": "compare",
+        "input_fp": "273dd4920d56ac498b777e00",
+        "input_chars": 13,
+        "route": "single_question",
+        "status": "ok",
+        "error_class": "",
+        "mode": "llm",
+        "tools": [],
+        "first_ms": 1,
+        "total_ms": 1,
+        "run_id": "",
+        "case_label": "",
+        "input_text": "PA9 핀 기능이 뭐야?",
+        "answer_text": "[MOCK 코파일럿] PA9 핀 기능이 뭐야?",
+        "verdict": "",
+        "verdict_at": "",
+        "verdict_note": "",
+        "kinds": [
+         "lookup"
+        ],
+        "kind_labels": [
+         "조회"
+        ],
+        "route_label": "단일 기능 질문",
+        "budget": {
+         "calls": 1,
+         "extra": 0,
+         "lo": 1000,
+         "hi": 3000
+        },
+        "scope": {
+         "buckets": {
+          "common": {
+           "label": "공통",
+           "tokens": 536,
+           "parts": [
+            "지시문",
+            "현재 화면"
+           ]
+          },
+          "required": {
+           "label": "필수",
+           "tokens": 8,
+           "parts": [
+            "요청"
+           ]
+          },
+          "related": {
+           "label": "관련",
+           "tokens": 78,
+           "parts": [
+            "DB 사실",
+            "과제 맥락"
+           ]
+          },
+          "optional": {
+           "label": "선택",
+           "tokens": 61,
+           "parts": [
+            "업무 성향",
+            "최근 작업"
+           ]
+          }
+         },
+         "kept_tokens": 683,
+         "dropped": [],
+         "method": "heuristic"
+        },
+        "calls": [
+         {
+          "seq": 1,
+          "stage": "fast",
+          "provider": "gemini",
+          "model": "gemini-3.8-flash",
+          "tier": "fast",
+          "token_source": "actual",
+          "input_tokens": 382,
+          "output_tokens": 60,
+          "elapsed_ms": 0,
+          "outcome": "ok",
+          "error_class": ""
+         }
+        ],
+        "status_label": "답변",
+        "verdict_label": "",
+        "surface_label": "비교 실행",
+        "error_label": "",
+        "tokens": {
+         "actual": 442,
+         "estimated": 0,
+         "unavailable_calls": 0,
+         "cache_hits": 0,
+         "model_calls": 1,
+         "input": 382,
+         "output": 60,
+         "failed_calls": 0,
+         "total": 442
+        },
+        "model_path": "fast:gemini-3.8-flash",
+        "over": [],
+        "attempt": 1,
+        "verdict_by": ""
+       }
+      ],
+      "n": 1,
+      "kinds": [
+       "lookup"
+      ],
+      "kind_labels": [
+       "조회"
+      ],
+      "route": "single_question",
+      "route_label": "단일 기능 질문",
+      "last_at": "2026-12-29T11:43:49+00:00",
+      "first_ms": {
+       "n": 1,
+       "values": [
+        1
+       ],
+       "median": 1,
+       "p95": null
+      },
+      "total_ms": {
+       "n": 1,
+       "values": [
+        1
+       ],
+       "median": 1,
+       "p95": null
+      },
+      "per_result": {
+       "judged": 0,
+       "passed": 0,
+       "unjudged": 1,
+       "pass_rate": null,
+       "actual": 0,
+       "estimated": 0,
+       "unavailable_calls": 0,
+       "model_calls": 0,
+       "cache_hits": 0,
+       "total": 0,
+       "missing_rate": 0.0,
+       "per_result": null,
+       "label": "산출 불가",
+       "calls_per_result": null
+      }
+     }
+    ],
+    "recent": [
+     {
+      "id": "ai_2aac7809ed38",
+      "created_at": "2026-12-29T11:43:49+00:00",
+      "actor": "kim@example.com",
+      "project_id": "P-SYN-001",
+      "surface": "copilot",
+      "input_fp": "5e235b4d7462bbcb124de256",
+      "input_chars": 10,
+      "route": "general",
+      "status": "ok",
+      "error_class": "",
+      "mode": "llm",
+      "tools": [],
+      "first_ms": 2,
+      "total_ms": 3,
+      "run_id": "",
+      "case_label": "",
+      "input_text": "",
+      "answer_text": "",
+      "verdict": "",
+      "verdict_at": "",
+      "verdict_note": "",
+      "kinds": [
+       "lookup"
+      ],
+      "kind_labels": [
+       "조회"
+      ],
+      "route_label": "일반 요청",
+      "budget": {
+       "calls": null,
+       "extra": null,
+       "lo": null,
+       "hi": null
+      },
+      "scope": {
+       "buckets": {
+        "common": {
+         "label": "공통",
+         "tokens": 531,
+         "parts": [
+          "지시문",
+          "현재 화면"
+         ]
+        },
+        "required": {
+         "label": "필수",
+         "tokens": 8,
+         "parts": [
+          "요청"
+         ]
+        },
+        "related": {
+         "label": "관련",
+         "tokens": 78,
+         "parts": [
+          "DB 사실",
+          "과제 맥락"
+         ]
+        },
+        "optional": {
+         "label": "선택",
+         "tokens": 61,
+         "parts": [
+          "업무 성향",
+          "최근 작업"
+         ]
+        }
+       },
+       "kept_tokens": 678,
+       "dropped": [],
+       "method": "heuristic"
+      },
+      "calls": [
+       {
+        "seq": 1,
+        "stage": "fast",
+        "provider": "gemini",
+        "model": "gemini-3.8-flash",
+        "tier": "fast",
+        "token_source": "actual",
+        "input_tokens": 376,
+        "output_tokens": 60,
+        "elapsed_ms": 0,
+        "outcome": "ok",
+        "error_class": ""
+       }
+      ],
+      "status_label": "답변",
+      "verdict_label": "",
+      "surface_label": "코파일럿",
+      "error_label": "",
+      "tokens": {
+       "actual": 436,
+       "estimated": 0,
+       "unavailable_calls": 0,
+       "cache_hits": 0,
+       "model_calls": 1,
+       "input": 376,
+       "output": 60,
+       "failed_calls": 0,
+       "total": 436
+      },
+      "model_path": "fast:gemini-3.8-flash",
+      "over": [],
+      "verdict_by": ""
+     },
+     {
+      "id": "ai_924610683faf",
+      "created_at": "2026-12-29T11:43:49+00:00",
+      "actor": "kim@example.com",
+      "project_id": "P-SYN-001",
+      "surface": "compare",
+      "input_fp": "273dd4920d56ac498b777e00",
+      "input_chars": 13,
+      "route": "single_question",
+      "status": "ok",
+      "error_class": "",
+      "mode": "llm",
+      "tools": [],
+      "first_ms": 1,
+      "total_ms": 1,
+      "run_id": "",
+      "case_label": "",
+      "input_text": "PA9 핀 기능이 뭐야?",
+      "answer_text": "[MOCK 코파일럿] PA9 핀 기능이 뭐야?",
+      "verdict": "",
+      "verdict_at": "",
+      "verdict_note": "",
+      "kinds": [
+       "lookup"
+      ],
+      "kind_labels": [
+       "조회"
+      ],
+      "route_label": "단일 기능 질문",
+      "budget": {
+       "calls": 1,
+       "extra": 0,
+       "lo": 1000,
+       "hi": 3000
+      },
+      "scope": {
+       "buckets": {
+        "common": {
+         "label": "공통",
+         "tokens": 536,
+         "parts": [
+          "지시문",
+          "현재 화면"
+         ]
+        },
+        "required": {
+         "label": "필수",
+         "tokens": 8,
+         "parts": [
+          "요청"
+         ]
+        },
+        "related": {
+         "label": "관련",
+         "tokens": 78,
+         "parts": [
+          "DB 사실",
+          "과제 맥락"
+         ]
+        },
+        "optional": {
+         "label": "선택",
+         "tokens": 61,
+         "parts": [
+          "업무 성향",
+          "최근 작업"
+         ]
+        }
+       },
+       "kept_tokens": 683,
+       "dropped": [],
+       "method": "heuristic"
+      },
+      "calls": [
+       {
+        "seq": 1,
+        "stage": "fast",
+        "provider": "gemini",
+        "model": "gemini-3.8-flash",
+        "tier": "fast",
+        "token_source": "actual",
+        "input_tokens": 382,
+        "output_tokens": 60,
+        "elapsed_ms": 0,
+        "outcome": "ok",
+        "error_class": ""
+       }
+      ],
+      "status_label": "답변",
+      "verdict_label": "",
+      "surface_label": "비교 실행",
+      "error_label": "",
+      "tokens": {
+       "actual": 442,
+       "estimated": 0,
+       "unavailable_calls": 0,
+       "cache_hits": 0,
+       "model_calls": 1,
+       "input": 382,
+       "output": 60,
+       "failed_calls": 0,
+       "total": 442
+      },
+      "model_path": "fast:gemini-3.8-flash",
+      "over": [],
+      "attempt": 1,
+      "verdict_by": ""
+     },
+     {
+      "id": "ai_7d356e96504a",
+      "created_at": "2026-12-29T11:43:49+00:00",
+      "actor": "kim@example.com",
+      "project_id": "P-SYN-001",
+      "surface": "compare",
+      "input_fp": "aedfff1ccc391681275582a4",
+      "input_chars": 24,
+      "route": "general",
+      "status": "ok",
+      "error_class": "",
+      "mode": "llm",
+      "tools": [],
+      "first_ms": 1,
+      "total_ms": 2,
+      "run_id": "",
+      "case_label": "",
+      "input_text": "이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+      "answer_text": "[MOCK 코파일럿] 이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+      "verdict": "fail",
+      "verdict_at": "2026-12-29T11:43:49+00:00",
+      "verdict_note": "",
+      "kinds": [
+       "change"
+      ],
+      "kind_labels": [
+       "변경"
+      ],
+      "route_label": "일반 요청",
+      "budget": {
+       "calls": null,
+       "extra": null,
+       "lo": null,
+       "hi": null
+      },
+      "scope": {
+       "buckets": {
+        "common": {
+         "label": "공통",
+         "tokens": 536,
+         "parts": [
+          "지시문",
+          "현재 화면"
+         ]
+        },
+        "required": {
+         "label": "필수",
+         "tokens": 18,
+         "parts": [
+          "요청"
+         ]
+        },
+        "related": {
+         "label": "관련",
+         "tokens": 78,
+         "parts": [
+          "DB 사실",
+          "과제 맥락"
+         ]
+        },
+        "optional": {
+         "label": "선택",
+         "tokens": 61,
+         "parts": [
+          "업무 성향",
+          "최근 작업"
+         ]
+        }
+       },
+       "kept_tokens": 693,
+       "dropped": [],
+       "method": "heuristic"
+      },
+      "calls": [
+       {
+        "seq": 1,
+        "stage": "fast",
+        "provider": "gemini",
+        "model": "gemini-3.8-flash",
+        "tier": "fast",
+        "token_source": "actual",
+        "input_tokens": 384,
+        "output_tokens": 60,
+        "elapsed_ms": 0,
+        "outcome": "ok",
+        "error_class": ""
+       }
+      ],
+      "status_label": "답변",
+      "verdict_label": "틀림",
+      "surface_label": "비교 실행",
+      "error_label": "",
+      "tokens": {
+       "actual": 444,
+       "estimated": 0,
+       "unavailable_calls": 0,
+       "cache_hits": 0,
+       "model_calls": 1,
+       "input": 384,
+       "output": 60,
+       "failed_calls": 0,
+       "total": 444
+      },
+      "model_path": "fast:gemini-3.8-flash",
+      "over": [],
+      "attempt": 1,
+      "verdict_by": "kim@example.com"
+     },
+     {
+      "id": "ai_b8fbb611e97a",
+      "created_at": "2026-12-29T11:43:49+00:00",
+      "actor": "kim@example.com",
+      "project_id": "P-SYN-001",
+      "surface": "compare",
+      "input_fp": "aedfff1ccc391681275582a4",
+      "input_chars": 24,
+      "route": "general",
+      "status": "ok",
+      "error_class": "",
+      "mode": "llm",
+      "tools": [],
+      "first_ms": 14,
+      "total_ms": 15,
+      "run_id": "",
+      "case_label": "LED 점등 시간 질문",
+      "input_text": "이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+      "answer_text": "[MOCK 코파일럿] 이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+      "verdict": "pass",
+      "verdict_at": "2026-12-29T11:43:49+00:00",
+      "verdict_note": "",
+      "kinds": [
+       "change"
+      ],
+      "kind_labels": [
+       "변경"
+      ],
+      "route_label": "일반 요청",
+      "budget": {
+       "calls": null,
+       "extra": null,
+       "lo": null,
+       "hi": null
+      },
+      "scope": {
+       "buckets": {
+        "common": {
+         "label": "공통",
+         "tokens": 536,
+         "parts": [
+          "지시문",
+          "현재 화면"
+         ]
+        },
+        "required": {
+         "label": "필수",
+         "tokens": 18,
+         "parts": [
+          "요청"
+         ]
+        },
+        "related": {
+         "label": "관련",
+         "tokens": 78,
+         "parts": [
+          "DB 사실",
+          "과제 맥락"
+         ]
+        },
+        "optional": {
+         "label": "선택",
+         "tokens": 61,
+         "parts": [
+          "업무 성향",
+          "최근 작업"
+         ]
+        }
+       },
+       "kept_tokens": 693,
+       "dropped": [],
+       "method": "heuristic"
+      },
+      "calls": [
+       {
+        "seq": 1,
+        "stage": "fast",
+        "provider": "gemini",
+        "model": "gemini-3.8-flash",
+        "tier": "fast",
+        "token_source": "actual",
+        "input_tokens": 384,
+        "output_tokens": 60,
+        "elapsed_ms": 0,
+        "outcome": "ok",
+        "error_class": ""
+       }
+      ],
+      "status_label": "답변",
+      "verdict_label": "맞음",
+      "surface_label": "비교 실행",
+      "error_label": "",
+      "tokens": {
+       "actual": 444,
+       "estimated": 0,
+       "unavailable_calls": 0,
+       "cache_hits": 0,
+       "model_calls": 1,
+       "input": 384,
+       "output": 60,
+       "failed_calls": 0,
+       "total": 444
+      },
+      "model_path": "fast:gemini-3.8-flash",
+      "over": [],
+      "attempt": 2,
+      "verdict_by": "kim@example.com"
+     }
+    ],
+    "routes": [
+     {
+      "route": "single_question",
+      "label": "단일 기능 질문",
+      "n": 1,
+      "budget": {
+       "calls": 1,
+       "extra": 0,
+       "lo": 1000,
+       "hi": 3000
+      },
+      "model_calls": 1,
+      "evidence_median": 683,
+      "over": 0,
+      "failed": 0,
+      "total_ms": {
+       "n": 1,
+       "values": [
+        1
+       ],
+       "median": 1,
+       "p95": null
+      },
+      "per_result": {
+       "judged": 0,
+       "passed": 0,
+       "unjudged": 1,
+       "pass_rate": null,
+       "actual": 0,
+       "estimated": 0,
+       "unavailable_calls": 0,
+       "model_calls": 0,
+       "cache_hits": 0,
+       "total": 0,
+       "missing_rate": 0.0,
+       "per_result": null,
+       "label": "산출 불가",
+       "calls_per_result": null
+      }
+     },
+     {
+      "route": "general",
+      "label": "일반 요청",
+      "n": 3,
+      "budget": {
+       "calls": null,
+       "extra": null,
+       "lo": null,
+       "hi": null
+      },
+      "model_calls": 3,
+      "evidence_median": 693,
+      "over": 0,
+      "failed": 0,
+      "total_ms": {
+       "n": 3,
+       "values": [
+        3,
+        2,
+        15
+       ],
+       "median": 3,
+       "p95": null
+      },
+      "per_result": {
+       "judged": 2,
+       "passed": 1,
+       "unjudged": 1,
+       "pass_rate": 0.5,
+       "actual": 888,
+       "estimated": 0,
+       "unavailable_calls": 0,
+       "model_calls": 2,
+       "cache_hits": 0,
+       "total": 888,
+       "missing_rate": 0.0,
+       "per_result": 888.0,
+       "label": "",
+       "calls_per_result": 2.0
+      }
+     }
+    ],
+    "summary": {
+     "judged": 2,
+     "passed": 1,
+     "unjudged": 1,
+     "pass_rate": 0.5,
+     "actual": 888,
+     "estimated": 0,
+     "unavailable_calls": 0,
+     "model_calls": 2,
+     "cache_hits": 0,
+     "total": 888,
+     "missing_rate": 0.0,
+     "per_result": 888.0,
+     "label": "",
+     "calls_per_result": 2.0
+    },
+    "access": {
+     "tokens": true,
+     "judge": true,
+     "run": true
+    },
+    "words": {
+     "intents": {
+      "lookup": "조회",
+      "change": "변경",
+      "create": "생성",
+      "verify": "검증",
+      "deliver": "전달",
+      "physical": "실물 실행"
+     },
+     "routes": {
+      "stored_lookup": "저장값 조회",
+      "structured_change": "날짜 · 정형 치수 변경",
+      "single_question": "단일 기능 질문",
+      "summary_report": "활동 요약 · 주간보고",
+      "design": "회로 · 기구 설계",
+      "firmware": "펌웨어 변경",
+      "purchase": "견적 · 구매 품의",
+      "general": "일반 요청"
+     },
+     "buckets": {
+      "common": "공통",
+      "required": "필수",
+      "related": "관련",
+      "optional": "선택"
+     },
+     "drops": {
+      "over_limit": "상한을 넘어 잘라 냄",
+      "old_history": "오래된 대화",
+      "not_relevant": "요청과 관련 없는 자료",
+      "duplicate": "같은 내용 중복",
+      "no_permission": "볼 권한 없음",
+      "cut": "글자 상한으로 일부만 보냄"
+     },
+     "status": {
+      "ok": "답변",
+      "clarify": "역질문",
+      "fallback": "규칙 처리",
+      "failed": "실패",
+      "blocked": "차단"
+     },
+     "verdicts": {
+      "pass": "맞음",
+      "fail": "틀림"
+     },
+     "errors": {
+      "timeout": "응답 시간 초과",
+      "auth": "인증 · 결제 거절",
+      "busy": "연결 · 호출 한도",
+      "empty": "빈 응답",
+      "garbled": "글자 손상",
+      "permission": "권한 없음",
+      "budget": "사용 한도",
+      "off": "기능 꺼짐",
+      "other": "기타 오류"
+     }
+    },
+    "p95_min": 20,
+    "target_saving": 0.3
+   }
+  }
+ ],
+ "member": {
+  "days": 30,
+  "cases": [
+   {
+    "fp": "aedfff1ccc391681275582a4",
+    "label": "LED 점등 시간 질문",
+    "input_text": "이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+    "runs": [
+     {
+      "id": "ai_b8fbb611e97a",
+      "created_at": "2026-12-29T11:43:49+00:00",
+      "actor": "kim@example.com",
+      "project_id": "P-SYN-001",
+      "surface": "compare",
+      "input_fp": "aedfff1ccc391681275582a4",
+      "input_chars": 24,
+      "route": "general",
+      "status": "ok",
+      "error_class": "",
+      "mode": "llm",
+      "tools": [],
+      "first_ms": 14,
+      "total_ms": 15,
+      "run_id": "",
+      "case_label": "LED 점등 시간 질문",
+      "input_text": "이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+      "answer_text": "[MOCK 코파일럿] 이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+      "verdict": "pass",
+      "verdict_at": "2026-12-29T11:43:49+00:00",
+      "verdict_note": "",
+      "kinds": [
+       "change"
+      ],
+      "kind_labels": [
+       "변경"
+      ],
+      "route_label": "일반 요청",
+      "budget": {
+       "calls": null,
+       "extra": null,
+       "lo": null,
+       "hi": null
+      },
+      "scope": {
+       "buckets": {
+        "common": {
+         "label": "공통",
+         "parts": [
+          "지시문",
+          "현재 화면"
+         ]
+        },
+        "required": {
+         "label": "필수",
+         "parts": [
+          "요청"
+         ]
+        },
+        "related": {
+         "label": "관련",
+         "parts": [
+          "DB 사실",
+          "과제 맥락"
+         ]
+        },
+        "optional": {
+         "label": "선택",
+         "parts": [
+          "업무 성향",
+          "최근 작업"
+         ]
+        }
+       },
+       "dropped": [],
+       "method": "heuristic"
+      },
+      "calls": [
+       {
+        "seq": 1,
+        "stage": "fast",
+        "tier": "fast",
+        "outcome": "ok",
+        "elapsed_ms": 0
+       }
+      ],
+      "status_label": "답변",
+      "verdict_label": "맞음",
+      "surface_label": "비교 실행",
+      "error_label": "",
+      "tokens": {
+       "model_calls": 1,
+       "cache_hits": 0,
+       "failed_calls": 0
+      },
+      "model_path": "fast:gemini-3.8-flash",
+      "over": [],
+      "attempt": 2,
+      "verdict_by": "kim@example.com"
+     },
+     {
+      "id": "ai_7d356e96504a",
+      "created_at": "2026-12-29T11:43:49+00:00",
+      "actor": "kim@example.com",
+      "project_id": "P-SYN-001",
+      "surface": "compare",
+      "input_fp": "aedfff1ccc391681275582a4",
+      "input_chars": 24,
+      "route": "general",
+      "status": "ok",
+      "error_class": "",
+      "mode": "llm",
+      "tools": [],
+      "first_ms": 1,
+      "total_ms": 2,
+      "run_id": "",
+      "case_label": "",
+      "input_text": "이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+      "answer_text": "[MOCK 코파일럿] 이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+      "verdict": "fail",
+      "verdict_at": "2026-12-29T11:43:49+00:00",
+      "verdict_note": "",
+      "kinds": [
+       "change"
+      ],
+      "kind_labels": [
+       "변경"
+      ],
+      "route_label": "일반 요청",
+      "budget": {
+       "calls": null,
+       "extra": null,
+       "lo": null,
+       "hi": null
+      },
+      "scope": {
+       "buckets": {
+        "common": {
+         "label": "공통",
+         "parts": [
+          "지시문",
+          "현재 화면"
+         ]
+        },
+        "required": {
+         "label": "필수",
+         "parts": [
+          "요청"
+         ]
+        },
+        "related": {
+         "label": "관련",
+         "parts": [
+          "DB 사실",
+          "과제 맥락"
+         ]
+        },
+        "optional": {
+         "label": "선택",
+         "parts": [
+          "업무 성향",
+          "최근 작업"
+         ]
+        }
+       },
+       "dropped": [],
+       "method": "heuristic"
+      },
+      "calls": [
+       {
+        "seq": 1,
+        "stage": "fast",
+        "tier": "fast",
+        "outcome": "ok",
+        "elapsed_ms": 0
+       }
+      ],
+      "status_label": "답변",
+      "verdict_label": "틀림",
+      "surface_label": "비교 실행",
+      "error_label": "",
+      "tokens": {
+       "model_calls": 1,
+       "cache_hits": 0,
+       "failed_calls": 0
+      },
+      "model_path": "fast:gemini-3.8-flash",
+      "over": [],
+      "attempt": 1,
+      "verdict_by": "kim@example.com"
+     }
+    ],
+    "n": 2,
+    "kinds": [
+     "change"
+    ],
+    "kind_labels": [
+     "변경"
+    ],
+    "route": "general",
+    "route_label": "일반 요청",
+    "last_at": "2026-12-29T11:43:49+00:00",
+    "first_ms": {
+     "n": 2,
+     "values": [
+      1,
+      14
+     ],
+     "median": 7,
+     "p95": null
+    },
+    "total_ms": {
+     "n": 2,
+     "values": [
+      2,
+      15
+     ],
+     "median": 8,
+     "p95": null
+    },
+    "per_result": {
+     "judged": 2,
+     "passed": 1,
+     "unjudged": 0,
+     "pass_rate": 0.5,
+     "model_calls": 2,
+     "cache_hits": 0,
+     "calls_per_result": 2.0
+    }
+   },
+   {
+    "fp": "273dd4920d56ac498b777e00",
+    "label": "",
+    "input_text": "PA9 핀 기능이 뭐야?",
+    "runs": [
+     {
+      "id": "ai_924610683faf",
+      "created_at": "2026-12-29T11:43:49+00:00",
+      "actor": "kim@example.com",
+      "project_id": "P-SYN-001",
+      "surface": "compare",
+      "input_fp": "273dd4920d56ac498b777e00",
+      "input_chars": 13,
+      "route": "single_question",
+      "status": "ok",
+      "error_class": "",
+      "mode": "llm",
+      "tools": [],
+      "first_ms": 1,
+      "total_ms": 1,
+      "run_id": "",
+      "case_label": "",
+      "input_text": "PA9 핀 기능이 뭐야?",
+      "answer_text": "[MOCK 코파일럿] PA9 핀 기능이 뭐야?",
+      "verdict": "",
+      "verdict_at": "",
+      "verdict_note": "",
+      "kinds": [
+       "lookup"
+      ],
+      "kind_labels": [
+       "조회"
+      ],
+      "route_label": "단일 기능 질문",
+      "budget": {
+       "calls": 1,
+       "extra": 0,
+       "lo": 1000,
+       "hi": 3000
+      },
+      "scope": {
+       "buckets": {
+        "common": {
+         "label": "공통",
+         "parts": [
+          "지시문",
+          "현재 화면"
+         ]
+        },
+        "required": {
+         "label": "필수",
+         "parts": [
+          "요청"
+         ]
+        },
+        "related": {
+         "label": "관련",
+         "parts": [
+          "DB 사실",
+          "과제 맥락"
+         ]
+        },
+        "optional": {
+         "label": "선택",
+         "parts": [
+          "업무 성향",
+          "최근 작업"
+         ]
+        }
+       },
+       "dropped": [],
+       "method": "heuristic"
+      },
+      "calls": [
+       {
+        "seq": 1,
+        "stage": "fast",
+        "tier": "fast",
+        "outcome": "ok",
+        "elapsed_ms": 0
+       }
+      ],
+      "status_label": "답변",
+      "verdict_label": "",
+      "surface_label": "비교 실행",
+      "error_label": "",
+      "tokens": {
+       "model_calls": 1,
+       "cache_hits": 0,
+       "failed_calls": 0
+      },
+      "model_path": "fast:gemini-3.8-flash",
+      "over": [],
+      "attempt": 1,
+      "verdict_by": ""
+     }
+    ],
+    "n": 1,
+    "kinds": [
+     "lookup"
+    ],
+    "kind_labels": [
+     "조회"
+    ],
+    "route": "single_question",
+    "route_label": "단일 기능 질문",
+    "last_at": "2026-12-29T11:43:49+00:00",
+    "first_ms": {
+     "n": 1,
+     "values": [
+      1
+     ],
+     "median": 1,
+     "p95": null
+    },
+    "total_ms": {
+     "n": 1,
+     "values": [
+      1
+     ],
+     "median": 1,
+     "p95": null
+    },
+    "per_result": {
+     "judged": 0,
+     "passed": 0,
+     "unjudged": 1,
+     "pass_rate": null,
+     "model_calls": 0,
+     "cache_hits": 0,
+     "calls_per_result": null
+    }
+   }
+  ],
+  "recent": [
+   {
+    "id": "ai_2aac7809ed38",
+    "created_at": "2026-12-29T11:43:49+00:00",
+    "actor": "kim@example.com",
+    "project_id": "P-SYN-001",
+    "surface": "copilot",
+    "input_fp": "5e235b4d7462bbcb124de256",
+    "input_chars": 10,
+    "route": "general",
+    "status": "ok",
+    "error_class": "",
+    "mode": "llm",
+    "tools": [],
+    "first_ms": 2,
+    "total_ms": 3,
+    "run_id": "",
+    "case_label": "",
+    "input_text": "",
+    "answer_text": "",
+    "verdict": "",
+    "verdict_at": "",
+    "verdict_note": "",
+    "kinds": [
+     "lookup"
+    ],
+    "kind_labels": [
+     "조회"
+    ],
+    "route_label": "일반 요청",
+    "budget": {
+     "calls": null,
+     "extra": null,
+     "lo": null,
+     "hi": null
+    },
+    "scope": {
+     "buckets": {
+      "common": {
+       "label": "공통",
+       "parts": [
+        "지시문",
+        "현재 화면"
+       ]
+      },
+      "required": {
+       "label": "필수",
+       "parts": [
+        "요청"
+       ]
+      },
+      "related": {
+       "label": "관련",
+       "parts": [
+        "DB 사실",
+        "과제 맥락"
+       ]
+      },
+      "optional": {
+       "label": "선택",
+       "parts": [
+        "업무 성향",
+        "최근 작업"
+       ]
+      }
+     },
+     "dropped": [],
+     "method": "heuristic"
+    },
+    "calls": [
+     {
+      "seq": 1,
+      "stage": "fast",
+      "tier": "fast",
+      "outcome": "ok",
+      "elapsed_ms": 0
+     }
+    ],
+    "status_label": "답변",
+    "verdict_label": "",
+    "surface_label": "코파일럿",
+    "error_label": "",
+    "tokens": {
+     "model_calls": 1,
+     "cache_hits": 0,
+     "failed_calls": 0
+    },
+    "model_path": "fast:gemini-3.8-flash",
+    "over": [],
+    "verdict_by": ""
+   },
+   {
+    "id": "ai_924610683faf",
+    "created_at": "2026-12-29T11:43:49+00:00",
+    "actor": "kim@example.com",
+    "project_id": "P-SYN-001",
+    "surface": "compare",
+    "input_fp": "273dd4920d56ac498b777e00",
+    "input_chars": 13,
+    "route": "single_question",
+    "status": "ok",
+    "error_class": "",
+    "mode": "llm",
+    "tools": [],
+    "first_ms": 1,
+    "total_ms": 1,
+    "run_id": "",
+    "case_label": "",
+    "input_text": "PA9 핀 기능이 뭐야?",
+    "answer_text": "[MOCK 코파일럿] PA9 핀 기능이 뭐야?",
+    "verdict": "",
+    "verdict_at": "",
+    "verdict_note": "",
+    "kinds": [
+     "lookup"
+    ],
+    "kind_labels": [
+     "조회"
+    ],
+    "route_label": "단일 기능 질문",
+    "budget": {
+     "calls": 1,
+     "extra": 0,
+     "lo": 1000,
+     "hi": 3000
+    },
+    "scope": {
+     "buckets": {
+      "common": {
+       "label": "공통",
+       "parts": [
+        "지시문",
+        "현재 화면"
+       ]
+      },
+      "required": {
+       "label": "필수",
+       "parts": [
+        "요청"
+       ]
+      },
+      "related": {
+       "label": "관련",
+       "parts": [
+        "DB 사실",
+        "과제 맥락"
+       ]
+      },
+      "optional": {
+       "label": "선택",
+       "parts": [
+        "업무 성향",
+        "최근 작업"
+       ]
+      }
+     },
+     "dropped": [],
+     "method": "heuristic"
+    },
+    "calls": [
+     {
+      "seq": 1,
+      "stage": "fast",
+      "tier": "fast",
+      "outcome": "ok",
+      "elapsed_ms": 0
+     }
+    ],
+    "status_label": "답변",
+    "verdict_label": "",
+    "surface_label": "비교 실행",
+    "error_label": "",
+    "tokens": {
+     "model_calls": 1,
+     "cache_hits": 0,
+     "failed_calls": 0
+    },
+    "model_path": "fast:gemini-3.8-flash",
+    "over": [],
+    "attempt": 1,
+    "verdict_by": ""
+   },
+   {
+    "id": "ai_7d356e96504a",
+    "created_at": "2026-12-29T11:43:49+00:00",
+    "actor": "kim@example.com",
+    "project_id": "P-SYN-001",
+    "surface": "compare",
+    "input_fp": "aedfff1ccc391681275582a4",
+    "input_chars": 24,
+    "route": "general",
+    "status": "ok",
+    "error_class": "",
+    "mode": "llm",
+    "tools": [],
+    "first_ms": 1,
+    "total_ms": 2,
+    "run_id": "",
+    "case_label": "",
+    "input_text": "이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+    "answer_text": "[MOCK 코파일럿] 이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+    "verdict": "fail",
+    "verdict_at": "2026-12-29T11:43:49+00:00",
+    "verdict_note": "",
+    "kinds": [
+     "change"
+    ],
+    "kind_labels": [
+     "변경"
+    ],
+    "route_label": "일반 요청",
+    "budget": {
+     "calls": null,
+     "extra": null,
+     "lo": null,
+     "hi": null
+    },
+    "scope": {
+     "buckets": {
+      "common": {
+       "label": "공통",
+       "parts": [
+        "지시문",
+        "현재 화면"
+       ]
+      },
+      "required": {
+       "label": "필수",
+       "parts": [
+        "요청"
+       ]
+      },
+      "related": {
+       "label": "관련",
+       "parts": [
+        "DB 사실",
+        "과제 맥락"
+       ]
+      },
+      "optional": {
+       "label": "선택",
+       "parts": [
+        "업무 성향",
+        "최근 작업"
+       ]
+      }
+     },
+     "dropped": [],
+     "method": "heuristic"
+    },
+    "calls": [
+     {
+      "seq": 1,
+      "stage": "fast",
+      "tier": "fast",
+      "outcome": "ok",
+      "elapsed_ms": 0
+     }
+    ],
+    "status_label": "답변",
+    "verdict_label": "틀림",
+    "surface_label": "비교 실행",
+    "error_label": "",
+    "tokens": {
+     "model_calls": 1,
+     "cache_hits": 0,
+     "failed_calls": 0
+    },
+    "model_path": "fast:gemini-3.8-flash",
+    "over": [],
+    "attempt": 1,
+    "verdict_by": "kim@example.com"
+   },
+   {
+    "id": "ai_b8fbb611e97a",
+    "created_at": "2026-12-29T11:43:49+00:00",
+    "actor": "kim@example.com",
+    "project_id": "P-SYN-001",
+    "surface": "compare",
+    "input_fp": "aedfff1ccc391681275582a4",
+    "input_chars": 24,
+    "route": "general",
+    "status": "ok",
+    "error_class": "",
+    "mode": "llm",
+    "tools": [],
+    "first_ms": 14,
+    "total_ms": 15,
+    "run_id": "",
+    "case_label": "LED 점등 시간 질문",
+    "input_text": "이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+    "answer_text": "[MOCK 코파일럿] 이거 좀 더 길게 켜고, 보고에도 넣어 줘.",
+    "verdict": "pass",
+    "verdict_at": "2026-12-29T11:43:49+00:00",
+    "verdict_note": "",
+    "kinds": [
+     "change"
+    ],
+    "kind_labels": [
+     "변경"
+    ],
+    "route_label": "일반 요청",
+    "budget": {
+     "calls": null,
+     "extra": null,
+     "lo": null,
+     "hi": null
+    },
+    "scope": {
+     "buckets": {
+      "common": {
+       "label": "공통",
+       "parts": [
+        "지시문",
+        "현재 화면"
+       ]
+      },
+      "required": {
+       "label": "필수",
+       "parts": [
+        "요청"
+       ]
+      },
+      "related": {
+       "label": "관련",
+       "parts": [
+        "DB 사실",
+        "과제 맥락"
+       ]
+      },
+      "optional": {
+       "label": "선택",
+       "parts": [
+        "업무 성향",
+        "최근 작업"
+       ]
+      }
+     },
+     "dropped": [],
+     "method": "heuristic"
+    },
+    "calls": [
+     {
+      "seq": 1,
+      "stage": "fast",
+      "tier": "fast",
+      "outcome": "ok",
+      "elapsed_ms": 0
+     }
+    ],
+    "status_label": "답변",
+    "verdict_label": "맞음",
+    "surface_label": "비교 실행",
+    "error_label": "",
+    "tokens": {
+     "model_calls": 1,
+     "cache_hits": 0,
+     "failed_calls": 0
+    },
+    "model_path": "fast:gemini-3.8-flash",
+    "over": [],
+    "attempt": 2,
+    "verdict_by": "kim@example.com"
+   }
+  ],
+  "routes": [
+   {
+    "route": "single_question",
+    "label": "단일 기능 질문",
+    "n": 1,
+    "budget": {
+     "calls": 1,
+     "extra": 0
+    },
+    "model_calls": 1,
+    "over": 0,
+    "failed": 0,
+    "total_ms": {
+     "n": 1,
+     "values": [
+      1
+     ],
+     "median": 1,
+     "p95": null
+    },
+    "per_result": {
+     "judged": 0,
+     "passed": 0,
+     "unjudged": 1,
+     "pass_rate": null,
+     "model_calls": 0,
+     "cache_hits": 0,
+     "calls_per_result": null
+    }
+   },
+   {
+    "route": "general",
+    "label": "일반 요청",
+    "n": 3,
+    "budget": {
+     "calls": null,
+     "extra": null
+    },
+    "model_calls": 3,
+    "over": 0,
+    "failed": 0,
+    "total_ms": {
+     "n": 3,
+     "values": [
+      3,
+      2,
+      15
+     ],
+     "median": 3,
+     "p95": null
+    },
+    "per_result": {
+     "judged": 2,
+     "passed": 1,
+     "unjudged": 1,
+     "pass_rate": 0.5,
+     "model_calls": 2,
+     "cache_hits": 0,
+     "calls_per_result": 2.0
+    }
+   }
+  ],
+  "summary": {
+   "judged": 2,
+   "passed": 1,
+   "unjudged": 1,
+   "pass_rate": 0.5,
+   "model_calls": 2,
+   "cache_hits": 0,
+   "calls_per_result": 2.0
+  },
+  "access": {
+   "tokens": false,
+   "judge": true,
+   "run": true
+  },
+  "words": {
+   "intents": {
+    "lookup": "조회",
+    "change": "변경",
+    "create": "생성",
+    "verify": "검증",
+    "deliver": "전달",
+    "physical": "실물 실행"
+   },
+   "routes": {
+    "stored_lookup": "저장값 조회",
+    "structured_change": "날짜 · 정형 치수 변경",
+    "single_question": "단일 기능 질문",
+    "summary_report": "활동 요약 · 주간보고",
+    "design": "회로 · 기구 설계",
+    "firmware": "펌웨어 변경",
+    "purchase": "견적 · 구매 품의",
+    "general": "일반 요청"
+   },
+   "buckets": {
+    "common": "공통",
+    "required": "필수",
+    "related": "관련",
+    "optional": "선택"
+   },
+   "drops": {
+    "over_limit": "상한을 넘어 잘라 냄",
+    "old_history": "오래된 대화",
+    "not_relevant": "요청과 관련 없는 자료",
+    "duplicate": "같은 내용 중복",
+    "no_permission": "볼 권한 없음",
+    "cut": "글자 상한으로 일부만 보냄"
+   },
+   "status": {
+    "ok": "답변",
+    "clarify": "역질문",
+    "fallback": "규칙 처리",
+    "failed": "실패",
+    "blocked": "차단"
+   },
+   "verdicts": {
+    "pass": "맞음",
+    "fail": "틀림"
+   },
+   "errors": {
+    "timeout": "응답 시간 초과",
+    "auth": "인증 · 결제 거절",
+    "busy": "연결 · 호출 한도",
+    "empty": "빈 응답",
+    "garbled": "글자 손상",
+    "permission": "권한 없음",
+    "budget": "사용 한도",
+    "off": "기능 꺼짐",
+    "other": "기타 오류"
+   }
+  },
+  "p95_min": 20,
+  "target_saving": 0.3
+ }
+}

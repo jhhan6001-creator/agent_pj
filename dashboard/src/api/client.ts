@@ -1349,6 +1349,28 @@ export type LabPreview = { ready: boolean; error?: string; upload: LabUpload; co
 export type LabSample = { sample_id: string; board: string; board_rev: string; build: string; hex_sha256: string; flash_job: string; note: string };
 export type LabFile = "raw" | "derived" | "table" | "result";
 
+// Engine 4.17.0 · AI 요청 관측 (AI-01, ADR 069). 토큰 수는 「API 비용 · 토큰 보기」 권한이 있을 때만 온다. 비용(USD)은 오지 않는다
+export type AiTimes = { n: number; values: number[]; median: number | null; p95: number | null };
+export type AiTokens = { model_calls: number; cache_hits: number; failed_calls: number; actual?: number; estimated?: number; unavailable_calls?: number; total?: number };
+export type AiCall = { seq: number; stage: string; tier: string; outcome: string; elapsed_ms: number; provider?: string; model?: string; token_source?: string; input_tokens?: number; output_tokens?: number };
+export type AiBucket = { label: string; parts: string[]; tokens?: number };
+export type AiScope = { buckets: Record<string, AiBucket>; kept_tokens?: number; dropped: { bucket: string; label: string; count: number; reason: string; reason_label: string }[] };
+export type AiBudget = { calls: number | null; extra: number | null; lo?: number | null; hi?: number | null };
+export type AiRequest = {
+  id: string; created_at: string; actor: string; project_id: string; surface: "copilot" | "command" | "compare"; surface_label: string; input_fp: string; input_chars: number;
+  kinds: string[]; kind_labels: string[]; route: string; route_label: string; budget: AiBudget; scope: AiScope; status: string; status_label: string;
+  error_class: string; error_label: string; mode: string; tools: string[]; first_ms: number | null; total_ms: number | null; case_label: string;
+  input_text: string; answer_text: string; verdict: "" | "pass" | "fail"; verdict_label: string; verdict_by: string; verdict_at: string; verdict_note: string;
+  calls: AiCall[]; tokens: AiTokens; model_path: string; over: string[]; attempt?: number;
+};
+export type AiPerResult = { judged: number; passed: number; unjudged: number; pass_rate: number | null; model_calls: number; cache_hits: number; calls_per_result: number | null;
+  actual?: number; estimated?: number; unavailable_calls?: number; total?: number; missing_rate?: number; per_result?: number | null; label?: string };
+export type AiCase = { fp: string; label: string; input_text: string; runs: AiRequest[]; n: number; kinds: string[]; kind_labels: string[]; route: string; route_label: string;
+  last_at: string; first_ms: AiTimes; total_ms: AiTimes; per_result: AiPerResult };
+export type AiRoute = { route: string; label: string; n: number; budget: AiBudget; model_calls: number; evidence_median?: number | null; over: number; failed: number; total_ms: AiTimes; per_result: AiPerResult };
+export type AiObserveHome = { days: number; cases: AiCase[]; recent: AiRequest[]; routes: AiRoute[]; summary: AiPerResult;
+  access: { tokens: boolean; judge: boolean; run: boolean }; p95_min: number; target_saving: number };
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   let res: Response;
   const headers: Record<string, string> = {};
@@ -1585,6 +1607,11 @@ export const api = {
     req<LabResult>("POST", `/api/projects/${enc(projectId)}/lab/plans/${enc(planId)}/runs`, body),
   labResult: (projectId: string, id: string) => req<LabResult>("GET", `/api/projects/${enc(projectId)}/lab/results/${enc(id)}`), // 목록의 줄이 먼저 보이고, 답이 없으면 줄의 값만 쓴다
   labFileUrl: (projectId: string, id: string, which: LabFile) => `${API_BASE_URL}/api/projects/${enc(projectId)}/lab/results/${enc(id)}/files/${which}`,
+  // Engine 4.17.0: AI 요청 관측
+  aiObserve: (projectId: string) => load<AiObserveHome>(`/api/projects/${enc(projectId)}/ai-observe`, "cases", "recent", "routes", "access"),
+  runAiCompare: (projectId: string, message: string, label = "") => req<AiRequest>("POST", `/api/projects/${enc(projectId)}/ai-observe/runs`, { message, label }),
+  judgeAiRun: (projectId: string, id: string, verdict: "" | "pass" | "fail", note = "") =>
+    req<AiRequest>("POST", `/api/projects/${enc(projectId)}/ai-observe/${enc(id)}/verdict`, { verdict, note }),
   // 4.63.0: 보드 기록
   flashHome: (projectId: string) => load<FlashHome>(`/api/projects/${enc(projectId)}/fw/flash`, "boards", "hexes", "jobs", "pcs"),
   setFlashBoard: (projectId: string, body: { board: string; rev: string; keep: FlashKeep[] }) => req("PUT", `/api/projects/${enc(projectId)}/fw/flash/boards`, body),
