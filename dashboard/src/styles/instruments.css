@@ -2864,7 +2864,7 @@ html[data-title-seen="1"] .topbar-title { visibility: hidden; opacity: 0; transi
 .gate-foot > .btn-quiet { margin-left: -0.65rem; }
 .gate-foot > .gate-switch { margin-left: auto; }
 .gate-wait { display: flex; align-items: center; gap: 0.7rem; font-size: 1rem; color: rgb(var(--c-fg-muted)); animation: fade-in var(--dur-panel-in) ease var(--dur-toast-in) both; }
-.auth-art img { -webkit-mask-image: var(--fade-from-left); mask-image: var(--fade-from-left); }
+@media (min-width: 768px) { .auth-art picture img { mask-image: var(--fade-from-left); } }
 
 .load-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.75rem; margin: 1.25rem 1.75rem 0; padding: 0.6rem 0.7rem 0.6rem 1rem; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-card); font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg)); background-color: rgb(var(--c-surface)); }
 .load-note > span:not(.word) { flex: 1 1 12rem; min-width: 0; word-break: keep-all; }
