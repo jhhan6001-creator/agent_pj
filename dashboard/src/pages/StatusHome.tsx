@@ -295,7 +295,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
     <div className="min-h-app status-home" onPointerMove={glowFollow}>
       {/* 4.19.0 새 배치: 제목 · 보기 전환 · 갱신 시각을 한 줄에. 첫 업무가 1366×768 첫 화면에 들어온다 */}
       {next ? (
-        <header className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-2 px-7 pb-4 pt-5">
+        <header className="mx-auto flex w-full max-w-[var(--page-max)] flex-wrap items-center gap-x-4 gap-y-2 px-7 pb-4 pt-5">
           <h1 className="page-t"><Scramble text="현황 홈" onHover /></h1>
           {homeTabs}
           {staleMin >= 2 ? <span className="chip" data-tone="warn" role="status">갱신 지연 · {staleMin}분 전</span>

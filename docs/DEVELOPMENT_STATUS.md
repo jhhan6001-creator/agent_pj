@@ -1,5 +1,22 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.69.0 · 첫 화면 일정 판 · 축약 달력 · 너비별 코파일럿 단추 · Claude Code · a8b57a7(#154) 위 · claude/platform-4690-home-calendar
+
+전 분야 통합 상세실행계획안의 UX-01. [ADR 070](adr/070-width-contract-home-calendar.md). 새 화면 `components/HomeSchedule.tsx`(일정 판 · 축약 달력 · 고른 날 목록),
+계산 `lib/compactCal.ts`(판 폭 → 모양 · 날짜 칸 · 번호로 세기 · 시작 · 계속 · 키 이동 · 읽는 말), `lib/fabLift.ts` · `hooks/useFabLift.ts`(단추가 가린 본문 단추 위로 비키기),
+`lib/widthTier.ts`(네 구간), `styles/home-cal.css`. 바꾼 곳: `MorningDesk` · `DeskNow`(오른쪽 열 맨 위), `GlobalCopilot`(768~1,279px 서랍 · 비키기), `optical-motion.css`(56 · 60px · 넓은 화면 자리),
+`design-tokens.css` · `index.css` · `AppShell` · `StatusHome`(본문 최대 폭 `--page-max`, 1,920px 이상 1,680px), `ScheduleCalendarPage`(`#calendar?date=` 만으로 날짜 옮기기).
+
+자동: `tests/test_platform_4690_home_calendar.py`(판 폭 문턱 · 다음 달까지의 칸 · 번호로 세기 · 같은 번호 두 번 · 시작 · 계속 · 끝날 제외 · 긴 한글 · 긴 영문 · 읽는 말 · 키 이동 · 달 끝 날짜 · 언제 글 ·
+단추 비키기 · 너비 구간 · 연결 자리 · CSS 규칙), 관련 화면 시험 28개 파일 350건, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+jsdom(저장소 밖 임시 설치)으로 실제 부품을 그려 판 폭 700 · 300 · 195px 의 세 모양, Tab 으로 들어오는 칸 하나, → · Enter · Esc · PageDown, 다시 그린 뒤 고른 날 유지를 확인했다.
+화면 자료 `scripts/shots/fixtures/scenarios/home-calendar.json`(합성)은 `npm run shots -- --only desk-calendar,today-calendar` 로 볼 수 있다.
+
+미검증: 실제 브라우저 화면(이 작업 환경에 Chromium 이 없어 그림을 뽑지 못했다) — 320 · 390 · 1,280 · 2,560px 와 200 · 400% 확대의 겹침, 단추가 비키는 모습(jsdom 에 elementsFromPoint 가 없다),
+768~1,279px 서랍의 열고 닫힘, 화면 낭독기, 실제 일정 자료, 운영 서버.
+범위 밖: 휴대폰 달력 화면의 날짜 고르기를 새 축약 달력으로 바꾸기, 일정의 장소 칸(자료에 없다), 실물 연결 그림(UX-02).
+다음 행동: 배포 뒤 첫 화면에서 판을 좁힌 창(약 400px)과 브라우저 200% 확대로 한 주 목록이 되는지, 키보드만으로 날짜 → 목록 → AI에게 묻기 → 닫기 → 같은 날로 돌아오는지 본다.
+
 ## Engine 4.17.0 · Platform 4.68.0 · AI 요청 관측 · Claude Code · 7e55b81(#153) 위 · claude/engine-4170-ai-observe
 
 전 분야 통합 상세실행계획안의 AI-01. [ADR 069](adr/069-ai-request-observe.md). 새 모듈 `core/ai_observe.py`(의도 · 처리 경로 분류 · 근거 범위 · 호출 · 토큰 · 시간 기록 · 결과당 토큰 · 같은 입력 묶기 · 전후 비교),

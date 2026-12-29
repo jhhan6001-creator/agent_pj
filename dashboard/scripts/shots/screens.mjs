@@ -28,6 +28,7 @@ const FULL = [
 export const SCREENS = {
   desktop: [
     { name: "desk", hash: "home" },
+    { name: "desk-calendar", hash: "home", scenario: "home-calendar", must: [".hcal-grid"] }, // 4.69.0 UX-01: 일정 판 · 축약 달력
     // 4.19.0 상황별 첫 화면: 팀장 정상(desk) 외에 팀원 · 빈 목록 · 권한 거부 · 지연. must 는 있어야 할 제목 · 첫 행동
     { name: "desk-member", hash: "home", scenario: "member" },
     { name: "desk-empty", hash: "home", scenario: "empty" },
@@ -75,6 +76,7 @@ export const SCREENS = {
   ],
   mobile: [
     { name: "today", hash: "home" },
+    { name: "today-calendar", hash: "home", scenario: "home-calendar", must: [".hcal-grid"] }, // 4.69.0 UX-01
     { name: "today-member", hash: "home", scenario: "member" },
     { name: "today-empty", hash: "home", scenario: "empty" },
     { name: "today-denied", hash: "home", scenario: "denied", must: ["[aria-label='내 업무 데스크']"], expect: ["403"] },

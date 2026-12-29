@@ -28,6 +28,7 @@ import { gateLead, gateTab } from "../lib/gate";
 import { taskIcon } from "../lib/workIcons";
 import DeskNow from "./DeskNow";
 import WeeklyDraftCard from "./WeeklyDraftCard";
+import HomeSchedule from "./HomeSchedule";
 
 type Tone = "info" | "ok" | "err";
 
@@ -337,12 +338,15 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     </section>
   ) : null;
 
+  // 4.69.0 (UX-01): 일정 보기 권한이 있으면 오른쪽 열 맨 위에 「일정」 판
+  const schedule = can("view_milestones_meetings") ? <HomeSchedule tick={tick} onOpen={onOpen} /> : null;
+
   if (layout === "next") {
     return (
       <DeskNow desk={desk} err={behind} mobile={mobile} me={me} armed={armed} busy={busy} running={jobsRunning}
         onRun={run} onDisarm={() => setArmed("")} onPlan={openPlan} onBrief={respond} reload={load} toast={toast} onProjects={onProjects}
         command={<>{commandBar}{chips}</>} drafts={drafts} gps={desk.projects.length ? gps : null} tray={jobs.length ? tray : null}
-        weekly={weeklyCard} />
+        weekly={weeklyCard} schedule={schedule} />
     );
   }
 
@@ -350,7 +354,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     return (
       <section aria-label="내 업무 데스크" className="space-y-4">
         {collabBox}
-        {hero}{focus}{gps}{tray}
+        {hero}{focus}{schedule}{gps}{tray}
       </section>
     );
   }
@@ -359,7 +363,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
       {hero}
       <div className="grid gap-6 md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
         <div className="min-w-0 space-y-6">{collabBox}{weeklyCard}{briefPanel}{focus}</div>
-        <div className="min-w-0 space-y-6">{gps}{tray}</div>
+        <div className="min-w-0 space-y-6">{schedule}{gps}{tray}</div>
       </div>
     </section>
   );
