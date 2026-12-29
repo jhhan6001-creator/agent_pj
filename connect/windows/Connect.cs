@@ -55,6 +55,7 @@ internal sealed class Reply {
     [DataMember] public bool ax;
     [DataMember] public bool remote;
     [DataMember] public bool tool_roundtrip;
+    [DataMember] public bool flash;
     [DataMember] public bool agy_allowed;
     [DataMember] public InstallPolicy install_allowed;
     [DataMember] public bool? ax_consent;
@@ -462,6 +463,7 @@ internal sealed class ConnectWindow : Form {
         menu.Items.Add(providerMenu);
         revisions.Enabled = false;
         menu.Items.Add(revisions);
+        ConfigureBoard(menu);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("종료", null, delegate {
             if (busy) { RestoreWindow(); return; }
@@ -732,7 +734,7 @@ internal sealed class ConnectWindow : Form {
         Render("서버 확인 중…", false);
         string message = "연결을 확인하세요. 등록된 PC는 15초 후 다시 시도합니다.";
         bool online = false;
-        bool filesEnabled = false;
+        bool filesEnabled = false, boardWaiting = false;
         try {
             var result = await DeviceApi.Post(origin, mode, secret);
             busy = false;
@@ -760,6 +762,7 @@ internal sealed class ConnectWindow : Form {
             if (agyAllowed != result.agy_allowed) nextCatalogRefreshUtc = DateTime.MinValue;
             agyAllowed = result.agy_allowed;
             filesEnabled = result.tool_roundtrip;
+            boardWaiting = result.flash;
             if (mode == "ping" && !filesEnabled) StopWatches();
             SyncRelease(result);
             message = result.email + "\n" + (lastNote != null && DateTime.UtcNow < lastNoteUntil ? lastNote :
@@ -786,6 +789,7 @@ internal sealed class ConnectWindow : Form {
             await InstallUpdate(false);
         else if (online && mode == "ping" && !exiting) {
             if (filesEnabled) await CheckFile(origin);
+            if (!busy) await CheckBoard(origin, boardWaiting);
             if (!busy && !hasPendingJob && !refreshingCatalogs && DateTime.UtcNow >= nextCatalogRefreshUtc)
                 await RefreshCatalogs(origin);
         }
@@ -871,6 +875,248 @@ internal sealed class ConnectWindow : Form {
         } catch (Exception) {
             if (!ct.IsCancellationRequested) Note("파일을 열지 못했습니다. 연결 프로그램과 파일 상태를 확인하세요.", online);
         } finally { busy = false; }
+    }
+
+    // Connect 0.15: 보드 기록. 이 PC에서 켜고 기록 엔진 폴더를 승인해야 동작한다. AI 연결과는 따로 켜고 끈다.
+    readonly ToolStripMenuItem boardMenu = new ToolStripMenuItem("보드 기록");
+    readonly ToolStripMenuItem boardSwitch = new ToolStripMenuItem("이 PC에서 보드 기록 사용");
+    readonly ToolStripMenuItem boardOpen = new ToolStripMenuItem("대기 중인 기록 열기");
+    readonly ToolStripMenuItem boardCheck = new ToolStripMenuItem("보드를 다시 읽어 결과 확인");
+    string boardSeen;
+    bool boardAsk;
+    BoardJournal Boards { get { return new BoardJournal(directory); } }
+
+    static string BoardPref(string name) {
+        try {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(PrefsKey))
+                return key == null ? "" : Convert.ToString(key.GetValue(name, ""));
+        } catch { return ""; }
+    }
+    static bool SaveBoardPrefs(string root, string engine) {
+        try {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(PrefsKey)) {
+                key.SetValue("BoardEngine", root);
+                key.SetValue("BoardEngineSha256", engine);
+            }
+            return true;
+        } catch { return false; }
+    }
+    static bool BoardEnabled() { return BoardPref("BoardEngineSha256").Length == 64; }
+    BoardWriter NewWriter() { return new BoardWriter(Boards, new OpenOcdPort(BoardPref("BoardEngine"), Path.Combine(directory, "boards", "runs"))); }
+
+    void ConfigureBoard(ContextMenuStrip menu) {
+        boardSwitch.Click += delegate { ToggleBoard(); };
+        boardOpen.Click += async delegate {
+            if (busy || token == null) return;
+            boardSeen = null;
+            boardAsk = true;
+            await UpdateDevice("ping");
+        };
+        boardCheck.Click += async delegate { await ReconcileBoard(); };
+        boardMenu.DropDownItems.AddRange(new ToolStripItem[] { boardSwitch, boardOpen, boardCheck });
+        boardMenu.DropDownOpening += delegate { RenderBoard(); };
+        menu.Items.Add(boardMenu);
+        RenderBoard();
+    }
+
+    void RenderBoard() {
+        boardSwitch.Checked = BoardEnabled();
+        boardSwitch.Enabled = !busy;
+        boardOpen.Enabled = !busy && token != null && BoardEnabled();
+        BoardRecord open = null;
+        try { open = Boards.Unresolved(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        boardCheck.Enabled = !busy && open != null && BoardEnabled();
+    }
+
+    void ToggleBoard() {
+        if (busy) return;
+        if (BoardEnabled()) {
+            if (Confirm("이 PC에서 보드 기록을 끌까요?\n백업과 기록 이력은 남습니다.")) SaveBoardPrefs("", "");
+            return;
+        }
+        using (var pick = new FolderBrowserDialog { ShowNewFolderButton = false,
+                Description = "기록 엔진 폴더(bin\\openocd.exe가 있는 openocd 폴더)를 고르세요." }) {
+            if (pick.ShowDialog(this) != DialogResult.OK) return;
+            string engine;
+            try { engine = new OpenOcdPort(pick.SelectedPath, directory).Fingerprint(); }
+            catch (BoardStop e) { MessageBox.Show(this, e.Message, Product); return; }
+            catch (IOException) { MessageBox.Show(this, "폴더를 읽지 못했습니다.", Product); return; }
+            catch (UnauthorizedAccessException) { MessageBox.Show(this, "폴더를 읽을 권한이 없습니다.", Product); return; }
+            if (!Confirm(OpenOcdPort.Exe(pick.SelectedPath) + "\n\n이 엔진으로 연결된 보드에 기록할 수 있게 할까요?\n기록할 때마다 이 PC에서 한 번 더 승인합니다.\n엔진 확인값 " + engine.Substring(0, 12))) return;
+            if (!SaveBoardPrefs(pick.SelectedPath, engine)) MessageBox.Show(this, "설정을 저장하지 못했습니다.", Product);
+        }
+    }
+
+    // 기록 결과를 다시 보내는 일은 기능을 꺼도 계속한다. 기록 자체는 다시 하지 않는다.
+    async Task SendBoardResults(string origin) {
+        List<KeyValuePair<string, BoardResult>> unsent;
+        try { unsent = Boards.Unsent(); } catch (IOException) { return; } catch (UnauthorizedAccessException) { return; }
+        foreach (var item in unsent) {
+            string secret = token;
+            if (secret == null) return;
+            try { await BoardApi.Post(origin, secret, item.Key + "/result", BoardJournal.Bytes(item.Value)); }
+            catch (BoardStop) { }  // 서버가 모르는 작업: 다시 보내도 같으므로 보낸 것으로 둔다
+            catch (HttpRequestException) { return; }
+            catch (TaskCanceledException) { return; }
+            try { Boards.Sent(item.Key); } catch (IOException) { return; }
+        }
+    }
+
+    async Task CheckBoard(string origin, bool waiting) {
+        if (busy || token == null) return;
+        bool ask = boardAsk;
+        boardAsk = false;
+        await SendBoardResults(origin);
+        if (!waiting || !BoardEnabled()) {
+            if (ask) Note("대기 중인 보드 기록이 없습니다.", online);
+            return;
+        }
+        busy = true;
+        string info = null;
+        try { info = await BoardRequest(origin); }
+        catch (BoardStop e) { info = e.Message; }
+        catch (HttpRequestException) { info = "서버와 연결이 끊겨 보드 기록을 시작하지 않았습니다."; }
+        catch (TaskCanceledException) { info = "서버 응답이 없어 보드 기록을 시작하지 않았습니다."; }
+        catch (Exception) { info = "보드 기록 요청을 처리하지 못했습니다."; }
+        finally { busy = false; }
+        if (token != null) await SendBoardResults(origin);
+        if (info != null) Note(info, online);
+    }
+
+    async Task<string> BoardRequest(string origin) {
+        string secret = token;
+        var job = BoardJournal.Value<BoardJob>(await BoardApi.Post(origin, secret, "pending", null));
+        if (job.job == null || job.job == boardSeen) return null;
+        boardSeen = job.job;
+        if (!job.Valid()) return "이 버전에서 처리할 수 없는 보드 기록 요청입니다.";
+        RestoreWindow();
+        string label = AskBoard(job);
+        if (token != secret) return null;
+        if (label == null) return "보드 기록을 미뤘습니다. 트레이의 ‘보드 기록’에서 다시 열 수 있습니다.";
+        string reason = null, text = null;
+        BoardWriter.Prepared ready = null;
+        var writer = NewWriter();
+        if (label.Length == 0) { reason = "declined"; text = "보드 기록을 거절했습니다."; }
+        else {
+            try {
+                byte[] hex = job.kind == "restore" ? null : await BoardApi.Post(origin, secret, job.job + "/file", null);
+                Render("보드를 읽고 백업하는 중… 연결을 유지하세요.", false);
+                string engine = BoardPref("BoardEngineSha256");
+                ready = await Task.Run(() => writer.Prepare(job, hex, label, engine));
+            } catch (BoardStop e) { reason = e.Reason; text = e.Message; }
+        }
+        if (token != secret) return null;
+        if (reason == null && !Review("이 보드에 기록할까요?", BoardSummary(job, ready), "이 보드에 기록")) {
+            if (token != secret) return null;
+            reason = "declined";
+            text = "기록하지 않았습니다. 보드는 읽기만 했고, 전원을 껐다 켜면 다시 동작합니다.";
+        }
+        if (reason != null) {
+            // 연결 · 엔진 문제는 요청을 남겨 두고 고친 뒤 다시 열게 한다. 거절과 대상 불일치는 닫는다.
+            if (reason != "read_failed" && reason != "tool")
+                await BoardApi.Post(origin, secret, job.job + "/stop", Encoding.UTF8.GetBytes("{\"reason\":\"" + reason + "\"}"));
+            return text;
+        }
+        return await CommitBoard(origin, secret, writer, ready);
+    }
+
+    async Task<string> CommitBoard(string origin, string secret, BoardWriter writer, BoardWriter.Prepared ready) {
+        Boards.Plan(ready.Record);
+        BoardReply grant = null;
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        // 답이 사라지면 같은 번호로 다시 묻는다. 서버는 같은 허가를 돌려주고, 새 허가를 만들지 않는다.
+        for (int i = 0; grant == null && i < 3; i++) {
+            waited.Restart();
+            try { grant = BoardJournal.Value<BoardReply>(await BoardApi.Post(origin, secret, ready.Record.job + "/begin", BoardJournal.Bytes(ready.Record.begin))); }
+            catch (HttpRequestException) { }
+            catch (TaskCanceledException) { }
+            if (grant == null) await Task.Delay(1500);
+        }
+        if (grant == null || !grant.ok || waited.Elapsed.TotalSeconds > Math.Min(grant.expires_in, 120)) {
+            writer.Untouched(ready.Record, grant == null ? "refused" : "timeout");
+            return "서버의 기록 허가를 확인하지 못해 기록하지 않았습니다.";
+        }
+        Render("보드에 기록하는 중… 전원과 GD-Link를 건드리지 마세요.", false);
+        // 등록 해제나 창 닫기가 기록 중인 엔진을 끊지 않게 취소 신호를 넘기지 않는다.
+        var result = await Task.Run(() => writer.Commit(ready));
+        string text = BoardOutcome(result) + "\n\n백업 " + ready.BackupPath;
+        MessageBox.Show(this, text, "보드 기록", MessageBoxButtons.OK, result.outcome == "verified" ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        return BoardOutcome(result).Split('\n')[0];
+    }
+
+    async Task ReconcileBoard() {
+        if (busy) return;
+        busy = true;
+        string info = null;
+        try {
+            var open = Boards.Unresolved();
+            if (open == null || !BoardEnabled()) return;
+            RestoreWindow();
+            if (!Confirm(open.title + " · 칩 끝자리 " + open.begin.uid.Substring(16) + "\n\n같은 보드를 연결했나요? 읽기만 하고 기록하지 않습니다.")) return;
+            Render("보드를 읽는 중…", false);
+            var writer = NewWriter();
+            var result = await Task.Run(() => writer.Reconcile(open));
+            info = BoardOutcome(result);
+            MessageBox.Show(this, info, "보드 기록 결과", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            info = info.Split('\n')[0];
+        } catch (BoardStop e) { info = e.Message; }
+        catch (Exception) { info = "결과를 확인하지 못했습니다."; }
+        finally { busy = false; if (info == null) Render("보드 기록 결과를 아직 확인하지 않았습니다.", online); }
+        if (info != null) Note(info, online);
+        if (token != null) await SendBoardResults(DeviceApi.Origin(server.Text));
+    }
+
+    static string BoardOutcome(BoardResult r) {
+        return r.outcome == "verified" ? "기록 검증을 통과했습니다.\n보드는 멈춰 있습니다. 출력 부하를 확인한 뒤 전원을 껐다 켜서 동작을 확인하세요." :
+            r.outcome == "not_written" ? "기록하지 않았습니다. 보드 내용은 그대로입니다." :
+            r.outcome == "verify_failed" ? "기록한 내용이 HEX와 다릅니다.\n이 보드를 사용하지 말고, 대시보드에서 백업으로 되돌리기를 요청하세요." :
+            "기록 결과를 확인하지 못했습니다.\n다시 기록하지 말고, 같은 보드를 연결해 트레이의 ‘보드를 다시 읽어 결과 확인’을 누르세요.";
+    }
+
+    static string BoardSummary(BoardJob job, BoardWriter.Prepared p) {
+        var pages = p.Record.begin.pages;
+        return "대상  " + job.board + " " + job.rev + " · " + job.part + " · 칩 끝자리 " + p.Before.Uid.Substring(16) +
+            "\n과제  " + job.project + " · 요청 " + job.requested_by +
+            "\n파일  " + (job.kind == "restore" ? "이 보드의 이전 백업" : job.name) + "\nSHA256  " + (job.kind == "restore" ? p.Record.begin.desired_sha256 : job.sha256) +
+            (String.IsNullOrEmpty(job.note) ? "" : "\n승인 메모  " + job.note) +
+            "\n범위  " + pages.Length + "페이지(" + pages.Length + " KB)만 지우고 기록 · 나머지는 그대로" +
+            "\n백업  " + p.BackupPath +
+            "\n\n기록한 뒤 64 KB 전체를 다시 읽어 비교합니다. 자동으로 재시작하지 않습니다.";
+    }
+
+    // null: 나중에, "": 거절, 그 밖: 기판에서 읽어 적은 판본
+    string AskBoard(BoardJob job) {
+        using (var form = new Form { Text = "보드 기록 요청", ClientSize = new Size(500, 372), FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterParent, Font = new Font("Malgun Gothic", 10) }) {
+            var info = new Label { Text = job.project + "\n" + job.board + " · " + job.part + "\n" + (job.kind == "restore" ? "이전 백업으로 되돌리기" : job.name) +
+                "\n요청 " + job.requested_by };
+            info.SetBounds(20, 16, 460, 92);
+            var ask = new Label { Text = "기판에 인쇄된 판본을 보고 적으세요" };
+            ask.SetBounds(20, 116, 460, 24);
+            var label = new TextBox { MaxLength = 40 };
+            label.SetBounds(20, 142, 460, 30);
+            var safe = new CheckBox { Text = "고전압 · 모터 · 전극 등 출력 부하를 분리했고, 이 PC에 GD-Link를 하나만 연결했습니다. 보드를 읽는 동안 동작이 멈춰도 됩니다." };
+            safe.SetBounds(20, 184, 460, 72);
+            var tell = new Label { Text = "먼저 읽고 백업한 뒤, 바뀌는 범위를 보여 드리고 한 번 더 확인합니다.", ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : ConnectVisuals.Slate };
+            tell.SetBounds(20, 264, 460, 44);
+            var yes = new Button { Text = "보드 읽기", DialogResult = DialogResult.OK, Enabled = false };
+            yes.SetBounds(340, 318, 140, 38);
+            var no = new Button { Text = "거절", DialogResult = DialogResult.No };
+            no.SetBounds(120, 318, 100, 38);
+            var later = new Button { Text = "나중에", DialogResult = DialogResult.Cancel };
+            later.SetBounds(230, 318, 100, 38);
+            EventHandler check = delegate { yes.Enabled = safe.Checked && label.Text.Trim().Length > 0; };
+            safe.CheckedChanged += check;
+            label.TextChanged += check;
+            form.Controls.AddRange(new Control[] { info, ask, label, safe, tell, no, later, yes });
+            form.CancelButton = later;
+            form.ActiveControl = label;
+            pendingReview = form;
+            try {
+                var answer = form.ShowDialog(this);
+                return answer == DialogResult.OK ? label.Text.Trim() : answer == DialogResult.No ? "" : null;
+            } finally { pendingReview = null; }
+        }
     }
 
     bool dispatch;
@@ -3253,5 +3499,490 @@ internal sealed class WorkWatch : IDisposable {
         timer.Stop();
         watcher.Dispose();
         timer.Dispose();
+    }
+}
+
+// Connect 0.15: writes one approved HEX to the board plugged into this PC through GD-Link (CMSIS-DAP) and OpenOCD.
+// The order is the one the team's own programmer uses: identify, back up 64 KiB, compare again, erase and write only the
+// pages that change, compare all 64 KiB. The server never names a program, a path or a command line. Off until switched on here.
+// A job writes at most once: its .intent file is created with CreateNew before the engine starts, and is never removed.
+[DataContract]
+internal sealed class BoardKeep {
+    [DataMember] internal long start;
+    [DataMember] internal long end;
+}
+
+[DataContract]
+internal sealed class BoardJob {
+    [DataMember] internal string job;
+    [DataMember] internal string kind;
+    [DataMember] internal string project;
+    [DataMember] internal string board;
+    [DataMember] internal string rev;
+    [DataMember] internal string part;
+    [DataMember] internal string requested_by;
+    [DataMember] internal string name;
+    [DataMember] internal string sha256;
+    [DataMember] internal string note;
+    [DataMember] internal string base_job;
+    [DataMember] internal string uid;
+    [DataMember] internal BoardKeep[] keep;
+
+    internal static bool SafeId(string value) { return Regex.IsMatch(value ?? "", @"\A[a-f0-9]{32}\z"); }
+    internal bool Valid() {
+        return SafeId(job) && part == BoardPart.Name && !String.IsNullOrWhiteSpace(rev) &&
+            (kind == "restore" ? SafeId(base_job) && Regex.IsMatch(uid ?? "", @"\A[0-9A-F]{24}\z")
+                               : kind == "write" && Regex.IsMatch(sha256 ?? "", @"\A[a-f0-9]{64}\z"));
+    }
+}
+
+// What is sent to the server and what stays in the journal. No path leaves this PC.
+[DataContract]
+internal sealed class BoardBegin {
+    [DataMember] internal string attempt;
+    [DataMember] internal string label;
+    [DataMember] internal string uid;
+    [DataMember] internal string hex_sha256 = "";
+    [DataMember] internal string before_sha256;
+    [DataMember] internal string desired_sha256;
+    [DataMember] internal string backup_sha256;
+    [DataMember] internal int[] pages;
+    [DataMember] internal string engine_sha256;
+    [DataMember] internal string connect = DeviceApi.Version;
+}
+
+[DataContract]
+internal sealed class BoardResult {
+    [DataMember] internal string attempt;
+    [DataMember] internal string outcome;
+    [DataMember] internal string source = "write";
+    [DataMember] internal string reason = "";
+    [DataMember] internal string readback_sha256 = "";
+}
+
+[DataContract]
+internal sealed class BoardReply {
+    [DataMember] internal bool ok;
+    [DataMember] internal int expires_in;
+    [DataMember] internal string state;
+    [DataMember] internal string detail;
+}
+
+// Thrown only while the flash is certainly untouched.
+internal sealed class BoardStop : Exception {
+    internal readonly string Reason;
+    internal BoardStop(string reason, string message) : base(message) { Reason = reason; }
+}
+
+internal static class BoardPart {
+    internal const string Name = "GD32F310C8T6";
+    internal const int Flash = 0x10000, Page = 0x400;
+    internal const long Origin = 0x08000000;
+
+    // Intel HEX to a 64 KiB image. used[i] is false where the file says nothing; those bytes keep what the board has.
+    internal static byte[] Parse(byte[] file, out bool[] used) {
+        var image = new byte[Flash];
+        used = new bool[Flash];
+        long origin = 0;
+        bool ended = false, any = false;
+        foreach (var raw in Encoding.ASCII.GetString(file).Split('\n')) {
+            string line = raw.Trim();
+            if (line.Length == 0) continue;
+            if (ended || !Regex.IsMatch(line, @"\A:(?:[0-9A-Fa-f]{2}){5,}\z")) throw new InvalidDataException("HEX 형식");
+            var rec = new byte[(line.Length - 1) / 2];
+            int sum = 0;
+            for (int i = 0; i < rec.Length; i++) { rec[i] = Convert.ToByte(line.Substring(1 + i * 2, 2), 16); sum += rec[i]; }
+            if (rec.Length != rec[0] + 5 || (sum & 0xFF) != 0) throw new InvalidDataException("HEX 체크섬");
+            int offset = rec[1] << 8 | rec[2];
+            if (rec[3] == 0) {
+                for (int i = 0; i < rec[0]; i++) {
+                    long at = origin + ((offset + i) & 0xFFFF) - Origin;
+                    if (at < 0 || at >= Flash || used[at]) throw new InvalidDataException("HEX 주소");
+                    image[at] = rec[4 + i];
+                    used[at] = any = true;
+                }
+            } else if (rec[3] == 1 && rec[0] == 0) ended = true;
+            else if ((rec[3] == 2 || rec[3] == 4) && rec[0] == 2) origin = (long)(rec[4] << 8 | rec[5]) << (rec[3] == 2 ? 4 : 16);
+            else if ((rec[3] != 3 && rec[3] != 5) || rec[0] != 4) throw new InvalidDataException("HEX 레코드");
+        }
+        if (!ended || !any) throw new InvalidDataException("HEX 끝");
+        for (int i = 0; i < 8; i++) if (!used[i]) throw new InvalidDataException("벡터 표");
+        uint sp = BitConverter.ToUInt32(image, 0), pc = BitConverter.ToUInt32(image, 4);
+        if (sp <= 0x20000000 || sp > 0x20002000 || (sp & 7) != 0 || (pc & 1) == 0 || pc < Origin || pc >= Origin + Flash || !used[(pc & ~1u) - Origin])
+            throw new InvalidDataException("시작 값");
+        return image;
+    }
+
+    internal static int[] Changed(byte[] before, byte[] after) {
+        var pages = new List<int>();
+        for (int p = 0; p < Flash / Page; p++)
+            for (int i = p * Page; i < (p + 1) * Page; i++)
+                if (before[i] != after[i]) { pages.Add(p); break; }
+        return pages.ToArray();
+    }
+
+    internal static bool Same(byte[] a, byte[] b) {
+        if (a == null || b == null || a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+        return true;
+    }
+
+    internal static bool SameLabel(string a, string b) {
+        a = Regex.Replace(a ?? "", @"[\s_\-]+", "").ToUpperInvariant();
+        return a.Length > 0 && a == Regex.Replace(b ?? "", @"[\s_\-]+", "").ToUpperInvariant();
+    }
+}
+
+internal sealed class BoardSnapshot {
+    internal string Uid;
+    internal byte[] Flash;
+}
+
+internal interface IBoardPort {
+    string Fingerprint();
+    BoardSnapshot Read();
+    // Returns the full read-back, or null when nobody can say what the flash holds now. BoardStop: nothing was erased.
+    BoardSnapshot Write(BoardSnapshot before, byte[] desired, int[] pages);
+}
+
+internal sealed class OpenOcdPort : IBoardPort {
+    readonly string root, jobs;
+    internal int TimeoutMs = 180000;
+    internal OpenOcdPort(string root, string jobs) { this.root = root; this.jobs = jobs; }
+
+    internal static string Exe(string root) { return Path.Combine(root, "bin", "openocd.exe"); }
+    internal static string Scripts(string root) { return Path.Combine(root, "openocd", "scripts"); }
+    internal static bool Complete(string root) {
+        return !String.IsNullOrEmpty(root) && File.Exists(Exe(root)) && File.Exists(Path.Combine(Scripts(root), "target", "stm32f1x.cfg"));
+    }
+
+    // Every file of the engine folder: a replaced DLL or script counts as another engine.
+    public string Fingerprint() {
+        if (!Complete(root)) throw new BoardStop("tool", "기록 엔진 폴더에 bin\\openocd.exe와 openocd\\scripts가 없습니다.");
+        var files = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
+        Array.Sort(files, StringComparer.Ordinal);
+        var list = new StringBuilder();
+        foreach (var file in files) list.Append(file.Substring(root.Length).Replace('\\', '/')).Append('\t').Append(Updater.Hex(File.ReadAllBytes(file))).Append('\n');
+        return Updater.Hex(Encoding.UTF8.GetBytes(list.ToString()));
+    }
+
+    static string Word(string value) {
+        return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "\\$").Replace("[", "\\[").Replace("]", "\\]") + "\"";
+    }
+
+    const string Header = "gdb_port disabled\ntelnet_port disabled\ntcl_port disabled\nadapter driver cmsis-dap\n" +
+        "transport select swd\nset CHIPNAME gd32f310\nset CPUTAPID 0x2ba01477\nset WORKAREASIZE 0x1000\nset FLASH_SIZE 0x10000\n" +
+        "source [find target/stm32f1x.cfg]\nadapter speed 100\nreset_config none\ncortex_m reset_config sysresetreq\n";
+
+    static string Guard(string uid) {
+        return "init\nhalt 3000\nset r_id [lindex [read_memory 0xE0042000 32 1] 0]\nset r_cpu [lindex [read_memory 0xE000ED00 32 1] 0]\n" +
+            "set r_size [lindex [read_memory 0x1FFFF7E0 32 1] 0]\nset r_uid [format {%08X%08X%08X} {*}[read_memory 0x1FFFF7AC 32 3]]\n" +
+            "echo [format {RDAX_ID %08X %08X %08X %s} $r_id $r_cpu $r_size $r_uid]\n" +
+            "if {$r_id != 0x17040410 && $r_id != 0x21050410} { error RDAX_IDENTITY }\n" +
+            "if {($r_cpu & 0xFF00FFF0) != 0x4100C240} { error RDAX_IDENTITY }\nif {$r_size != 0x00080040} { error RDAX_IDENTITY }\n" +
+            "if {$r_uid == {000000000000000000000000} || $r_uid == {FFFFFFFFFFFFFFFFFFFFFFFF}} { error RDAX_IDENTITY }\n" +
+            (uid == null ? "" : "if {$r_uid ne {" + uid + "}} { error RDAX_IDENTITY }\n");
+    }
+
+    string NewJob() {
+        string dir = Path.Combine(jobs, DateTime.UtcNow.ToString("yyyyMMddTHHmmssfff") + "_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    static string Dump(string dir) {
+        return "set r_f [open " + Word(Path.Combine(dir, "uid.txt")) + " w]\nputs $r_f $r_uid\nclose $r_f\n" +
+            "dump_image " + Word(Path.Combine(dir, "readback.bin")) + " 0x08000000 0x10000\n";
+    }
+
+    static BoardSnapshot Snapshot(string dir) {
+        try {
+            var got = new BoardSnapshot { Uid = File.ReadAllText(Path.Combine(dir, "uid.txt")).Trim(), Flash = File.ReadAllBytes(Path.Combine(dir, "readback.bin")) };
+            return Regex.IsMatch(got.Uid, @"\A[0-9A-F]{24}\z") && got.Flash.Length == BoardPart.Flash ? got : null;
+        } catch (IOException) { return null; }
+    }
+
+    // ended=false: the engine was stopped by the timeout, so its log says nothing about the flash.
+    string Run(string dir, string body, out bool ok, out bool ended) {
+        if (System.Diagnostics.Process.GetProcessesByName("openocd").Length != 0)
+            throw new BoardStop("tool", "다른 기록 작업이 GD-Link를 쓰고 있습니다. 끝난 뒤 다시 시도하세요.");
+        string script = Path.Combine(dir, "job.cfg");
+        File.WriteAllText(script, Header + "if {[catch {\n" + body + "\n} r_error]} {\necho \"RDAX_ERROR $r_error\"\nshutdown error\n} else {\necho RDAX_JOB_OK\nshutdown\n}\n",
+            new UTF8Encoding(false));
+        var start = new System.Diagnostics.ProcessStartInfo(Exe(root), "-s \"" + Scripts(root) + "\" -f \"" + script + "\"") {
+            WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var output = new StringBuilder();
+        using (var process = new System.Diagnostics.Process { StartInfo = start }) {
+            System.Diagnostics.DataReceivedEventHandler add = delegate(object sender, System.Diagnostics.DataReceivedEventArgs e) {
+                if (e.Data != null) lock (output) output.Append(e.Data).Append('\n');
+            };
+            process.OutputDataReceived += add;
+            process.ErrorDataReceived += add;
+            try { process.Start(); }
+            catch (System.ComponentModel.Win32Exception) { throw new BoardStop("tool", "기록 엔진(OpenOCD)을 실행하지 못했습니다."); }
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            ended = process.WaitForExit(TimeoutMs);
+            if (!ended) { try { process.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { } }
+            process.WaitForExit();
+            string log;
+            lock (output) log = output.ToString();
+            ok = ended && process.ExitCode == 0 && log.Contains("RDAX_JOB_OK") && !Regex.IsMatch(log, @"(?m)^\s*Error:|^RDAX_ERROR");
+            try { File.WriteAllText(Path.Combine(dir, "openocd.log"), log, Encoding.UTF8); } catch (IOException) { }
+            return log;
+        }
+    }
+
+    static BoardStop Refusal(string log) {
+        return log.Contains("RDAX_IDENTITY") ? new BoardStop("identity", "연결된 칩이 GD32F310C8T6이 아니거나 조금 전에 읽은 보드가 아닙니다.")
+            : new BoardStop("read_failed", "보드를 읽지 못했습니다. GD-Link 연결, 전원, 읽기 보호 상태를 확인하세요.");
+    }
+
+    public BoardSnapshot Read() {
+        string dir = NewJob();
+        bool ok, ended;
+        string log = Run(dir, Guard(null) + Dump(dir), out ok, out ended);
+        var got = ok ? Snapshot(dir) : null;
+        if (got == null) throw Refusal(log);
+        return got;
+    }
+
+    public BoardSnapshot Write(BoardSnapshot before, byte[] desired, int[] pages) {
+        string dir = NewJob(), was = Path.Combine(dir, "before.bin"), want = Path.Combine(dir, "desired.bin");
+        File.WriteAllBytes(was, before.Flash);
+        File.WriteAllBytes(want, desired);
+        var body = new StringBuilder(Guard(before.Uid));
+        body.Append("verify_image " + Word(was) + " 0x08000000 bin\necho RDAX_WRITE_STARTS\n");
+        foreach (int page in pages) {
+            string file = Path.Combine(dir, "page-" + page.ToString("D2") + ".bin");
+            var part = new byte[BoardPart.Page];
+            Buffer.BlockCopy(desired, page * BoardPart.Page, part, 0, part.Length);
+            File.WriteAllBytes(file, part);
+            body.Append("flash write_image erase " + Word(file) + " 0x" + (BoardPart.Origin + page * BoardPart.Page).ToString("X8") + " bin\n");
+        }
+        // A failed compare still dumps the flash, so that the difference is on record.
+        body.Append("set r_bad [catch {verify_image " + Word(want) + " 0x08000000 bin}]\n" + Dump(dir) + "if {$r_bad} { error RDAX_VERIFY }\n");
+        bool ok, ended;
+        string log = Run(dir, body.ToString(), out ok, out ended);
+        if (ended && !ok && !log.Contains("RDAX_WRITE_STARTS")) {
+            if (log.Contains("RDAX_IDENTITY")) throw Refusal(log);
+            throw new BoardStop("changed", "읽은 뒤 보드 연결이나 내용이 바뀌어 기록하지 않았습니다.");
+        }
+        var after = ended ? Snapshot(dir) : null;
+        // The engine complained although the dump looks right: nobody can vouch for it, so it stays unknown until it is read again.
+        return !ok && after != null && BoardPart.Same(after.Flash, desired) ? null : after;
+    }
+}
+
+[DataContract]
+internal sealed class BoardRecord {
+    [DataMember] internal string job;
+    [DataMember] internal string title;
+    [DataMember] internal BoardBegin begin;
+}
+
+// %LOCALAPPDATA%\RD-AX Connect\boards. Kept when the registration is reset: the files say what this PC did to a board.
+internal sealed class BoardJournal {
+    internal readonly string Root;
+    internal BoardJournal(string directory) { Root = Path.Combine(directory, "boards"); }
+    string Name(string job, string kind) {
+        if (!BoardJob.SafeId(job)) throw new InvalidDataException();
+        return Path.Combine(Root, job + kind);
+    }
+    internal static byte[] Bytes<T>(T value) {
+        using (var buf = new MemoryStream()) { new DataContractJsonSerializer(typeof(T)).WriteObject(buf, value); return buf.ToArray(); }
+    }
+    internal static T Value<T>(byte[] data) {
+        using (var buf = new MemoryStream(data)) return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(buf);
+    }
+    // CreateNew + flush to disk: the second caller gets an IOException instead of a second write.
+    static void Durable(string path, byte[] data) {
+        using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)) {
+            file.Write(data, 0, data.Length);
+            file.Flush(true);
+        }
+    }
+    internal string Backup(string job, string attempt, byte[] flash) {
+        Directory.CreateDirectory(Root);
+        string path = Name(job, "." + attempt + ".backup.bin");
+        Durable(path, flash);
+        if (!BoardPart.Same(File.ReadAllBytes(path), flash)) throw new IOException();
+        return path;
+    }
+    // Before the server is asked: proves later that this PC asked but did not start.
+    internal void Plan(BoardRecord r) { Durable(Name(r.job, "." + r.begin.attempt + ".plan"), Bytes(r)); }
+    internal bool Started(string job) { return File.Exists(Name(job, ".intent")); }
+    internal void Intent(BoardRecord r) { Durable(Name(r.job, ".intent"), Bytes(r)); }
+    internal void Result(string job, BoardResult result) {
+        string path = Name(job, ".result"), temp = path + "." + Guid.NewGuid().ToString("N");
+        Durable(temp, Bytes(result));
+        if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
+        File.Delete(Name(job, ".sent"));
+    }
+    internal void Sent(string job) { File.WriteAllText(Name(job, ".sent"), DateTime.UtcNow.ToString("o")); }
+    static T Load<T>(string path) where T : class {
+        try { return File.Exists(path) ? Value<T>(File.ReadAllBytes(path)) : null; }
+        catch (SerializationException) { return null; }
+    }
+    internal BoardResult Outcome(string job) { return Load<BoardResult>(Name(job, ".result")); }
+    internal BoardRecord Record(string job) { return Load<BoardRecord>(Name(job, ".intent")); }
+
+    // Results the server has not acknowledged. An intent without a result means the app or PC stopped mid-write;
+    // a plan without an intent means it stopped before the write.
+    internal List<KeyValuePair<string, BoardResult>> Unsent() {
+        var list = new List<KeyValuePair<string, BoardResult>>();
+        if (!Directory.Exists(Root)) return list;
+        foreach (var path in Directory.GetFiles(Root, "*.intent")) {
+            string job = Path.GetFileNameWithoutExtension(path);
+            var record = BoardJob.SafeId(job) ? Record(job) : null;
+            if (record == null) continue;
+            if (Outcome(job) == null) Result(job, new BoardResult { attempt = record.begin.attempt, outcome = "unknown" });
+        }
+        foreach (var path in Directory.GetFiles(Root, "*.plan")) {
+            var plan = Load<BoardRecord>(path);
+            if (plan != null && BoardJob.SafeId(plan.job) && !Started(plan.job) && Outcome(plan.job) == null)
+                Result(plan.job, new BoardResult { attempt = plan.begin.attempt, outcome = "not_written", reason = "other" });
+        }
+        foreach (var path in Directory.GetFiles(Root, "*.result")) {
+            string job = Path.GetFileNameWithoutExtension(path);
+            var result = BoardJob.SafeId(job) && !File.Exists(Name(job, ".sent")) ? Outcome(job) : null;
+            if (result != null) list.Add(new KeyValuePair<string, BoardResult>(job, result));
+        }
+        return list;
+    }
+    internal BoardRecord Unresolved() {
+        if (!Directory.Exists(Root)) return null;
+        foreach (var path in Directory.GetFiles(Root, "*.intent")) {
+            string job = Path.GetFileNameWithoutExtension(path);
+            var result = BoardJob.SafeId(job) ? Outcome(job) : null;
+            if (result != null && result.outcome == "unknown") return Record(job);
+        }
+        return null;
+    }
+    internal byte[] BackupOf(string job, string uid) {
+        var record = Record(job);
+        if (record == null || record.begin.uid != uid) throw new BoardStop("backup", "이 PC에 그 보드의 백업이 없습니다.");
+        byte[] data;
+        try { data = File.ReadAllBytes(Name(job, "." + record.begin.attempt + ".backup.bin")); }
+        catch (IOException) { throw new BoardStop("backup", "백업 파일을 읽지 못했습니다."); }
+        if (data.Length != BoardPart.Flash || Updater.Hex(data) != record.begin.backup_sha256)
+            throw new BoardStop("backup", "백업 파일이 기록 당시와 다릅니다.");
+        return data;
+    }
+}
+
+// The steps without any window, so that they can be tested with a simulated board.
+internal sealed class BoardWriter {
+    readonly BoardJournal journal;
+    readonly IBoardPort port;
+    internal BoardWriter(BoardJournal journal, IBoardPort port) { this.journal = journal; this.port = port; }
+
+    internal sealed class Prepared {
+        internal BoardJob Job;
+        internal BoardRecord Record;
+        internal BoardSnapshot Before;
+        internal byte[] Desired;
+        internal string BackupPath;
+    }
+
+    internal Prepared Prepare(BoardJob job, byte[] hex, string label, string approvedEngine) {
+        if (!job.Valid()) throw new BoardStop("refused", "지원하지 않는 기록 요청입니다.");
+        if (!BoardPart.SameLabel(label, job.rev)) throw new BoardStop("label", "적은 기판 판본이 요청한 판본(" + job.rev + ")과 다릅니다.");
+        if (journal.Started(job.job)) throw new BoardStop("refused", "이미 기록을 시작한 요청입니다. 다시 기록하지 않습니다.");
+        if (journal.Unresolved() != null) throw new BoardStop("refused", "앞선 기록의 결과를 먼저 확인하세요.");
+        string engine = port.Fingerprint();
+        if (engine != approvedEngine) throw new BoardStop("tool", "기록 엔진 파일이 이 PC에서 승인한 것과 다릅니다. 폴더를 다시 지정하세요.");
+        byte[] image = null;
+        bool[] used = null;
+        if (job.kind == "restore") image = journal.BackupOf(job.base_job, job.uid);
+        else {
+            if (hex == null || Updater.Hex(hex) != job.sha256) throw new BoardStop("file", "받은 파일이 승인한 HEX와 다릅니다.");
+            try { image = BoardPart.Parse(hex, out used); }
+            catch (InvalidDataException e) { throw new BoardStop("file", "HEX를 해석하지 못했습니다: " + e.Message); }
+        }
+        var before = port.Read();
+        if (job.kind == "restore" && before.Uid != job.uid) throw new BoardStop("identity", "백업을 만든 보드가 아닙니다.");
+        var desired = (byte[])before.Flash.Clone();
+        for (int i = 0; i < desired.Length; i++) if (used == null || used[i]) desired[i] = image[i];
+        var pages = BoardPart.Changed(before.Flash, desired);
+        if (pages.Length == 0) throw new BoardStop("same", "보드 내용이 이미 같아 기록하지 않았습니다.");
+        if (used != null && job.keep != null)
+            foreach (var keep in job.keep)
+                foreach (int page in pages) {
+                    long first = BoardPart.Origin + page * BoardPart.Page;
+                    if (first <= keep.end && first + BoardPart.Page > keep.start) throw new BoardStop("protected", "보존 영역을 지우게 되어 기록하지 않았습니다.");
+                }
+        string attempt = Guid.NewGuid().ToString("N"), path;
+        try { path = journal.Backup(job.job, attempt, before.Flash); }
+        catch (IOException) { throw new BoardStop("backup", "원본 백업을 저장하지 못했습니다. 디스크 여유와 폴더 권한을 확인하세요."); }
+        catch (UnauthorizedAccessException) { throw new BoardStop("backup", "원본 백업을 저장하지 못했습니다. 폴더 권한을 확인하세요."); }
+        string was = Updater.Hex(before.Flash);
+        return new Prepared { Job = job, Before = before, Desired = desired, BackupPath = path, Record = new BoardRecord {
+            job = job.job, title = job.board + " " + job.rev, begin = new BoardBegin { attempt = attempt, label = label.Trim(), uid = before.Uid,
+                hex_sha256 = job.kind == "restore" ? "" : job.sha256, before_sha256 = was, desired_sha256 = Updater.Hex(desired),
+                backup_sha256 = was, pages = pages, engine_sha256 = engine } } };
+    }
+
+    // Called once, after the server's grant. Whatever happens, the result is on disk before it is returned.
+    internal BoardResult Commit(Prepared p) {
+        string attempt = p.Record.begin.attempt;
+        try { journal.Intent(p.Record); }
+        catch (IOException) {
+            if (journal.Started(p.Record.job)) throw new BoardStop("refused", "이미 기록을 시작한 요청입니다. 다시 기록하지 않습니다.");
+            return Untouched(p.Record, "backup");
+        }
+        var result = new BoardResult { attempt = attempt, outcome = "unknown" };
+        try {
+            var after = port.Write(p.Before, p.Desired, p.Record.begin.pages);
+            if (after != null && after.Uid == p.Before.Uid) {
+                result.readback_sha256 = Updater.Hex(after.Flash);
+                result.outcome = BoardPart.Same(after.Flash, p.Desired) ? "verified" : "verify_failed";
+            }
+        } catch (BoardStop e) { result.outcome = "not_written"; result.reason = e.Reason; }
+        catch (Exception) { }
+        journal.Result(p.Record.job, result);
+        return result;
+    }
+
+    // The server granted (or may have granted) a write that this PC will not start.
+    internal BoardResult Untouched(BoardRecord record, string reason) {
+        var result = new BoardResult { attempt = record.begin.attempt, outcome = "not_written", reason = reason };
+        journal.Result(record.job, result);
+        return result;
+    }
+
+    // Reads only. Decides an unknown result from what the same chip holds now.
+    internal BoardResult Reconcile(BoardRecord record) {
+        var now = port.Read();
+        if (now.Uid != record.begin.uid) throw new BoardStop("identity", "그때 기록하던 보드가 아닙니다. 같은 보드를 연결하세요.");
+        string hash = Updater.Hex(now.Flash);
+        var result = new BoardResult { attempt = record.begin.attempt, source = "readback", readback_sha256 = hash,
+            outcome = hash == record.begin.desired_sha256 ? "verified" : hash == record.begin.before_sha256 ? "not_written" : "verify_failed",
+            reason = hash == record.begin.before_sha256 ? "other" : "" };
+        journal.Result(record.job, result);
+        return result;
+    }
+}
+
+internal static class BoardApi {
+    static readonly HttpClient Client = new HttpClient(new HttpClientHandler {
+        AllowAutoRedirect = false, UseCookies = false
+    }) { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
+
+    // Refused by the server: BoardStop with its Korean reason. No answer: HttpRequestException or TaskCanceledException.
+    internal static async Task<byte[]> Post(string origin, string token, string route, byte[] body) {
+        using (var req = new HttpRequestMessage(HttpMethod.Post, DeviceApi.Origin(origin) + "/api/worker/connect/flash/" + route)) {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Content = new ByteArrayContent(body ?? new byte[0]);
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            using (var res = await Client.SendAsync(req)) {
+                var data = await res.Content.ReadAsByteArrayAsync();
+                if (res.IsSuccessStatusCode) return data;
+                if ((int)res.StatusCode >= 500 || (int)res.StatusCode == 429 || res.StatusCode == HttpStatusCode.Unauthorized) throw new HttpRequestException();
+                string detail = null;
+                try { detail = BoardJournal.Value<BoardReply>(data).detail; } catch (SerializationException) { }
+                throw new BoardStop("refused", detail ?? "서버가 요청을 받지 않았습니다.");
+            }
+        }
     }
 }

@@ -246,8 +246,10 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
         with jobs.lock:
             job = jobs.current(row["id"])
             ready = job and job.state == "pending" and prefs.allowed(row["email"], job.provider)
+        flash = getattr(app.state, "fw_flash", None)
         # Connect 0.9 는 kind 를 보고 계정 작업은 바로, 질문은 승인 창을 띄워 처리한다
         return {**client_info(), "tool_roundtrip": tool_roundtrip.enabled(), "agy_allowed": prefs.allowed(row["email"], "agy"),
+                "flash": bool(flash and flash.ready_for(row["id"])),  # Connect 0.15: 이 PC에 보드 기록 요청이 있을 때만
                 "install_allowed": prefs.install_policy(row["email"]), "email": row["email"], "job": job.id if ready else None,
                 "kind": job.kind if ready else None, "provider": job.provider if ready else None,
                 "ax": bool(ready and job.ax), "auto": bool(ready and job.auto)}
@@ -294,3 +296,4 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
     hosted = getattr(engine, "hosted_cli", None)
     if hosted is not None:  # Platform 1.9.0: 서버 GPT 로그인 실행에도 같은 모델 · 노력 정도
         hosted.model_pref = lambda email: jobs.ai.model(email, "codex")
+    return identify  # Platform 4.63.0: 보드 기록 주소도 같은 기기 토큰 검사를 쓴다
