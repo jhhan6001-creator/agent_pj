@@ -1,5 +1,14 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.64.1 · 라이브 오피스 조명 단추 · Claude Code · 7756051(#148) 위 · claude/platform-4611-office-light-switch
+
+[ADR 063](adr/063-office-room-art.md) 의 「낮과 밤」을 고쳤다. 개인 화면 설정에 `office_lights_off` 를 더하고, 오피스 장면 안에서만 색이 바뀐다(`OfficeNight` · `.office-stage[data-night]`).
+
+자동: `tests/test_platform_4641_office_switch.py`, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 전체 pytest 는 CI 를 따른다.
+실제 부품을 jsdom 으로 돌려 단추를 눌러 끄고 켜는 동안의 장면을 뽑아 보았다(두 방이 한 번씩만 받아진다).
+
+미검증: 실제 브라우저의 1440px · 390px 화면, 휴대폰의 단추 자리, Safari. 다음 행동: 배포 전 실제 화면에서 끄고 켜 본다.
+
 ## Engine 4.14.0 · Platform 4.64.0 · 과제 기준판과 변경 영향 · Claude Code · 29e8108(#149) 위 · claude/engine-4140-project-baselines
 
 전 분야 통합 상세실행계획안의 첫 단위 BASE-01 · BASE-02. [ADR 064](adr/064-project-baselines.md). 새 모듈 `core/baselines.py`(저장 · 영향 판정), `core/baseline_routes.py`(주소 · 권한),

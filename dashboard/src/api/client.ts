@@ -163,7 +163,7 @@ export interface MadeBy { email: string; name: string; ai: boolean }
 /** 4.58.0: 화면은 색과 별명만 쓴다. 서버에는 예전의 테마(preset) · 소품 · 그림이 남아 있을 수 있어, 저장할 때 받은 값을 그대로 돌려보낸다 */
 export interface AgentLook { color?: string; nickname?: string }
 export interface UiPrefs {
-  preset: string; office_collapsed: boolean; agents: Record<string, AgentLook>; updated_at?: string;
+  preset: string; office_collapsed: boolean; /** 4.64.1 라이브 오피스의 불을 껐다 */ office_lights_off: boolean; agents: Record<string, AgentLook>; updated_at?: string;
 }
 // Platform 1.7.0: 연간(간트) 보기
 export interface AnnualRow {
