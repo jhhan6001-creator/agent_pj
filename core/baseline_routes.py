@@ -1,4 +1,4 @@
-"""Engine 4.14.0: 과제 기준판 주소 (ADR 064).
+"""Engine 4.14.0: 과제 기준판 주소 (ADR 064). 4.15.0: 회로 자료 읽기(연결표, ADR 067).
 
 - 주소마다 과제 권한을 다시 확인한다. 열어 둔 화면이나 받은 기준판 번호만으로는 열리지 않는다.
 - 작업안은 과제 계획을 고칠 수 있는 사람이, 승인은 승인 권한이 있는 사람이 한다. 두 권한을 따로 본다.
@@ -14,7 +14,9 @@ from typing import Any, Callable, Optional
 
 from fastapi import HTTPException, Request
 
-from .baselines import ASPECTS, KINDS, SOURCES, BaselineConflict, change_text, deps_text, field_specs, step_name, suggest
+from . import board_link
+from .baselines import (ASPECTS, KINDS, MAX_ITEMS, SEALED, SOURCES, BaselineConflict, change_text, deps_text, field_specs, item_key, step_name,
+                        suggest)
 
 ARTIFACT_KIND = {"hw": "board", "me": "mech", "fw": "firmware", "prd": "requirement"}
 ARTIFACT_KO = {"research": "리서치", "business": "사업성", "prd": "요구사항", "hw": "회로 설계", "fw": "펌웨어 설계", "me": "기구 설계",
@@ -22,6 +24,7 @@ ARTIFACT_KO = {"research": "리서치", "business": "사업성", "prd": "요구�
 INPUT_KIND = {"circuit": "board", "mechanical": "mech", "drawing": "doc", "test_data": "test", "paper": "record", "other": "record"}
 MASK = "팀장 전용 항목"
 LOOSE_LIMIT = 60
+LINK_FILES = 6  # 한 번에 읽는 입력자료 수
 
 
 def _file_sha(path: Any) -> str:
@@ -136,6 +139,7 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[..., Any], who: C
             return it["source"].get("type") == "artifact" and it["source"].get("id") in hide
         words = {w for side in (r["before"], r["items"]) for k, it in side.items() if secret(it) for w in (k, it["title"])}
         titles = {k: it["title"] for k, it in r["items"].items()}
+        props = board_link.relations(r["items"], suggest)  # 연결에서 만든 관계 후보. 확인해야 효력이 있다
         rows = []
         for k, it in r["items"].items():
             if secret(it):
@@ -154,12 +158,15 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[..., Any], who: C
                 "newer": {x: line[x] for x in ("type", "id", "label", "created_at", "created_by")}
                 if line and line["id"] != src["id"] and line["created_at"] > src["created_at"] else None,
                 "deps": it["deps"], "deps_ok": bool(it["deps_by"]), "deps_by": it["deps_by"],
-                "deps_text": deps_text(it["deps"] if it["deps_by"] else suggest(it["kind"]), titles),
+                "deps_text": deps_text(it["deps"] if it["deps_by"] else props[k], titles),
+                "proposal": None if it["deps_by"] else props[k], "from_link": not it["deps_by"] and props[k] != suggest(it["kind"]),
                 "set_by": it["set_by"], "set_at": it["set_at"], "verified": it["verified"]})
-        changes = [{**{x: c[x] for x in ("key", "title", "kind", "change", "rows", "aspects")}, "text": change_text(c)} for c in r["changes"]]
+        changes = [{**{x: c[x] for x in ("key", "title", "kind", "change", "rows", "aspects")}, "text": change_text(c),
+                    "check": board_link.part_check(r["before"][c["key"]], r["items"][c["key"]], r["items"])
+                    if c["change"] == "changed" and c["kind"] == "part" else None} for c in r["changes"]]
         for c in changes:
             if c["key"] in words:
-                c.update(rows=[], text="내용은 팀장만 볼 수 있습니다")
+                c.update(rows=[], text="내용은 팀장만 볼 수 있습니다", check=None)
         latest = max((x for x in store.list(project_id) if x["status"] == "approved" and x["board"] == b["board"]
                       and r["parent"] and x["board_rev"] == r["parent"]["board_rev"]), key=lambda x: x["seq"], default=None)
         return {"baseline": brief(b), "parent": brief(r["parent"]) if r["parent"] else None, "fingerprint": r["fingerprint"],
@@ -275,6 +282,81 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[..., Any], who: C
         ctx = seen(request, project_id)
         b = one(project_id, baseline_id)
         await write(lambda: store.read(b, str(body.get("fingerprint") or ""), who(request)))
+        return await show(request, ctx, project_id, baseline_id)
+
+    # ------------------------------------------------------------ 회로 자료 읽기 (연결표, ADR 067)
+    def link_plan(project_id: str, b: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
+        """입력자료에 올린 부품표 · 네트리스트 · 좌표 파일을 읽어 이 작업안에 넣을 내용을 만든다. 아무것도 저장하지 않는다."""
+        ids = [str(x) for x in (body.get("inputs") or []) if x][:LINK_FILES]
+        if not ids:
+            raise HTTPException(400, "읽을 파일을 골라 주세요.")
+        unit = str(body.get("unit") or "")
+        read, files = [], []
+        for iid in dict.fromkeys(ids):
+            inp = engine.collab.get_input(project_id, iid)
+            if not inp:
+                raise HTTPException(404, "고른 입력자료를 찾을 수 없습니다.")
+            entry = {"id": iid, "name": inp["original_name"], "format": "", "format_label": "", "error": "", "columns": {}, "unit_missing": False}
+            try:
+                data = Path(inp["stored_path"]).read_bytes()
+                got = board_link.read_file(inp["original_name"], data, unit)
+                got["name"] = inp["original_name"]
+                read.append(got)
+                entry.update(format=got["format"], format_label=board_link.FORMAT_KO[got["format"]], columns=got.get("columns") or {},
+                             unit_missing=bool(got.get("unit_missing")), unit_chosen=got.get("unit_chosen", ""), tool=got.get("tool", ""),
+                             sha256=hashlib.sha256(data).hexdigest()[:12])
+            except OSError:
+                entry["error"] = "원본 파일을 읽지 못했습니다. 다시 올려 주세요."
+            except (board_link.ReadError, ValueError) as exc:
+                entry["error"] = str(exc) or "이 파일은 읽지 못했습니다."
+            files.append(entry)
+        if not read:
+            return {"files": files, "ready": False, "reads": board_link.READS, "not_read": board_link.NOT_READ}
+        table = board_link.merge(read)
+        cands = board_link.mcu_candidates(table)
+        want = str(body.get("mcu") if body.get("mcu") is not None else "")
+        mcu = "" if want == "-" else want if want in table["pins"] else (cands[0]["ref"] if cands and not want else "")
+        items = store.items(b["id"])
+        pl = board_link.plan(table, items, mcu=mcu, files=read, key_of=item_key, max_items=MAX_ITEMS)
+        parts = table["parts"]
+        return {"files": files, "ready": True, "reads": board_link.READS, "not_read": board_link.NOT_READ,
+                "formats": table["formats"], "counts": {"parts": len(parts), "nets": len({n for pm in table["pins"].values() for n, _f in pm.values()}),
+                                                        "signals": pl["signals"],
+                                                        "no_height": sum(1 for v in parts.values() if not v.get("height_mm")),
+                                                        "dnp": sum(1 for v in parts.values() if v.get("dnp"))},
+                "mcu": {"ref": mcu, "candidates": cands, "refs": board_link.pin_counts(table)[:24], "chosen_by": "person" if want else "list" if cands and cands[0].get("known") else "pins" if mcu else ""},
+                "unit_needed": any(f["unit_missing"] for f in files), "unit": unit, "clash": table["clash"], "problems": table["problems"],
+                "plan": {k: pl[k] for k in ("add", "change", "remove", "same", "skipped", "power_nets", "total", "too_many", "print")}}
+
+    @app.post("/api/projects/{project_id}/baselines/{baseline_id}/link/preview")
+    async def baseline_link_preview(project_id: str, baseline_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        seen(request, project_id, "edit_project_plans")
+        b = one(project_id, baseline_id)
+        if b["status"] != "draft":
+            raise HTTPException(409, SEALED)
+        return await asyncio.to_thread(link_plan, project_id, b, body)
+
+    @app.post("/api/projects/{project_id}/baselines/{baseline_id}/link/apply")
+    async def baseline_link_apply(project_id: str, baseline_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """미리보기에서 본 내용 그대로일 때만 작업안에 넣는다. 그 사이 파일이나 작업안이 바뀌면 409."""
+        ctx = seen(request, project_id, "edit_project_plans")
+        b = one(project_id, baseline_id)
+        if b["status"] != "draft":
+            raise HTTPException(409, SEALED)
+        got = await asyncio.to_thread(link_plan, project_id, b, body)
+        pl = got.get("plan")
+        if not pl or pl["print"] != str(body.get("print") or ""):
+            raise HTTPException(409, "읽은 내용이나 작업안이 그 사이 달라졌습니다. 다시 미리 본 뒤 반영해 주세요.")
+        if pl["too_many"]:
+            raise HTTPException(400, f"기준 항목은 {MAX_ITEMS}개까지 넣을 수 있습니다. 지금 읽은 대로면 {pl['total']}개가 됩니다.")
+        guard(request, project_id, b, [x["key"] for x in pl["add"] + pl["change"] + pl["remove"]])
+        n = {k: len(pl[k]) for k in ("add", "change", "remove")}
+        summary = " · ".join(x for x in (f"추가 {n['add']}" if n["add"] else "", f"변경 {n['change']}" if n["change"] else "",
+                                         f"제외 {n['remove']}" if n["remove"] else "", ", ".join(f["name"] for f in got["files"] if f["format"])) if x)
+        await write(lambda: store.put_many(project_id, baseline_id, pl["add"] + pl["change"], [x["key"] for x in pl["remove"]], who(request),
+                                           version=body.get("version"), summary=summary))
+        audit(request, "회로 자료 읽기", project_id, f"{b['board']} {b['board_rev']} {step_name(b)} · {summary}")
+        changed(project_id)
         return await show(request, ctx, project_id, baseline_id)
 
     @app.post("/api/projects/{project_id}/baselines/{baseline_id}/approve")

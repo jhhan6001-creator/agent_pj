@@ -10,6 +10,8 @@ const DOC = [tab("목표 · 입력자료 · 산출물"), { selector: ".shelf but
 // 4.30.0: 공학 탭 세 개와 자료가 쌓였을 때의 화면. PC · 휴대폰이 같은 목록을 쓴다
 const FULL = [
   { name: "ws-baseline", hash: `p/${P}`, scenario: "baseline", steps: [tab("과제 기준")], must: [".base-top", ".rig-table"] }, // Engine 4.14.0
+  { name: "ws-baseline-link", hash: `p/${P}`, scenario: "baseline-link", steps: [tab("과제 기준")], must: [".base-check"] }, // Engine 4.15.0: 부품 교체 검토
+  { name: "ws-baseline-read", hash: `p/${P}`, scenario: "baseline-link", steps: [tab("과제 기준"), { selector: "button:has-text('회로 자료 읽기')", wait: 600 }], must: [".link-pick"] },
   { name: "ws-circuit", hash: `p/${P}`, scenario: "bench", steps: [tab("회로")], must: [".rig"] },
   { name: "ws-design", hash: `p/${P}`, scenario: "bench", steps: [tab("설계함")], must: [".rig"] },
   { name: "ws-firmware", hash: `p/${P}`, scenario: "bench", steps: [tab("펌웨어")], must: [".rig"] },

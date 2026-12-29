@@ -325,12 +325,30 @@ export interface BaselineHome {
 export interface BaselineItem {
   key: string; kind: string; title: string; hidden: boolean; fields: Record<string, string>; values: { label: string; value: string; unit: string }[];
   source: BaselineFile | null; newer: BaselineFile | null; evidence: string; print: string; deps: BaselineDep[]; deps_ok: boolean; deps_by?: string; deps_text: string;
+  /** Engine 4.15.0: 확인 전 관계 후보. 연결표에서 만든 것이면 from_link */ proposal?: BaselineDep[] | null; from_link?: boolean;
   set_by: string; set_at: string; verified: { state: "none" | "ok" | "recheck" | "unknown" | "other_rev"; email?: string; note?: string; at?: string; board_rev?: string };
 }
 export interface BaselineChange {
   key: string; title: string; kind: string; change: "added" | "removed" | "changed"; aspects: string[]; text: string;
   rows: { label: string; before: string; after: string; unit: string }[];
+  /** Engine 4.15.0: 부품을 바꿨을 때의 대체 검토. 자료가 없는 칸은 missing 이며 같음으로 치지 않는다 */ check?: BaselinePartCheck | null;
 }
+export interface BaselinePartCheck {
+  rows: { field: string; label: string; state: "same" | "changed" | "missing"; before: string; after: string; nets?: string[] }[];
+  height: { state: "none" | "missing" | "over" | "ok"; text: string; over_mm?: string }; differ: number; missing: number;
+}
+// Engine 4.15.0 회로 자료 읽기(연결표, ADR 067)
+export interface BaselineLinkRow { key: string; kind: string; title: string; fields: Record<string, string>; rows: { label: string; before: string; after: string }[] }
+export interface BaselineLinkPreview {
+  ready: boolean; reads: string; not_read: string; formats?: string[];
+  files: { id: string; name: string; format: string; format_label: string; error: string; unit_missing: boolean; unit_chosen?: string; tool?: string; columns: Record<string, string> }[];
+  counts?: { parts: number; nets: number; signals: number; no_height: number; dnp: number };
+  mcu?: { ref: string; candidates: { ref: string; mpn: string; pins: number; known: boolean }[]; refs: { ref: string; mpn: string; pins: number }[]; chosen_by: string };
+  unit_needed?: boolean; unit?: string; clash?: string[]; problems?: string[];
+  plan?: { add: BaselineLinkRow[]; change: BaselineLinkRow[]; remove: { key: string; kind: string; title: string }[]; same: number; skipped: string[];
+    power_nets: number; total: number; too_many: boolean; print: string };
+}
+export interface BaselineLinkBody { inputs: string[]; mcu?: string; unit?: string }
 export interface BaselineRecheck {
   key: string; title: string; kind: string; token: string; changed: boolean; done: null | { email: string; note: string; at: string };
   causes: { key: string; title: string; aspects: string[]; hop: number }[];
@@ -1509,6 +1527,10 @@ export const api = {
   readBaseline: (projectId: string, id: string, fingerprint: string) => req<BaselineCard>("PUT", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/read`, { fingerprint }),
   approveBaseline: (projectId: string, id: string, b: { fingerprint: string; version: number; note: string }) =>
     req<BaselineCard>("POST", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/approve`, b),
+  previewBaselineLink: (projectId: string, id: string, b: BaselineLinkBody) =>
+    req<BaselineLinkPreview>("POST", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/link/preview`, b),
+  applyBaselineLink: (projectId: string, id: string, b: BaselineLinkBody & { print: string; version: number }) =>
+    req<BaselineCard>("POST", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/link/apply`, b),
   // 4.63.0: 보드 기록
   flashHome: (projectId: string) => load<FlashHome>(`/api/projects/${enc(projectId)}/fw/flash`, "boards", "hexes", "jobs", "pcs"),
   setFlashBoard: (projectId: string, body: { board: string; rev: string; keep: FlashKeep[] }) => req("PUT", `/api/projects/${enc(projectId)}/fw/flash/boards`, body),

@@ -77,7 +77,7 @@ export default function ItemDialog({ projectId, home, card, item, file, onClose,
           <legend className="label">다시 확인할 때<span>표시한 것이 바뀔 때만 이 항목을 다시 확인합니다</span></legend>
           {deps === null
             ? <><p>아직 확인하지 않았습니다. 확인하기 전에는 다른 항목이 바뀌어도 「미확인」으로 남습니다.</p>
-              {edit && <button type="button" className="btn-ghost mt-2" onClick={() => setDeps(item.deps)}>관계 고르기</button>}</>
+              {edit && <button type="button" className="btn-ghost mt-2" onClick={() => setDeps(item.proposal ?? item.deps)}>관계 고르기</button>}</>
             : <div className="base-deps">{kinds.map((k) => { const d = deps.find((x) => x.kind === k), same = card.items.filter((i) => i.kind === k && i.key !== item.key);
               return <div key={k}><b>{home.kinds[k].label}</b>
                 {home.kinds[k].aspects.map((a) => <label key={a}><input type="checkbox" disabled={!edit} checked={!!d?.aspects.includes(a)} onChange={() => setDeps(toggleDep(deps, k, a))} />{home.aspects[a]}</label>)}

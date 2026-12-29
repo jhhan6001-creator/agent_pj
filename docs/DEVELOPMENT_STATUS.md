@@ -1,5 +1,20 @@
 # RD-AX 개발 현황과 인수인계
 
+## Engine 4.15.0 · Platform 4.66.0 · 회로 · 부품 연결표 · Claude Code · 7756051(#148) 위 · claude/engine-4150-board-link
+
+전 분야 통합 상세실행계획안의 HW-02. [ADR 067](adr/067-board-link-table.md). 새 모듈 `core/board_link.py`(읽기 · 합치기 · 작업안 계획 · 관계 후보 · 부품 교체 검토),
+`core/baselines.py` 의 `put_many` 와 칸 다섯 개, `core/baseline_routes.py` 의 `link/preview` · `link/apply`, 화면 `components/baseline/LinkDialog.tsx` 와 「바뀐 것」의 교체 검토 칸.
+4.65.0 · ADR 066 은 #151, 4.64.1 은 #150 이 쓴다. 세 PR 은 버전 파일 · 변경 이력 · `dashboard/dist` 가 겹치므로 나중에 합치는 쪽이 main 을 받아 다시 빌드한다.
+
+자동: `tests/test_engine_4150_board_link.py`(형식별 읽기 · 단위 · 묶음 참조번호 · 서로 다른 값 · MCU 신호 · 손으로 넣은 값 보존 · 빼기 · 300개 한도 · 관계 후보 ·
+커넥터 교체의 풋프린트 · 높이 · 핀 영향 · 단가만 바꿀 때 견적만 · 저항 하나는 그 신호만 · 미리보기는 쓰지 않음 · 낡은 미리보기 거절 · 권한 · AI 실행 글),
+`tests/test_platform_4660_board_link.py`, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+화면 자료 `scripts/shots/fixtures/scenarios/baseline-link.json` 은 실제 서버의 답(합성 자료)이고 `npm run shots -- --only ws-baseline-link,ws-baseline-read` 로 볼 수 있다.
+
+미검증: 실제 브라우저 화면(이 작업 환경에 Chromium 이 없어 그림을 뽑지 못했다), 팀의 실제 KiCad · Altium 내보내기 파일, 실제 과제 자료, 운영 서버. 범위 밖: KiCad 원본 · Altium 원본 읽기,
+팀 부품표 등록과 정확한 품번으로 정격 · 높이 제안(HW-01), 3D 모델 높이, 초기 상태 · 제어 방식 판정.
+다음 행동: 배포 뒤 실제 보드 하나의 부품표 · 네트리스트 · 좌표 파일로 A판을 읽어 넣고, 부품 하나를 바꾼 B판과 단가만 바꾼 작업안을 비교한다.
+
 ## Engine 4.14.0 · Platform 4.64.0 · 과제 기준판과 변경 영향 · Claude Code · 29e8108(#149) 위 · claude/engine-4140-project-baselines
 
 전 분야 통합 상세실행계획안의 첫 단위 BASE-01 · BASE-02. [ADR 064](adr/064-project-baselines.md). 새 모듈 `core/baselines.py`(저장 · 영향 판정), `core/baseline_routes.py`(주소 · 권한),
