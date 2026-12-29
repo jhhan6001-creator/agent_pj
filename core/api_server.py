@@ -2595,6 +2595,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         """제출 현황과 들어온 값 (4.44.0 보고서 초안의 입력)."""
         wk = _report_week(week)
         return {**engine.weekly.status(wk), "due": engine.weekly_flow.deadline_text(wk),
+                "draft_stale": engine.weekly_flow.draft_stale(wk),
                 "items": engine.weekly.items(), "entries": engine.weekly.entries(wk)}
 
     @app.put("/api/admin/weekly/lock", dependencies=[Depends(need("manage_users_permissions"))])
