@@ -541,6 +541,7 @@ add_urgent_item_api delete_urgent_item_api toggle_urgent_item_api synthesize_urg
 set_scheduler_job add_weekly_items update_weekly_item lock_weekly upload_weekly_template import_weekly_items
 add_procedures update_procedure put_procedure_body
 baseline_open baseline_drop baseline_item_put baseline_item_remove baseline_relations baseline_recheck baseline_verify baseline_approve
+baseline_link_apply
 flash_switch flash_pc flash_board flash_hex flash_hex_decide flash_request flash_cancel flash_behavior flash_close flash_release
 flash_begin flash_stop flash_result
 """.split()
@@ -556,7 +557,7 @@ NOT_RECORDED = {
         put_my_worker issue_worker_token upload_avatar delete_avatar put_notify_prefs""",
     "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
-                            "parts_recommend design_view_make generate_thumb generate_personal_thumb",
+                            "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue flash_pending flash_file flash_engine_file""",

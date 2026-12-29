@@ -2,16 +2,18 @@
 //  · 보드 판본 → 기준판 → 바뀐 것 | 누가 언제 → 기준 항목 → 판본을 모르는 이전 자료 순으로 읽는다.
 //  · 승인한 기준판은 읽기만 한다. 고치려면 새 작업안을 열고, 이전 승인은 이전 내용에만 남는다.
 //  · 관계를 확인하지 않은 항목은 「영향 없음」이라고 하지 않고 「미확인」으로 보인다. 판정은 서버가 한다.
+// Engine 4.15.0 · 「회로 자료 읽기」로 부품표 · 네트리스트 · 좌표를 작업안에 넣고, 부품을 바꾸면 대체 검토 칸을 보인다(ADR 067).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, ApiError, fmtNear, type BaselineCard, type BaselineHome, type BaselineItem, type BaselineLoose } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useAccount } from "../hooks/useAccount";
 import { ask, askValue } from "../lib/ask";
-import { amount, blocked, briefState, causeText, headline, nameList, verifiedState } from "../lib/baseline";
+import { amount, blocked, briefState, causeText, checkState, clip, headline, heightState, nameList, verifiedState } from "../lib/baseline";
 import { say } from "../lib/bench";
 import { tie } from "../lib/text";
 import ItemDialog from "./baseline/ItemDialog";
+import LinkDialog from "./baseline/LinkDialog";
 import OpenForm from "./baseline/OpenForm";
 import RelationDialog from "./baseline/RelationDialog";
 import { IconApprove, IconEdit } from "./icons/AxIcons";
@@ -23,6 +25,18 @@ import { Empty, Word } from "./ui";
 import VersionStrip from "./VersionStrip";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
+type Check = NonNullable<BaselineCard["changes"][number]["check"]>;
+
+/** 부품을 바꿨을 때: 정격 · 풋프린트 · 핀 연결 · 높이를 같음 · 바뀜 · 자료 없음으로, 높이는 기구 한도와 견준다 */
+function PartCheck({ check }: { check: Check }) {
+  const h = heightState(check.height);
+  return <dl className="base-check">
+    {check.rows.map((r) => { const v = checkState(r); return <div key={r.field}><dt>{r.label}</dt><dd><Word {...v}>{v.text}</Word>
+      {r.state === "changed" && <span>{r.field === "nets" ? r.after : <>{r.before ? <del className="num">{clip(r.before)}</del> : "없음"} → <span className="num">{clip(r.after)}</span></>}</span>}
+      {r.state === "same" && r.after && <span className="num">{clip(r.after)}</span>}</dd></div>; })}
+    <div><dt>높이 한도</dt><dd><Word {...h}>{h.text}</Word><span>{check.height.text}</span></dd></div>
+  </dl>;
+}
 type Shown = { item?: BaselineItem; file?: BaselineLoose } | null;
 const RIGHTS = (a: BaselineCard["access"]) => ["보기", a.edit && "작업안 고치기", a.approve && "승인"].filter(Boolean).join(", ");
 
@@ -34,6 +48,7 @@ export default function BaselinePanel({ projectId, tick, toast }: { projectId: s
   const [opening, setOpening] = useState(false);
   const [shown, setShown] = useState<Shown>(null);
   const [relating, setRelating] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const asked = useRef(0);
@@ -120,7 +135,7 @@ export default function BaselinePanel({ projectId, tick, toast }: { projectId: s
               <div className="rig-main" aria-busy={busy || undefined}>
                 {c.changes.length > 0 && <section className="base-part"><div className="side-h"><h3>바뀐 것</h3><span className="num">{c.changes.length}</span></div>
                   <ul className="base-list">{c.changes.map((x, i) => <li key={i}><div><b>{x.title}</b>
-                    {x.rows.length ? x.rows.map((r) => <p key={r.label}>{r.label} {r.before ? <del className="num">{amount(r.before, r.unit)}</del> : "없음"} → <span className="num">{amount(r.after, r.unit) || "없음"}</span></p>)
+                    {x.check ? <PartCheck check={x.check} /> : x.rows.length ? x.rows.map((r) => <p key={r.label}>{r.label} {r.before ? <del className="num">{amount(clip(r.before), r.unit)}</del> : "없음"} → <span className="num">{amount(clip(r.after), r.unit) || "없음"}</span></p>)
                       : <p>{x.text}</p>}</div></li>)}</ul></section>}
                 {recheck.length > 0 && <section className="base-part"><div className="side-h"><h3>다시 확인할 것</h3><span className="num">{left ? `${left}개 남음` : "모두 확인함"}</span></div>
                   <ul className="base-list">{recheck.map((r, i) => <li key={i}><div><b>{r.title}</b><p>{causeText(r, home.aspects)}</p>
@@ -160,14 +175,15 @@ export default function BaselinePanel({ projectId, tick, toast }: { projectId: s
 
       {c && <section className="card" aria-label="기준 항목">
         <div className="sec-h"><h2>기준 항목</h2><span className="sec-n num">{c.items.length}</span>
-          {edit && <div className="sec-acts"><button type="button" className={c.items.length ? "btn-ghost" : "btn-primary"} onClick={() => setShown({})}><Plus className="h-4 w-4" strokeWidth={1.75} />항목 넣기</button></div>}</div>
-        {!c.items.length ? <Empty compact title="아직 항목이 없습니다">부품 위치, 핀, 동작 조건처럼 다른 사람이 기준으로 삼을 값부터 넣습니다.</Empty>
+          {edit && <div className="sec-acts"><button type="button" className="btn-ghost" onClick={() => setLinking(true)}>회로 자료 읽기</button>
+            <button type="button" className={c.items.length ? "btn-ghost" : "btn-primary"} onClick={() => setShown({})}><Plus className="h-4 w-4" strokeWidth={1.75} />항목 넣기</button></div>}</div>
+        {!c.items.length ? <Empty compact title="아직 항목이 없습니다">부품 위치, 핀, 동작 조건처럼 다른 사람이 기준으로 삼을 값부터 넣습니다. 부품표와 네트리스트가 있으면 「회로 자료 읽기」로 한꺼번에 넣습니다.</Empty>
           : <div className="m-table-wrap"><table className="m-cards m-pack rig-table"><caption className="sr-only">{c.baseline.board_rev} {c.baseline.name}의 항목</caption>
             <thead><tr>{["항목", "값과 파일", "검증", "다시 확인할 때"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
             <tbody>{c.items.map((i, n) => { const v = verifiedState(i.verified); return (
               <tr key={i.hidden ? n : i.key}>
                 <td className="td">{i.hidden ? <b>{i.title}</b> : <button type="button" className="base-open" onClick={() => setShown({ item: i })}>{i.title}</button>}<small>{home.kinds[i.kind]?.label}{!i.hidden && i.key !== i.title && ` ${i.key}`}</small></td>
-                <td className="td" data-label="값과 파일">{i.hidden ? <i>팀장만 볼 수 있습니다</i> : <>{i.values.map((x) => <span key={x.label} className="block">{x.label} <b className="num">{amount(x.value, x.unit)}</b></span>)}
+                <td className="td" data-label="값과 파일">{i.hidden ? <i>팀장만 볼 수 있습니다</i> : <>{i.values.map((x) => <span key={x.label} className="block" title={x.value.length > 48 ? x.value : undefined}>{x.label} <b className="num">{amount(clip(x.value), x.unit)}</b></span>)}
                   {i.source && <span className="block">{i.source.label}</span>}
                   {i.source?.missing && <Word tone="warn" shape="warn">원본 파일을 찾을 수 없음</Word>}
                   {i.newer && <Word tone="warn" shape="warn" wrap>승인 전 새 파일: {i.newer.label}</Word>}</>}</td>
@@ -185,6 +201,7 @@ export default function BaselinePanel({ projectId, tick, toast }: { projectId: s
         </Disclosure>
       </section>}
       {shown && c && <ItemDialog key={shown.item?.key ?? shown.file?.id ?? "new"} projectId={projectId} home={home} card={c} item={shown.item} file={shown.file} onClose={() => { setShown(null); void loadCard(id); }} onCard={took} />}
+      {linking && c && <LinkDialog projectId={projectId} card={c} onClose={() => setLinking(false)} onCard={took} />}
       {relating && c && <RelationDialog projectId={projectId} card={c} items={loose} onClose={() => setRelating(false)} onCard={took} />}
     </div>
   );

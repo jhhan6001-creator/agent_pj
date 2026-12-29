@@ -34,3 +34,19 @@
   .rig-table .base-open { width: auto; display: inline-block; }
   .rig-table.m-pack td[data-say], .rig-table.m-pack td[data-label="값과 파일"] { flex: 0 0 100%; }
 }
+/* Engine 4.15.0 · 부품 교체 검토와 회로 자료 읽기 (ADR 067). 칸 이름 | 상태 낱말 · 값 두 줄 */
+.base-check { display: grid; gap: 0.15rem; margin-top: 0.35rem; }
+.base-check > div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: baseline; gap: 0 0.75rem; }
+.base-check dt { font-size: 0.8667rem; line-height: 1.6; color: rgb(var(--c-fg-muted)); }
+.base-check dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg-secondary)); }
+.base-check del { color: rgb(var(--c-fg-muted)); text-decoration-color: rgb(var(--c-line-control)); }
+.link-pick > .sec-note, .link-pick > .side-part { padding: 0.9rem 1.25rem 0; }
+.link-pick > .base-list { margin-top: 0.4rem; }
+.link-facts { padding: 0.75rem 1.25rem 0.9rem; border-top: 1px solid rgb(var(--c-line)); border-bottom: 1px solid rgb(var(--c-line)); }
+.link-facts > div { grid-template-columns: 5.5rem minmax(0, 1fr); }
+.link-facts select.input { width: auto; max-width: 100%; }
+.link-facts .sec-note { margin-top: 0.3rem; }
+@media (max-width: 767.98px) {
+  .link-pick > .sec-note, .link-pick > .side-part, .link-facts { padding-inline: 1rem; }
+  .base-check > div { grid-template-columns: 4.75rem minmax(0, 1fr); }
+}

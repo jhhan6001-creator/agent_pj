@@ -1,4 +1,5 @@
 """Engine 4.14.0: 과제 기준판과 변경 영향 (통합 실행계획안 01장, BASE-01 · BASE-02, ADR 064).
+Engine 4.15.0: 회로 · 부품 연결표에서 읽은 부품 · 신호를 한꺼번에 넣는다(HW-02, ADR 067, core/board_link.py).
 
 한 과제의 회로 · 기구 · 펌웨어 · 시험 · 구매가 같은 판본을 보게 하는 기준 저장소다.
 
@@ -38,12 +39,16 @@ KINDS: dict[str, dict[str, Any]] = {
         ("pin", "핀", "", "signal", False), ("function", "기능", "", "signal", False),
         ("active_level", "활성 극성", "", "signal", False), ("initial", "초기 상태", "", "signal", False))},
     "part": {"label": "부품", "file": ("part", "size"), "fields": (
-        ("mpn", "품번", "", "part", False), ("rating", "정격", "", "part", False), ("footprint", "풋프린트", "", "part", False),
+        ("mpn", "품번", "", "part", False), ("manufacturer", "제조사", "", "part", False), ("value", "값", "", "part", False),
+        ("rating", "정격", "", "part", False), ("footprint", "풋프린트", "", "part", False),
         ("x_mm", "X 좌표", "mm", "place", True), ("y_mm", "Y 좌표", "mm", "place", True), ("rotation_deg", "회전", "°", "place", True),
         ("side", "부품면", "", "place", False), ("height_mm", "높이", "mm", "size", True),
-        ("unit_price", "단가", "원", "price", True), ("supplier", "공급처", "", "price", False))},
+        ("unit_price", "단가", "원", "price", True), ("supplier", "공급처", "", "price", False),
+        # 4.15.0: 미실장과 핀 연결(「1 GND · 2 LED_EN」). 핀 순서나 연결이 바뀌면 「핀 · 극성」 변경이다
+        ("dnp", "미실장", "", "part", False), ("nets", "핀 연결", "", "signal", False))},
     "board": {"label": "기판 · 회로 파일", "file": ("signal", "part", "place", "size"), "fields": ()},
-    "mech": {"label": "기구 파일", "file": ("place", "size"), "fields": (("dimension", "주요 치수", "", "size", False),)},
+    "mech": {"label": "기구 파일", "file": ("place", "size"), "fields": (
+        ("dimension", "주요 치수", "", "size", False), ("max_height_mm", "부품 높이 한도", "mm", "size", True))},
     "firmware": {"label": "펌웨어", "file": ("code",), "fields": ()},
     "test": {"label": "시험", "file": ("result",), "fields": (("criteria", "합격 기준", "", "result", False),)},
     "doc": {"label": "도면 · 조립 문서", "file": ("content",), "fields": ()},
@@ -55,9 +60,9 @@ KINDS: dict[str, dict[str, Any]] = {
 # 관계 후보: 받는 종류 ← (바뀌는 종류, 성격). 계획안 01장 3절의 표를 종류 사이의 관계로 옮긴 것이며 사람이 확인해야 효력이 생긴다
 RULES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     "requirement": (),
-    "signal": (("part", ("part",)),),
+    "signal": (("part", ("part", "signal")),),
     "part": (),
-    "board": (("signal", ("signal",)), ("part", ("part", "place", "size"))),
+    "board": (("signal", ("signal",)), ("part", ("part", "place", "size", "signal"))),
     "mech": (("part", ("part", "place", "size")), ("board", ("place", "size"))),
     "firmware": (("requirement", ("behavior",)), ("signal", ("signal",)), ("part", ("part",))),
     "test": (("requirement", ("behavior",)), ("signal", ("signal",)), ("part", ("part",)), ("firmware", ("code",))),
@@ -69,6 +74,7 @@ RULES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
 SOURCES = {"design_file": "설계함", "fw_source": "펌웨어 소스", "artifact": "산출물", "input": "입력자료"}
 SEALED = "승인한 기준판은 고칠 수 없습니다. 새 작업안을 열어 주세요."
 MAX_ITEMS = 300
+LONG = {"nets": 2000}  # 칸 글자 수 한도. 나머지는 300자
 _KEY = re.compile(r"[^0-9A-Za-z가-힣._-]+")
 
 _DDL = (
@@ -135,7 +141,7 @@ def number_text(text: str) -> str:
 def clean_fields(kind: str, raw: Mapping[str, Any]) -> dict[str, str]:
     out = {}
     for key, (label, _unit, _aspect, num) in field_specs(kind).items():
-        text = " ".join(str(raw.get(key) if raw.get(key) is not None else "").split())[:300]
+        text = " ".join(str(raw.get(key) if raw.get(key) is not None else "").split())[:LONG.get(key, 300)]
         if text and num:
             try:
                 text = number_text(text)
@@ -499,6 +505,46 @@ class BaselineStore:
                       changes=[change_log.change(r["label"], *(value_text(r, s) if r[s] else "" for s in ("before", "after"))) for r in rows])
         return self.get(project_id, baseline_id) or {}
 
+    @retry_locked
+    def put_many(self, project_id: str, baseline_id: str, add: list[Mapping[str, Any]], remove: list[str], who: str, *,
+                 version: Any = None, summary: str = "") -> dict[str, Any]:
+        """여러 항목을 한 번에 넣고 고치고 뺀다(회로 자료 읽기, ADR 067). 모두 되거나 하나도 되지 않는다.
+        같은 종류로 고친 항목은 확인해 둔 관계를 지킨다. 파일 연결(source)은 건드리지 않는다."""
+        with closing(connect(self._db)) as conn, conn:
+            b = self._draft(conn, project_id, baseline_id, version)
+            now_items = self.items(baseline_id)
+            gone = [k for k in remove if k in now_items]
+            if len(now_items) - len(gone) + sum(1 for r in add if r["key"] not in now_items) > MAX_ITEMS:
+                raise ValueError(f"기준 항목은 {MAX_ITEMS}개까지 넣을 수 있습니다.")
+            at, changes = _now(), []
+            for r in add:
+                kind, key = str(r["kind"]), item_key(str(r["key"]))
+                old = now_items.get(key)
+                if kind not in KINDS or not key or (old and old["kind"] != kind):
+                    raise ValueError(f"「{r.get('title') or key}」 항목을 넣을 수 없습니다.")
+                title = " ".join(str(r.get("title") or key).split())[:80]
+                fields = clean_fields(kind, r.get("fields") or {})
+                evidence = " ".join(str(r.get("evidence") or "").split())[:300]
+                src = old["source"] if old else {}
+                if not fields and not src:
+                    continue
+                if old and old["fields"] == fields and old["title"] == title and old["evidence"] == evidence:
+                    continue
+                conn.execute(
+                    "INSERT INTO baseline_items(baseline_id, item_key, kind, title, fields_json, source_json, evidence, set_by, set_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(baseline_id, item_key) DO UPDATE SET title=excluded.title, "
+                    "fields_json=excluded.fields_json, evidence=excluded.evidence, set_by=excluded.set_by, set_at=excluded.set_at",
+                    (baseline_id, key, kind, title, json.dumps(fields, ensure_ascii=False), json.dumps(src, ensure_ascii=False), evidence, who, at))
+                if len(changes) < 20:
+                    changes.append(change_log.change(title, "", "고침" if old else "넣음"))
+            for k in gone:
+                conn.execute("DELETE FROM baseline_items WHERE baseline_id=? AND item_key=?", (baseline_id, k))
+                if len(changes) < 20:
+                    changes.append(change_log.change(now_items[k]["title"], "", "뺌"))
+            self._touch(conn, baseline_id)
+            self._log(conn, b, "회로 자료 읽기", summary=summary, changes=changes)
+        return self.get(project_id, baseline_id) or {}
+
     @staticmethod
     def _touch(conn: Any, baseline_id: str) -> None:
         conn.execute("UPDATE baselines SET version = version + 1 WHERE id=?", (baseline_id,))
@@ -619,7 +665,7 @@ class BaselineStore:
                     left += 1
                     continue
                 vals = [f"{label} {it['fields'][k]}{unit}" for k, (label, unit, aspect, _n) in field_specs(it["kind"]).items()
-                        if k in it["fields"] and aspect != "price"]
+                        if k in it["fields"] and aspect != "price" and k != "nets"]
                 vals += [f"파일 {src['label']}"] if src else []
                 vals += [f"근거 {it['evidence']}"] if it["evidence"] else []
                 name = it["key"] if it["title"] == it["key"] else f"{it['key']} {it['title']}"

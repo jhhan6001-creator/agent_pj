@@ -1,5 +1,5 @@
 // Engine 4.14.0 · 과제 기준 화면의 낱말과 셈 (순수 함수, ADR 064). 무엇이 영향을 받는지는 서버가 정하고 여기서는 읽는 말로만 바꾼다
-import type { BaselineBrief, BaselineCard, BaselineDep, BaselineItem, BaselineKind, BaselineRecheck } from "../api/client";
+import type { BaselineBrief, BaselineCard, BaselineDep, BaselineItem, BaselineKind, BaselineLinkPreview, BaselinePartCheck, BaselineRecheck } from "../api/client";
 import { say, type State } from "./bench";
 import { tie } from "./text";
 
@@ -61,3 +61,41 @@ export const pickDepItem = (deps: BaselineDep[], kind: string, key: string): Bas
 /** 값이 바뀔 수 있는 종류만, 이 기준에 있는 것부터 */
 export const depKinds = (kinds: Record<string, BaselineKind>, items: BaselineItem[], self: string): string[] =>
   Object.keys(kinds).filter((k) => k !== "record" && items.some((i) => i.kind === k && i.key !== self));
+
+// ================================================================ Engine 4.15.0 · 회로 자료 읽기와 부품 교체 검토 (ADR 067)
+
+/** 미리보기 한 줄: 「부품 6개 · 네트 7개 · MCU 신호 4개 · 높이 자료 없음 1개」. 0인 것은 뺀다 */
+export function linkSummary(p: BaselineLinkPreview): string {
+  const c = p.counts;
+  if (!c) return "읽은 값이 없습니다";
+  return [`부품 ${c.parts}개`, c.nets && `네트 ${c.nets}개`, c.signals && `MCU 신호 ${c.signals}개`, c.no_height && `높이 자료 없음 ${c.no_height}개`,
+    c.dnp && `미실장 ${c.dnp}개`].filter(Boolean).join(" · ");
+}
+
+/** 바뀐 칸: 「높이 2.4 → 3.1, 풋프린트 없음 → R_0603」. 긴 값은 줄인다 */
+export const rowText = (rows: { label: string; before: string; after: string }[]): string =>
+  rows.map((r) => `${r.label} ${clip(r.before) || "없음"} → ${clip(r.after) || "없음"}`).join(", ");
+
+/** 핀 연결처럼 긴 값은 앞부분만 보이고 몇 개를 줄였는지 적는다 */
+export function clip(value: string, max = 48): string {
+  if (value.length <= max) return value;
+  const parts = value.split(" · ");
+  if (parts.length < 2) return `${value.slice(0, max)}…`;
+  let shown = 0, len = 0;
+  while (shown < parts.length && len + parts[shown].length <= max) len += parts[shown++].length + 3;
+  return `${parts.slice(0, Math.max(shown, 1)).join(" · ")} 외 ${parts.length - Math.max(shown, 1)}개`;
+}
+
+/** 부품 교체 검토의 한 칸. 자료가 없는 칸은 「같음」으로 치지 않는다 */
+export function checkState(r: BaselinePartCheck["rows"][number]): State {
+  if (r.state === "missing") return say.care("자료 없음");
+  if (r.state === "changed") return say.care("바뀜");
+  return say.plain("같음");
+}
+
+/** 높이 한도와의 비교. 넘으면 빨강, 비교하지 못하면 주의 */
+export function heightState(h: BaselinePartCheck["height"]): State {
+  if (h.state === "over") return say.stop("한도 초과");
+  if (h.state === "ok") return say.plain("한도 안");
+  return say.care(h.state === "missing" ? "높이 자료 없음" : "한도 미등록");
+}
