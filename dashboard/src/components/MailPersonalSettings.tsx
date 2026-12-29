@@ -1,3 +1,4 @@
+import useSettingsChange from "../hooks/useSettingsChange";
 // Platform 3.4.0 · 개인 설정 내 회사 메일(이카운트) 사전 동기화 · 서명 자동 불러오기 · 주소록 통합 관리
 //   4.30.0: 연결 화면들과 같은 단계 모양(Steps). 지금 할 단계 하나만 채운 단추를 갖는다
 import { useRef, useState } from "react";
@@ -31,6 +32,10 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
   });
   const { data: book, lost: noBook, load: readBook, put: setContacts } = useLoad(() => api.mailContacts().then((r) => r.items));
   const contacts = book ?? [];
+  useSettingsChange("mail", () => {
+    void readBook();
+    if (account && mailEmail === (account.mail_email || "") && signature === (account.signature_text || "")) void load();
+  });
 
   const saveAccount = async () => {
     if (!mailEmail.includes("@")) { toast("올바른 회사 메일 주소를 입력해 주세요.", "err"); return; }

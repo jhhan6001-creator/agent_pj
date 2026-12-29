@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.60.1 · Codex · ac7c6c2 기준 · 로컬 수정
+
+Connect의 AX 요청에서 Gemini 기본 반복 승인을 해제하고 기존 명시적 제한과 PC 동의를 유지했다. 구독 연결 화면, 설정 저장 알림과 개인·관리·과제 설정 재조회, 브라우저 표시 설정 동기화를 수정했다. Connect 실행 파일은 그대로다.
+
+임시 시험 경로에 watchdog을 추가해 test_platform_460 및 test_connect 19건 통과. Gemini 기본값·기존 제한·해제와 본인 대상 이벤트 생성 확인. dashboard npm ci 및 빌드 성공. 전체 회귀, 실제 로그인·진행 중 승인창, 두 PC 동시 반영, 운영 배포는 미확인이다. 다음은 본인 계정의 두 화면에서 설정 변경 후 새 리서치 작업과 저장 중 편집 보존을 확인한다.
+
 ## Platform 4.60.0 · 살아 있는 라이브 오피스 · Claude Code · cb8dd7b(#144) 위 · claude/platform-4600-office-alive
 
 [ADR 062](adr/062-living-office.md). 쉬는 동안 · 일하는 동안의 움직임과 길 찾기를 넣었다. 대시보드만 바꿨다(새 `components/office/{crew,floor,walk,useCrew}`, `useAct` 는 없앴다).

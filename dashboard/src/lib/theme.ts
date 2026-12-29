@@ -14,12 +14,16 @@ export function currentTheme(): Theme {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light"; // 4.16.0 기본은 밝은 판
 }
 
-export function applyTheme(t: Theme): void {
+if (typeof window !== "undefined") window.addEventListener("storage", e => {
+  if (e.key === THEME_KEY) applyTheme(e.newValue === "dark" ? "dark" : "light", false);
+});
+
+export function applyTheme(t: Theme, persist = true): void {
   const d = document.documentElement;
   d.dataset.theme = t;
   d.style.colorScheme = t;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[t]);
-  try { localStorage.setItem(THEME_KEY, t); } catch { /* 저장 못 해도 이번 화면은 바뀐다 */ }
+  try { if (persist) localStorage.setItem(THEME_KEY, t); } catch { /* 저장 못 해도 이번 화면은 바뀐다 */ }
   window.dispatchEvent(new CustomEvent<Theme>("rdax:theme", { detail: t }));
 }
 

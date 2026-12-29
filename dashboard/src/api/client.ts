@@ -213,7 +213,7 @@ export interface IdeaRoom { notes: IdeaNote[]; drafts: IdeaDraft[]; my_llm: MyLl
 
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
-    | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker" | "idea" | "personal_ai" | "urgent_tasks"
+    | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker" | "idea" | "settings_changed" | "personal_ai" | "urgent_tasks"
     | "notify" | "bg_job"
     | "dialog" | "brief_revise" | "plan" | "plan_ai" | "plan_read" | "personal_notice" | "collab" // 3.5.0
     | "copilot_proactive"; // 4.2.0 능동형 코파일럿 (본인에게만 온다)
@@ -1651,7 +1651,7 @@ export const api = {
   providerApproval: (device: string, provider: LocalProvider, ask: boolean) =>
     req<{ask:boolean}>("PUT", "/api/me/connect/devices/" + enc(device) + "/approval?ask=" + ask, {provider}),
   connectAccount: (device: string, provider: LocalProvider, action: "login" | "status", remote = false) =>
-    req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/account", { provider, action, remote, ax_consent: action === "login" && provider !== "agy" }),
+    req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/account", { provider, action, remote, ax_consent: action === "login" }),
   claudeLoginCode: (device: string, job: string, code: string) =>
     req<{ ok: boolean }>("POST", "/api/me/connect/devices/" + enc(device) + "/login-code", { job, code }),
   setPriority: (provider: LocalProvider, order?: LocalProvider[]) => req<string[]>("PUT", "/api/me/connect/priority", {provider, order}),

@@ -6,6 +6,9 @@ const KEY = "rdax.deskLayout";
 const subs = new Set<() => void>();
 const read = (): DeskLayout => { try { return localStorage.getItem(KEY) === "classic" ? "classic" : "next"; } catch { return "next"; } };
 let value = read();
+if (typeof window !== "undefined") window.addEventListener("storage", e => {
+  if (e.key === KEY) { value = read(); subs.forEach(f => f()); }
+});
 
 export function setDeskLayout(v: DeskLayout): void {
   value = v;

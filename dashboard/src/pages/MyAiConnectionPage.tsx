@@ -1,3 +1,4 @@
+import useSettingsChange from "../hooks/useSettingsChange";
 import { useCallback, useEffect, useRef, useState, type DragEventHandler, type ReactNode } from "react";
 import { ArrowUpDown, ChevronDown, ChevronUp, GripVertical, Loader2 } from "lucide-react";
 import { IconDevice, IconDownload, IconOpen, IconRefresh, IconRisk } from "../components/icons/AxIcons";
@@ -177,6 +178,7 @@ const TAB_KEY = "rdax.aiTab";
 export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
   const mobile = useIsMobile();
   const [revision, setRevision] = useState(0);
+  useSettingsChange("connect account admin", () => setRevision((v) => v + 1));
   const [tab, setTabState] = useState<Tab>(() => { const t = sessionStorage.getItem(TAB_KEY) as Tab; return t === "pc" || t === "adv" ? t : "subs"; });
   const setTab = (t: Tab) => { setTabState(t); sessionStorage.setItem(TAB_KEY, t); };
   const TABS: { id: Tab; label: string }[] = [{ id: "subs", label: "구독 연결" }, { id: "pc", label: "내 PC (Connect)" }, { id: "adv", label: "고급 설정" }];
@@ -544,11 +546,10 @@ function PcStop({ pc, toast, reload, onOpenPc, onPath }: { pc: ConnectStatus; to
     <div className="route-cols">
       <section>
         <h4 className="part-h">이 PC의 AX 작업</h4>
-        <p className="part-note">{device.ax_consent == null ? "기존 Connect 설정 적용 중" : device.ax_consent ? "자동 실행 및 결과 전송" : "매번 승인"}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button className="btn-ghost touch" disabled={busy || mobile} onClick={() => consent(!device.ax_consent)}>{device.ax_consent ? "매번 승인으로 변경" : "자동 실행 및 결과 전송 켜기"}</button>
-          {device.ax_consent == null && <button className="btn-ghost touch" disabled={busy || mobile} onClick={() => consent(false)}>매번 승인으로 변경</button>}
-        </div>
+        <p className="part-note">{device.ax_consent ? "자동 실행 및 결과 전송" : "자동 전송 동의 필요"}</p>
+        <button className="btn-ghost touch" disabled={busy || mobile} onClick={() => consent(!device.ax_consent)}>
+          {device.ax_consent ? "자동 전송 끄기" : "자동 실행 및 결과 전송 켜기"}
+        </button>
       </section>
       {!mobile && pc.server && <section><h4 className="part-h">다른 PC 추가</h4><PairSteps data={pc} toast={toast} onChanged={reload} /></section>}
     </div>);
@@ -606,8 +607,8 @@ function LayerList({ layers }: { layers: Layer[] }) {
 function ConsentNotice() {
   return <p className="part-note measure">
     <strong className="font-semibold text-fg-strong">주의</strong> 구독을 연결하거나 이 PC 사용을 켜면 내 AX 요청을 매번 묻지 않고
-    개인 GPT·Claude로 실행하고 결과를 AX에 전송하는 데 동의합니다. 개인 구독 사용량이 차감되며 공유 과제의 결과는 팀원이 볼 수 있습니다.
-    Gemini는 기본적으로 매번 승인합니다. 구독별 승인 설정을 바꾸거나 연결을 해제할 수 있습니다. 설치는 반드시 PC에서 직접 승인하세요.
+    개인 GPT·Claude·Gemini로 실행하고 결과를 AX에 전송하는 데 동의합니다. 개인 구독 사용량이 차감되며 공유 과제의 결과는 팀원이 볼 수 있습니다.
+    내 PC 설정에서 자동 전송을 끌 수 있습니다. 설치는 반드시 PC에서 직접 승인하세요.
   </p>;
 }
 
@@ -621,7 +622,7 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
   const b = BRAND[provider];
   const [busy, setBusy] = useState("");
   const { latest, device, acct, allowed, needsSetup, job, checkJob, installing, loginWaiting, loggedIn, on, lastCheck, checkFailed, limits, state, word } = readProvider(pc, provider);
-  const eachTime = device?.approval?.[provider] ?? provider === "agy";
+
   const installAllowed = pc.install_allowed?.[provider];
   const install = () => device && act("install", () => api.installProvider(device.id, provider, mobile), "PC의 설치 요청을 확인하세요.");
   const missing = acct?.installed === false;
@@ -677,14 +678,10 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
       <section className="space-y-3">
         <h4 className="part-h">기본 모델과 노력 정도</h4>
         <ModelPicker provider={provider} pc={pc} toast={toast} onSaved={reload} />
-        {on && <div className="border-t border-line pt-3">
-          <label className="flex items-center gap-2 text-t4 text-fg-strong">
-            <input type="checkbox" checked={eachTime} disabled={!!busy || mobile}
-              onChange={() => act("approval", () => api.providerApproval(device.id, provider, !eachTime))} />
-            {b.label} 작업 매번 승인
-          </label>
-          <p className="part-note mt-1">PC에서 매번 승인으로 설정하면 구독 설정과 관계없이 승인해야 합니다.</p>
-        </div>}
+        {on && device.approval?.[provider] && <button className="btn-ghost touch" disabled={!!busy || mobile}
+          onClick={() => act("approval", () => api.providerApproval(device.id, provider, false))}>
+          {b.label} 기존 승인 제한 해제
+        </button>}
       </section>
     </div>);
   else body = (

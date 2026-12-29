@@ -141,6 +141,14 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const homeTabs = <SegTabs<HomeTab> label="첫 화면 보기" value={homeTab} onChange={setHomeTab} grow={mobile}
     items={[{ id: "desk", label: "내 업무 데스크" }, { id: "team", label: "팀 전체 현황" }]} />;
   const [projectView, setProjectViewState] = useState<ProjectView>(() => readProjectView());
+  useEffect(() => {
+    const sync = (e: StorageEvent) => {
+      if (e.key === HOME_TAB_KEY) setHomeTabState(readHomeTab());
+      if (e.key === PROJECT_VIEW_KEY) setProjectViewState(readProjectView());
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
   const setProjectView = (v: ProjectView) => { setProjectViewState(v); try { localStorage.setItem(PROJECT_VIEW_KEY, v); } catch { /* ignore */ } };
   const [inspect, setInspectState] = useState<InspectKey | null>(() => readInspect());
   const [segments, setSegments] = useState<ProjectSegments[]>([]);

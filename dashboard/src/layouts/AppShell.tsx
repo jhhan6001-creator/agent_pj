@@ -1,3 +1,4 @@
+import useSettingsChange from "../hooks/useSettingsChange";
 import SeoulClock from "../components/SeoulClock";
 // v0.91: 768px 미만이면 MobileAppShell(슬림 상단 헤더 + 하단 4탭 바 + 과제 전환 시트 + 빠른 입력 FAB)로 자동 분기
 // v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
@@ -46,11 +47,18 @@ export function useFontSize(): [string, (v: string) => void] {
     if (size === "large") document.documentElement.dataset.font = "large"; else delete document.documentElement.dataset.font;
     try { localStorage.setItem(FONT_KEY, size); } catch { /* ignore */ }
   }, [size]);
+  useEffect(() => {
+    const sync = (e: StorageEvent) => { if (e.key === FONT_KEY) setSize(e.newValue === "large" ? "large" : "base"); };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
   return [size, setSize];
 }
 
 /** 내 AI 연결 상태. 왼쪽 메뉴의 「내 AI 연결」 줄과 휴대폰 더보기가 같은 판정을 쓴다 */
 function useMyAi(enabled = true) {
+  const [revision, setRevision] = useState(0);
+  useSettingsChange("connect admin account", () => setRevision(n => n + 1));
   const [w, setW] = useState<MyWorker | null>(null);
   const [pc, setPc] = useState<ConnectStatus | null>(); // undefined = 아직 모름, null = 이 계정은 Connect 를 쓰지 않음
   useEffect(() => {
@@ -62,7 +70,7 @@ function useMyAi(enabled = true) {
     load();
     const t = window.setInterval(load, 20000);
     return () => window.clearInterval(t);
-  }, [enabled]);
+  }, [enabled, revision]);
   if (!w) return null;
   // 1.8.0: 내 PC(Connect)를 쓰면 그 PC 상태와 GPT·Claude 응답 확인 결과를, 아니면 서버 구독 · 레거시 워커 상태를 보여 준다
   const selected = pc?.devices.find((d) => pc.route === "@auto" ? d.online && d.version === pc.version : d.id === pc.route);

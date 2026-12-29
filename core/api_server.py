@@ -732,6 +732,54 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     ops: OpsStore = getattr(engine, "ops", None) or OpsStore(settings.db_path)
     rbac = RBAC(settings, ops)
     app.state.rbac = rbac
+
+    # Invalidate only after a successful write. Never publish request bodies, paths or credentials.
+    class SettingsEvents:
+        def __init__(self, app):
+            self.app = app
+
+        async def __call__(self, scope, receive, send):
+            if scope["type"] != "http" or scope["method"] not in {"PUT", "POST", "PATCH", "DELETE"}:
+                return await self.app(scope, receive, send)
+            path = scope["path"]
+            kind = ""
+            shared = False
+            if path.startswith("/api/me/connect/"):
+                if path.endswith(("/approval", "/priority", "/models", "/route", "/team-engine", "/account")) or scope["method"] == "DELETE":
+                    kind = "connect"
+            elif path.startswith("/api/me/mail/"):
+                if path.startswith(("/api/me/mail/contacts", "/api/me/mail/signature", "/api/me/mail/account")):
+                    kind = "mail"
+            elif path.startswith(("/api/me/ui-prefs", "/api/me/avatar", "/api/me/notify-prefs",
+                                  "/api/me/worker", "/api/me/llm", "/api/me/mcp/", "/api/me/ai-auth/",
+                                  "/api/weekly/me/ai", "/api/copilot/directives")):
+                kind = "ui" if path == "/api/me/ui-prefs" else "account"
+            elif path.startswith(("/api/admin/", "/api/rules/")) and scope["method"] != "POST":
+                kind, shared = "admin", True
+            elif path.startswith("/api/projects/") and path.endswith(("/private", "/name", "/track", "/owner", "/pm", "/rules", "/lifecycle", "/charter")):
+                kind, shared = "project", True
+            if not kind:
+                return await self.app(scope, receive, send)
+
+            async def on_send(message):
+                await send(message)
+                if message["type"] == "http.response.start" and 200 <= message["status"] < 300:
+                    try:
+                        event = {"type": "settings_changed", "kind": kind}
+                        if not shared:
+                            owner = identity(ctx_of(Request(scope)))
+                            if not owner:
+                                return
+                            event["owner"] = owner
+                        elif kind == "project":
+                            event["project_id"] = path.split("/")[3]
+                        engine.events.broadcast(event)
+                    except Exception:
+                        log.warning("설정 변경 알림 실패", exc_info=True)
+
+            await self.app(scope, receive, on_send)
+
+    app.add_middleware(SettingsEvents)
     need = rbac.require
     curator = ArtifactCuratorService(settings, bb=engine.bb, ops=ops)
     meetings = MeetingMilestoneService(settings, ops=ops)
