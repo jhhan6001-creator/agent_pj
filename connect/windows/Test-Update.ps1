@@ -24,6 +24,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Provider and file tests compilation failed' }
     & $tests
     if ($LASTEXITCODE -ne 0) { throw 'Provider and file tests failed' }
+    $fake = Join-Path $work 'FakeOpenOcd.exe'
+    & $compiler /nologo /langversion:5 /codepage:65001 /target:exe "/out:$fake" (Join-Path $PSScriptRoot 'FakeOpenOcd.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'Board engine stand-in compilation failed' }
+    & $compiler /nologo /langversion:5 /codepage:65001 /target:exe /main:BoardTests "/out:$tests" @refs $src (Join-Path $PSScriptRoot 'BoardTests.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'Board writing tests compilation failed' }
+    & $tests $fake
+    if ($LASTEXITCODE -ne 0) { throw 'Board writing tests failed' }
 } finally {
     [IO.Directory]::Delete($work, $true)
 }

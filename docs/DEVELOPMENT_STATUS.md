@@ -1,5 +1,14 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.63.0 · Connect 0.15.0 · 보드 기록 · Claude Code · a84d57e(#147) 위 · claude/platform-4630-board-write
+
+전 분야 통합 상세실행계획안의 FW-01 · FW-02(이미 있는 HEX 만). [ADR 065](adr/065-local-board-write.md). 새 모듈 `core/fw_flash.py`, 화면 `components/fw/FwFlash.tsx`, Connect 의 `BoardWriter` · `OpenOcdPort` · `BoardJournal`.
+4.62.0 · ADR 064 는 #148 이 쓴다. 두 PR 은 버전 파일 · 변경 이력 · `dashboard/dist` 가 겹치므로 나중에 합치는 쪽이 main 을 받아 다시 빌드한다. 과제 기준(#148)이 먼저 들어가지 않아도 동작하며, 들어가면 승인한 판본만 기록한다.
+
+자동: `tests/test_platform_4630_fw_flash.py`(서버 규칙, 서버와 PC 의 주고받는 말), `connect/windows/BoardTests.cs`(가짜 OpenOCD 로 정상 · 잘못된 대상 · 전원 끊김 · 답 유실 · 중복 · 되돌리기). 두 번째는 CI 의 Windows 에서도 돈다.
+
+미검증: 실제 보드 · GD-Link · Windows PC 의 기록, 실제 트레이 창, 실제 브라우저의 1440px · 390px 화면. 다음 행동: 부하를 분리한 보드 한 대로 읽기 → 백업 → 기록 → 비교 → 되돌리기를 확인한다. 그전에는 관리자 스위치를 켜지 않는다.
+
 ## Platform 4.61.0 · 라이브 오피스 방 · 다시 그린 그림 18장 · Claude Code · 3b6bb74(#146) 위 · claude/platform-4610-office-room
 
 [ADR 063](adr/063-office-room-art.md). 방 그림 10장을 오피스 장면에 연결하고(새 `components/office/{OfficeRoom,SvgRoom}`), 과제 썸네일 6장과 빈 화면 그림 12장을 다시 만들어 바꿨다. 대시보드만 바꿨다.
