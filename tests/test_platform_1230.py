@@ -139,13 +139,11 @@ def test_live_office_lighting():
     s = read("components/LiveOffice.tsx")
     assert "export function zoneLights" in s and "<OfficeLights" in s
     assert "Math.min(0.2," in s  # 밝기 상한
-    assert 'live.status === "passed"' in s  # 실제 통과에서만 완료 물결
+    assert 'live[a.id].status === "passed"' in s  # 실제 통과에서만 기뻐한다
     assert "useId()" in s and "uid={`${scope}-${meta.id}`}" in s
     ch = read("components/office/Character.tsx")
     assert "radialGradient id={`sh-${uid}`}" in ch
-    css = read("index.css")
-    reduced = css[css.rindex("@media (prefers-reduced-motion: reduce)"):]
-    assert ".office-done { display: none; }" in reduced
+    assert ".office-done" not in read("index.css")  # 완료 물결은 축하 이펙트 하나로 합쳤다(4.60.0)
 
 
 def test_idea_timeline_component_wired():

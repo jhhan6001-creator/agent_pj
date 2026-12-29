@@ -453,11 +453,9 @@ p, li, dd { text-wrap: pretty; }
 /* Platform 1.7.0 라이브 오피스 → 1.8.1: 배경은 정적 SVG 한 장, 캐릭터는 HTML 층에서 transform 만 바꿔 합성 레이어로 움직인다.
    --u = 무대 폭 / 640 (SVG 좌표 1단위). 화면 밖·숨긴 탭이면 .office-paused 로 모든 반복 애니메이션을 멈춘다. */
 .office-stage { position: relative; isolation: isolate; container-type: inline-size; --u: calc(100cqw / 640); }
-/* 1.23.0: 조명 층은 상태가 바뀔 때만 500ms로 밝기를 바꾼다. 완료 물결은 한 번만 퍼지고 사라진다. */
+/* 1.23.0: 조명 층은 상태가 바뀔 때만 500ms로 밝기를 바꾼다. */
 .office-light { transition: opacity var(--dur-done) var(--ease-out); }
-.office-done { transform-box: fill-box; transform-origin: center; animation: office-done var(--dur-done) var(--ease-out) both; }
-@keyframes office-done { from { opacity: 0.9; transform: scale(0.6); } to { opacity: 0; transform: scale(1.6); } }
-.office-agent { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: transform var(--dur-walk) var(--ease-in-out); will-change: transform; }
+.office-agent { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; } /* 걷기는 office/useCrew 의 useWalk */
 .office-bubbles { position: absolute; inset: 0; z-index: 1000; /* design-lint-disable-line L15: 오피스 그림판 안 국소 층 */ pointer-events: none; }
 .office-bubble-anchor { will-change: auto; }
 .office-hit { position: absolute; left: calc(-26 * var(--u)); top: calc(-50 * var(--u)); width: calc(52 * var(--u)); height: calc(66 * var(--u));
@@ -546,9 +544,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
   .light-sweep::after { animation: none !important; width: 100%; opacity: 0.5; } /* 4.13.0 M-10 */
   .art-draw > * { stroke-dashoffset: 0 !important; }
   .office-dots i { animation: none !important; }
-  .office-agent { transition: none !important; }
   .office-light { transition: none !important; }
-  .office-done { display: none; }
   .ai-glyph .eg-orbit, .ai-glyph .eg-core, .ai-glyph .pg-pc, .ai-glyph .pg-dest { animation: none !important; }
   .ai-glyph.pg-running .pg-packet { animation: none !important; opacity: 1; transform: translateX(3px); }
   .copilot-hl { animation: none !important; } /* 3.0.0 코파일럿 강조 */

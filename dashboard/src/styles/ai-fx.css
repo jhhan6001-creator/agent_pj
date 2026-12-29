@@ -39,13 +39,8 @@
 .office-fx-mark { --fx-w: calc(19.2 * var(--u)); left: calc(-9.6 * var(--u)); top: calc(-60 * var(--u)); }
 .office-fx-error { --fx-w: calc(16 * var(--u)); left: calc(7 * var(--u)); top: calc(-49 * var(--u)); }
 .office-fx-fly, .office-fx-fly > span { position: absolute; left: 0; top: 0; display: block; width: 0; height: 0; }
-.office-fx-fly { animation: office-fx-fly var(--dur-handoff) linear both; }
 .office-fx-fly > span { animation: office-fx-lift var(--dur-handoff) linear both; }
 .office-fx-doc { --fx-w: calc(19.2 * var(--u)); left: calc(-9.6 * var(--u)); top: calc(-30 * var(--u)); }
-@keyframes office-fx-fly {
-  from { transform: translate3d(calc(var(--x0) * var(--u)), calc(var(--y0) * var(--u)), 0); }
-  to { transform: translate3d(calc(var(--x1) * var(--u)), calc(var(--y1) * var(--u)), 0); }
-}
 /* 가장 높은 곳이 손보다 34 위인 포물선 */
 @keyframes office-fx-lift {
   0% { transform: none; animation-timing-function: cubic-bezier(0.33, 0.66, 0.66, 1); } /* 던져 올린 물체의 곡선 */
@@ -60,5 +55,5 @@
 @media (prefers-reduced-motion: reduce) {
   .fx-strip, .fx-strip[data-once] { animation: none !important; }
   .fx-strip[data-once] { transform: translateX(calc((1 - var(--n)) / var(--n) * 100%)); } /* 마지막 칸 */
-  .fx-result[data-arrive] > .fx-result-item, .office-fx-fly, .office-fx-fly > span { animation: none !important; }
+  .fx-result[data-arrive] > .fx-result-item, .office-fx-fly > span { animation: none !important; }
 }

@@ -61,3 +61,4 @@
 | [059 주간보고 코파일럿: 기간별 근거와 개인 초안 분리](059-weekly-copilot-personal-draft.md) | 시험 적용 |
 | [060 라이브 오피스 캐릭터: 미리 그린 동작 띠와 색 영역 그림](060-office-character-sprites.md) | 시험 적용 |
 | [061 AI 동작 이펙트: 상태에 묶인 큰 그림 하나](061-ai-motion-effects.md) | 시험 적용 |
+| [062 살아 있는 라이브 오피스: 사람마다 다른 진행표와 길 찾기](062-living-office.md) | 시험 적용 |

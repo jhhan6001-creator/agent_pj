@@ -8,10 +8,13 @@ import Sprite from "./Sprite";
 import { clipOf, tintOf, type Clip } from "./sprites";
 
 /** 오피스 장면이 정한 지금 동작. 없으면 상태에 맞는 정지 그림이다 */
-export interface Act { clip: Clip; moving: boolean; once?: boolean; flip?: boolean }
+export interface Act {
+  clip: Clip; moving: boolean; once?: boolean; flip?: boolean; /** 걸음처럼 빠르기가 달라지는 동작의 초당 칸 수 */ fps?: number;
+  /** 지금 되풀이가 한 바퀴를 마칠 때까지 기다렸다 이어 붙는다 */ soft?: boolean; /** 동작 번호. 같은 동작을 또 하면 번호가 다르다 */ seq?: number;
+}
 
 function Character({ meta, color, state, uid, act, big, onEnd }: {
-  meta: AgentMeta; color: string; state: OfficeState; uid: string; act?: Act; /** 크게 보는 자리(꾸미기 미리보기) */ big?: boolean; onEnd?: () => void;
+  meta: AgentMeta; color: string; state: OfficeState; uid: string; act?: Act; /** 크게 보는 자리(꾸미기 미리보기) */ big?: boolean; onEnd?: (seq: number) => void;
 }) {
   const now = act ?? { clip: clipOf(state), moving: false };
   return (
