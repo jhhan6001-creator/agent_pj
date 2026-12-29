@@ -99,8 +99,9 @@ export function countStates(live: Record<string, AgentLive>): Record<OfficeState
   return c;
 }
 
+/** 색만 바꾼 캐릭터는 Blender 그림에 색을 입힌다(4.58.0). 소품은 도형 캐릭터에만 있어 소품을 고른 설정은 도형으로 남긴다 */
 export const lookOf = (meta: AgentMeta, look?: AgentLook) => ({
-  color: look?.color || meta.color, accessory: look?.accessory || "", nickname: look?.nickname || "", avatar: look?.avatar || "", bodyImage: look?.bodyImage, classic: look?.classic ?? Boolean(look?.color || look?.accessory),
+  color: look?.color || meta.color, accessory: look?.accessory || "", nickname: look?.nickname || "", avatar: look?.avatar || "", bodyImage: look?.bodyImage, classic: look?.classic ?? Boolean(look?.accessory),
 });
 
 /** 브라우저에서 이미지를 64×64 PNG data URL 로 줄인다 (SVG·GIF 도 첫 장면만 PNG 로) */

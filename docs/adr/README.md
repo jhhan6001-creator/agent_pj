@@ -59,3 +59,4 @@
 | [057 @AX 프로세스 도우미와 회사 절차 문서](057-process-helper-procedures.md) | 시험 적용 |
 | [058 드물게 보는 순간의 움직임 (ADR 050 보완)](058-rare-moment-motion.md) | 시험 적용 |
 | [059 주간보고 코파일럿: 기간별 근거와 개인 초안 분리](059-weekly-copilot-personal-draft.md) | 시험 적용 |
+| [060 라이브 오피스 캐릭터: 미리 그린 동작 띠와 색 영역 그림](060-office-character-sprites.md) | 시험 적용 |

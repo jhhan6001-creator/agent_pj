@@ -8,8 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Square } from "lucide-react";
 import { api, fmtNear, type Pipeline, type Project } from "../api/client";
 import AdaptiveInspector from "../components/AdaptiveInspector";
-import AgentMark from "../components/AgentMark";
-import { TactileIcon } from "../components/fx/TactileIcon";
+import AgentMark, { AgentFace } from "../components/AgentMark";
 import { Fact } from "../components/CourseView";
 import { IconRefresh } from "../components/icons/AxIcons";
 import LoadState, { LoadFail, STALE } from "../components/LoadState";
@@ -27,9 +26,8 @@ import { useProbe } from "../hooks/useProbe";
 import { useSecond } from "../hooks/useSecond";
 import { askStop } from "../lib/ask";
 import { spanText, tookText } from "../lib/dates";
-import { runEnd, runLinks, runPlain, runRows, runState, runSteps, runTiming, runTitle, runTokens, stepNow, type RunStep } from "../lib/runView";
+import { runEnd, runLinks, runPlain, runRows, runState, runSteps, runTiming, runTitle, runTokens, stepAgent, stepNow, type RunStep } from "../lib/runView";
 import { gateText } from "../lib/gate";
-import { agentAssetKey } from "../lib/tactileAssets";
 
 export default function LivePipeline({ projectId, project, tick, toast }: {
   projectId: string; project?: Project; tick: number; toast: (t: string, tone?: "info" | "ok" | "err") => void;
@@ -204,10 +202,10 @@ export default function LivePipeline({ projectId, project, tick, toast }: {
   );
 }
 
-/** 상세 패널 머리에 홀로 서는 그림: 전문 에이전트는 3D 그림, 작업 배분 · 기술 검토 · 팀장 승인은 흐름도와 같은 표 */
+/** 상세 패널 머리에 홀로 서는 그림: 흐름도와 같은 담당 캐릭터의 얼굴. 팀장 승인은 사람이 하므로 표를 쓴다 */
 function stepArt(s: RunStep) {
-  const key = agentAssetKey(s.agent);
-  return key ? <TactileIcon agent={key} size={56} /> : <AgentMark agent={s.agent} size={40} />;
+  const agent = stepAgent(s);
+  return agent ? <AgentFace agent={agent} size={56} /> : <AgentMark agent={s.agent} size={40} />;
 }
 
 /** 단계를 훑을 때 눈금판에 적는 한 줄: 끝난 단계는 결과, 멈춘 단계는 까닭, 남은 단계는 할 일 */

@@ -6,7 +6,8 @@ import { Check } from "lucide-react";
 import { IconUpload } from "./icons/AxIcons";
 import type { AgentLook, OfficePreset, UiPrefs } from "../api/client";
 import { useUiPrefs } from "../hooks/useUiPrefs";
-import Character, { studioImage } from "./office/Character";
+import Character from "./office/Character";
+import { hasSprite } from "./office/sprites";
 import { ACCESSORY_LABEL, OFFICE_AGENTS, PALETTE, PRESET_LABEL, lookOf, toAvatar, toBodyImage } from "./office/agents";
 import { SegChoice } from "./SegTabs";
 import { SheetDialog, useSheet } from "./SheetDialog";
@@ -22,8 +23,9 @@ function Body({ draft, setDraft, toast, uploading, setUploading }: {
   const meta = OFFICE_AGENTS.find((a) => a.id === agent)!;
   const cur: AgentLook = draft.agents[agent] ?? {};
   const look = lookOf(meta, cur);
-  const [pose, setPose] = useState<"idle" | "working" | "review">("working");
-  const isStudio = draft.preset === "minimal" && !!studioImage(agent, pose) && !cur.avatar && !look.classic;
+  const [pose, setPose] = useState<"idle" | "working" | "review" | "error">("working");
+  const canStudio = draft.preset === "minimal" && hasSprite(agent) && !cur.avatar && !cur.bodyImage;
+  const isStudio = canStudio && !look.classic;
   const patch = (p: Partial<AgentLook>) => {
     setDraft(previous => {
       const next: AgentLook = { ...previous.agents[agent], ...p };
@@ -80,10 +82,10 @@ function Body({ draft, setDraft, toast, uploading, setUploading }: {
         <div className="look">
           <div className="look-stage">
             <svg viewBox="-24 -50 48 56" width={120} height={140} role="img" aria-label={`${meta.label} 미리보기`}>
-              <Character meta={meta} preset={draft.preset} {...look} state={pose} uid="big" />
+              <Character meta={meta} preset={draft.preset} {...look} state={pose} uid="big" big />
             </svg>
             <SegChoice size="sm" wrap label="포즈 미리보기" value={pose}
-              items={[{ id: "idle", label: "대기" }, { id: "working", label: "작업" }, { id: "review", label: "검토" }]}
+              items={[{ id: "idle", label: "대기" }, { id: "working", label: "작업" }, { id: "review", label: "검토" }, { id: "error", label: "오류" }]}
               onChange={key => setPose(key as typeof pose)} />
           </div>
           <div className="look-form">
@@ -96,12 +98,12 @@ function Body({ draft, setDraft, toast, uploading, setUploading }: {
                     onChange={e => { void upload(e.target.files?.[0], true); e.target.value = ""; }} />
                 </label>
                 {cur.bodyImage && <button type="button" className="btn-quiet" onClick={() => patch({ bodyImage: "" })}>전신 이미지 빼기</button>}
-                {!cur.bodyImage && !cur.avatar && draft.preset === "minimal" && studioImage(agent, pose) &&
+                {canStudio &&
                   <button type="button" className="btn-quiet" onClick={() => patch({ classic: !look.classic })}>{look.classic ? "Blender 캐릭터 적용" : "기존 캐릭터 적용"}</button>}
               </div>
               <small>2MB 이하 이미지 · 발밑을 기준으로 전체 그림을 맞춥니다.</small>
             </div>
-            <fieldset disabled={!!cur.bodyImage || isStudio}>
+            <fieldset disabled={!!cur.bodyImage}>
             <div role="radiogroup" aria-label="색"><span className="label">색</span>
               <div className="flex flex-wrap gap-2">
                 {PALETTE.map((c, i) => (
@@ -112,9 +114,11 @@ function Body({ draft, setDraft, toast, uploading, setUploading }: {
                 ))}
               </div>
             </div>
-            <div><span className="label">소품</span>
-              <SegChoice size="sm" wrap label="소품" value={look.accessory || "none"} onChange={(k) => patch({ accessory: k === "none" ? "" : k })}
-                items={Object.entries(ACCESSORY_LABEL).map(([k, label]) => ({ id: k || "none", label }))} /></div>
+            </fieldset>
+            <fieldset disabled={!!cur.bodyImage || isStudio}>
+              <span className="label">소품{isStudio && <span>기존 캐릭터에서 고를 수 있습니다</span>}</span>
+              <SegChoice size="sm" wrap label="소품" value={(!isStudio && look.accessory) || "none"} onChange={(k) => patch({ accessory: k === "none" ? "" : k })}
+                items={Object.entries(ACCESSORY_LABEL).map(([k, label]) => ({ id: k || "none", label }))} />
             </fieldset>
             <label><span className="label">별명<span>선택, 12자까지</span></span>
               <input className="input" maxLength={12} value={cur.nickname ?? ""} placeholder={meta.label} onChange={(e) => patch({ nickname: e.target.value })} /></label>

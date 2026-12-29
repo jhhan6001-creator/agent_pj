@@ -108,6 +108,8 @@ export function runSteps(p: Pipeline, latest: boolean): RunStep[] {
     };
   });
 }
+/** 이 단계를 맡은 캐릭터. 팀장 승인은 사람이 하므로 없다 */
+export const stepAgent = (s: Pick<RunStep, "kind" | "agent">): string => (s.kind === "gate" ? "" : s.kind === "agent" ? s.agent : s.kind);
 /** 「tier2_playbook / pb_poc_proposal: 까닭」 에서 까닭만. 까닭이 없으면 비운다 */
 const routeNote = (msg = ""): string => { const t = cleanStep(msg), at = t.indexOf(": "); return agentWords(at >= 0 ? t.slice(at + 2) : /^tier\d/.test(t) ? "" : t); };
 

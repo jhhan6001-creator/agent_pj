@@ -1,0 +1,2098 @@
+{
+ "bundle": "office-characters-v2",
+ "total_assets": 270,
+ "assets": [
+  {
+   "path": "/assets/office-characters-v2/router-idle.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9678
+  },
+  {
+   "path": "/assets/office-characters-v2/router-idle@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14738
+  },
+  {
+   "path": "/assets/office-characters-v2/router-working.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10208
+  },
+  {
+   "path": "/assets/office-characters-v2/router-working@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16206
+  },
+  {
+   "path": "/assets/office-characters-v2/router-review.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10296
+  },
+  {
+   "path": "/assets/office-characters-v2/router-review@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16210
+  },
+  {
+   "path": "/assets/office-characters-v2/router-error.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9508
+  },
+  {
+   "path": "/assets/office-characters-v2/router-error@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14082
+  },
+  {
+   "path": "/assets/office-characters-v2/router-done.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10454
+  },
+  {
+   "path": "/assets/office-characters-v2/router-done@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16708
+  },
+  {
+   "path": "/assets/office-characters-v2/router-idle.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 32574,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/router-working.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 59904,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/router-review.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 59272,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/router-error.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 33330,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/router-done.strip.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 53270,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/router-walkf.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 31750,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/router-walkb.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 28324,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/router-face.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 10960
+  },
+  {
+   "path": "/assets/office-characters-v2/router-idle.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 14622,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/router-working.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 20860,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/router-review.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 19240,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/router-error.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 16908,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/router-done.tint.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 24190,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/router-walkf.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 15858,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/router-walkb.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 14684,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/router-poses@2x.tint.webp",
+   "width": 1280,
+   "height": 320,
+   "bytes": 18814,
+   "frames": 5,
+   "fps": 0,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/router-face.tint.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 7758
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-idle.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9710
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-idle@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14550
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-working.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9824
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-working@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15308
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-review.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9622
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-review@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14206
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-error.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9120
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-error@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 13616
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-done.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9754
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-done@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14692
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-idle.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 33090,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-working.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 55252,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-review.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 54228,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-error.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 31762,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-done.strip.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 48538,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-walkf.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 32710,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-walkb.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 26114,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-face.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 10516
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-idle.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 16518,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-working.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 18536,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-review.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 19682,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-error.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 16804,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-done.tint.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 23100,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-walkf.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 17038,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-walkb.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 15376,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-poses@2x.tint.webp",
+   "width": 1280,
+   "height": 320,
+   "bytes": 19496,
+   "frames": 5,
+   "fps": 0,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/planner-face.tint.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 7770
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-idle.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9686
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-idle@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14714
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-working.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9488
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-working@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14204
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-review.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9636
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-review@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14746
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-error.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9324
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-error@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14044
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-done.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9838
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-done@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14786
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-idle.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 33300,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-working.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 55446,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-review.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 57548,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-error.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 32894,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-done.strip.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 48972,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-walkf.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 33074,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-walkb.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 26948,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-face.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 10562
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-idle.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13444,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-working.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 19360,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-review.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 18186,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-error.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13810,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-done.tint.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 16734,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-walkf.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13448,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-walkb.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 10914,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-poses@2x.tint.webp",
+   "width": 1280,
+   "height": 320,
+   "bytes": 14978,
+   "frames": 5,
+   "fps": 0,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/strategist-face.tint.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 7236
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-idle.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10268
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-idle@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16290
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-working.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9780
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-working@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14932
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-review.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9780
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-review@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14932
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-error.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9830
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-error@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15344
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-done.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10110
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-done@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15768
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-idle.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 36402,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-working.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 60468,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-review.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 60468,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-error.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 35172,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-done.strip.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 52102,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-walkf.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 35690,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-walkb.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 29720,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-face.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 10952
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-idle.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 18346,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-working.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 28084,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-review.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 28084,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-error.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 18714,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-done.tint.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 26490,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-walkf.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 19192,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-walkb.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 14504,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-poses@2x.tint.webp",
+   "width": 1280,
+   "height": 320,
+   "bytes": 20692,
+   "frames": 5,
+   "fps": 0,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/researcher-face.tint.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 8410
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-idle.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10280
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-idle@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15922
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-working.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 11282
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-working@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 19560
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-review.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10280
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-review@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16348
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-error.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9784
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-error@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15220
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-done.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10374
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-done@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16550
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-idle.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 37080,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-working.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 64052,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-review.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 61960,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-error.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 35360,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-done.strip.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 51104,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-walkf.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 37310,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-walkb.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 31262,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-face.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 11564
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-idle.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 19692,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-working.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 35028,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-review.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 34454,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-error.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 20632,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-done.tint.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 30352,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-walkf.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 21330,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-walkb.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 18508,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-poses@2x.tint.webp",
+   "width": 1280,
+   "height": 320,
+   "bytes": 24234,
+   "frames": 5,
+   "fps": 0,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/hw_eng-face.tint.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 8336
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-idle.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9648
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-idle@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14402
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-working.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10140
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-working@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16012
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-review.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9734
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-review@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14818
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-error.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9390
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-error@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14092
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-done.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10348
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-done@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16720
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-idle.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 32156,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-working.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 60254,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-review.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 56842,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-error.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 33514,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-done.strip.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 52562,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-walkf.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 31654,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-walkb.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 26344,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-face.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 10782
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-idle.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 17756,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-working.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 27324,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-review.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 26764,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-error.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 18536,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-done.tint.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 26242,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-walkf.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 19380,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-walkb.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 15156,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-poses@2x.tint.webp",
+   "width": 1280,
+   "height": 320,
+   "bytes": 21718,
+   "frames": 5,
+   "fps": 0,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/fw_eng-face.tint.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 8330
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-idle.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10436
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-idle@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16546
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-working.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10172
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-working@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16604
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-review.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10058
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-review@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15744
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-error.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9856
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-error@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15398
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-done.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10338
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-done@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16590
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-idle.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 33766,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-working.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 64070,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-review.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 63008,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-error.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 36346,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-done.strip.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 53428,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-walkf.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 37472,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-walkb.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 33716,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-face.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 11106
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-idle.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 12058,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-working.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 15830,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-review.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 15436,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-error.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13660,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-done.tint.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 17790,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-walkf.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 14828,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-walkb.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 12766,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-poses@2x.tint.webp",
+   "width": 1280,
+   "height": 320,
+   "bytes": 15420,
+   "frames": 5,
+   "fps": 0,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/me_eng-face.tint.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 6728
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-idle.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9988
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-idle@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15558
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-working.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9450
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-working@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14504
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-review.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9450
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-review@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14504
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-error.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9524
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-error@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14710
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-done.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9888
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-done@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15880
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-idle.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 34266,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-working.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 51382,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-review.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 51382,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-error.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 32854,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-done.strip.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 48974,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-walkf.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 34592,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-walkb.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 27262,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-face.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 10804
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-idle.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13104,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-working.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 16094,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-review.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 16094,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-error.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13198,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-done.tint.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 15248,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-walkf.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 14994,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-walkb.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13548,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-poses@2x.tint.webp",
+   "width": 1280,
+   "height": 320,
+   "bytes": 14372,
+   "frames": 5,
+   "fps": 0,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/reviewer-face.tint.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 6992
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-idle.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9954
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-idle@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15054
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-working.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10352
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-working@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16184
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-review.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10352
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-review@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 16184
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-error.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9284
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-error@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 13914
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-done.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10032
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-done@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15354
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-idle.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 34334,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-working.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 65708,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-review.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 65708,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-error.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 34214,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-done.strip.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 52520,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-walkf.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 33562,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-walkb.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 29830,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-face.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 11022
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-idle.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 12576,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-working.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 15468,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-review.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 15468,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-error.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13244,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-done.tint.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 17244,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-walkf.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13416,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-walkb.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 12242,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-poses@2x.tint.webp",
+   "width": 1280,
+   "height": 320,
+   "bytes": 14506,
+   "frames": 5,
+   "fps": 0,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/ppt_builder-face.tint.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 7078
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-idle.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9732
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-idle@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14768
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-working.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9452
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-working@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14372
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-review.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9452
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-review@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14372
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-error.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 9314
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-error@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 14118
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-done.webp",
+   "width": 128,
+   "height": 160,
+   "bytes": 10060
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-done@2x.webp",
+   "width": 256,
+   "height": 320,
+   "bytes": 15712
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-idle.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 32982,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-working.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 54100,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-review.strip.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 54100,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-error.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 32168,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-done.strip.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 50324,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-walkf.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 31900,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-walkb.strip.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 27840,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-face.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 10622
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-idle.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 11870,
+   "frames": 8,
+   "fps": 8,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-working.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 12878,
+   "frames": 16,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-review.tint.webp",
+   "width": 2048,
+   "height": 160,
+   "bytes": 12878,
+   "frames": 16,
+   "fps": 10,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-error.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 11786,
+   "frames": 8,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-done.tint.webp",
+   "width": 1536,
+   "height": 160,
+   "bytes": 15758,
+   "frames": 12,
+   "fps": 12,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-walkf.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13846,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-walkb.tint.webp",
+   "width": 1024,
+   "height": 160,
+   "bytes": 13572,
+   "frames": 8,
+   "fps": 12,
+   "loop": true
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-poses@2x.tint.webp",
+   "width": 1280,
+   "height": 320,
+   "bytes": 13312,
+   "frames": 5,
+   "fps": 0,
+   "loop": false
+  },
+  {
+   "path": "/assets/office-characters-v2/pmo_wbs-face.tint.webp",
+   "width": 160,
+   "height": 160,
+   "bytes": 6774
+  }
+ ],
+ "tint": {
+  "base": {
+   "router": "#8B93A0",
+   "planner": "#C9B27C",
+   "strategist": "#8B72E8",
+   "researcher": "#4C8FEA",
+   "hw_eng": "#0C959C",
+   "fw_eng": "#5FA544",
+   "me_eng": "#F08A24",
+   "reviewer": "#211554",
+   "ppt_builder": "#EE86BE",
+   "pmo_wbs": "#F2C230"
+  },
+  "poses": [
+   "idle",
+   "working",
+   "review",
+   "error",
+   "done"
+  ],
+  "note": "tint: gray 128 = chosen color, alpha = recolor area, blend = hard-light"
+ }
+}

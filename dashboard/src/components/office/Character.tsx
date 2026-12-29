@@ -4,9 +4,13 @@ import { useState } from "react";
 //  소품: 안경 · 헤드셋 · 안전모 · 노트북 · 커피 · 사원증 / 개인 아바타(64×64 PNG)는 머리 자리에 원형으로
 //  Platform 1.8.1: 역할별 기본 복장(상의 · 머리 · 손 소품)을 그린다. 그림은 모두 이 파일의 자체 도형이다.
 //   React.memo 로 감싸 오피스가 다시 그려질 때 바뀐 캐릭터만 다시 만든다.
+//  Platform 4.58.0 (ADR 060): 미니멀 테마의 기본 모습은 Blender 캐릭터 10명이다(Sprite.tsx). 색은 그대로 바꿀 수 있고,
+//   소품 · 얼굴 이미지 · 「기존 캐릭터」를 고르거나 그림을 못 읽으면 이 파일의 도형으로 그린다. 바닥 그림자는 흔들리지 않는다.
 import { memo, type ReactElement } from "react";
 import type { OfficePreset } from "../../api/client";
 import type { AgentMeta, HeadWear, OfficeState, Prop, Torso } from "./agents";
+import Sprite from "./Sprite";
+import { clipOf, hasSprite, tintOf, type Clip } from "./sprites";
 
 const INK = "#09090B";
 const HEAD_ACCESSORY = new Set(["glasses", "headset", "helmet"]);
@@ -156,23 +160,25 @@ function Shape({ shape, color, s }: { shape: AgentMeta["shape"]; color: string; 
   }
 }
 
-const STUDIO_AGENTS = new Set(["hw_eng", "me_eng", "reviewer"]);
+/** 오피스 장면이 정한 지금 동작. 없으면 상태에 맞는 정지 그림이다 */
+export interface Act { clip: Clip; moving: boolean; once?: boolean; flip?: boolean }
 
-export function studioImage(id: string, state: OfficeState) {
-  const pose = state === "working" || state === "research" ? "working" : state === "review" ? "review" : "idle";
-  return STUDIO_AGENTS.has(id) ? `/assets/office-characters-v1/${id}-${pose}.webp` : "";
-}
-
-function Character({ meta, preset, color, accessory, avatar, bodyImage, classic, state, uid, animate = false }: {
+function Character({ meta, preset, color, accessory, avatar, bodyImage, classic, state, uid, animate = false, act, big, onEnd }: {
   meta: AgentMeta; preset: OfficePreset; color: string; accessory: string; avatar: string; state: OfficeState; uid: string; animate?: boolean; bodyImage?: string; classic?: boolean;
+  act?: Act; /** 크게 보는 자리(꾸미기 미리보기) */ big?: boolean; onEnd?: () => void;
 }) {
   // 1.23.0: 바닥 접지 그림자 — 가장자리가 부드럽게 사라지는 그라데이션(단색 타원의 딱딱한 테두리 제거)
   const shadow = <g><defs><radialGradient id={`sh-${uid}`}><stop offset="0" stopColor="#000" stopOpacity="0.55" /><stop offset="0.6" stopColor="#000" stopOpacity="0.28" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient></defs>
     <ellipse cx={0} cy={0.5} rx={13} ry={4.8} fill={`url(#sh-${uid})`} /></g>;
-  const picture = bodyImage || (!avatar && !classic && preset === "minimal" ? studioImage(meta.id, state) : "");
-  const [failedPicture, setFailedPicture] = useState("");
-  if (picture && picture !== failedPicture) {
-    return <image href={picture} x={-19.2} y={-45} width={38.4} height={48} onError={() => setFailedPicture(picture)} />;
+  const [failed, setFailed] = useState("");
+  // 동작 띠가 없는 그림은 일하는 동안 몸만 살짝 오르내린다. 그림자는 바닥에 남는다
+  const bob = animate && state !== "idle" && state !== "error" ? "office-bob" : undefined;
+  if (bodyImage && bodyImage !== failed) {
+    return <g>{shadow}<g className={bob}><image href={bodyImage} x={-19.2} y={-45} width={38.4} height={48} onError={() => setFailed(bodyImage)} /></g></g>;
+  }
+  if (!avatar && !classic && preset === "minimal" && hasSprite(meta.id) && failed !== meta.id) {
+    const now = act ?? { clip: clipOf(state), moving: false };
+    return <g>{shadow}<Sprite id={meta.id} color={tintOf(color, meta.color)} {...now} big={big} onEnd={onEnd} onFail={() => setFailed(meta.id)} /></g>;
   }
   const dim = state === "idle" ? 0.78 : 1;
   const o = meta.outfit;
@@ -239,9 +245,11 @@ function Character({ meta, preset, color, accessory, avatar, bodyImage, classic,
   return (
     <g>
       {shadow}
-      {body}
-      {!avatar && <Accessory kind={accessory} headY={headY} r={headR} />}
-      {avatar && accessory && ["laptop", "coffee", "badge"].includes(accessory) && <Accessory kind={accessory} headY={headY} r={headR} />}
+      <g className={bob}>
+        {body}
+        {!avatar && <Accessory kind={accessory} headY={headY} r={headR} />}
+        {avatar && accessory && ["laptop", "coffee", "badge"].includes(accessory) && <Accessory kind={accessory} headY={headY} r={headR} />}
+      </g>
     </g>
   );
 }

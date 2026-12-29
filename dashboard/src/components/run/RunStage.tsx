@@ -4,8 +4,8 @@
 //  · 움직임은 일이 생긴 순간에만 있다(빛이 다음 단계로 이어질 때 · 단계 상태가 바뀔 때). 계속 도는 효과는 위쪽 작업 표시 하나뿐이다
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { useProbe } from "../../hooks/useProbe";
-import { linkPath, type Link, type RunStep } from "../../lib/runView";
-import AgentMark from "../AgentMark";
+import { linkPath, stepAgent, type Link, type RunStep } from "../../lib/runView";
+import AgentMark, { AgentFace } from "../AgentMark";
 import { Word } from "../ui";
 
 /** 한 줄의 높이 · 첫 줄 표의 가운데 · 이름표가 끝나는 곳(rem), 표의 크기(px) */
@@ -54,7 +54,8 @@ export default function RunStage({ steps, links, times, sel, look: { probe, hold
                 <button type="button" className="flow-stop" data-step={s.id} aria-pressed={on} data-tone={s.state.tone} data-done={s.done || undefined} data-wait={(!s.begun && s.state.tone === "muted") || undefined}
                   {...hold(s.id)} onPointerLeave={() => drop(s.id)}
                   onClick={(e) => onPick(s.id, e.currentTarget)}>
-                  <AgentMark agent={s.agent} size={MARK} running={s.state.tone === "run"} />
+                  {stepAgent(s) ? <AgentFace agent={stepAgent(s)} size={MARK} running={s.state.tone === "run"} />
+                    : <AgentMark agent={s.agent} size={MARK} running={s.state.tone === "run"} />}
                   <b>{s.name}</b>
                   <span key={changed[s.id] ?? "still"} className={changed[s.id] ? "node-changed" : undefined}>
                     {s.state.tone === "muted" && s.done && s.kind === "agent" && !s.reused && time

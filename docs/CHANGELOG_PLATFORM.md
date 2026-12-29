@@ -1,5 +1,18 @@
 # RD-AX Platform 변경 이력
 
+## 4.58.0 · Claude Code · 라이브 오피스 캐릭터 10명: 동작 · 색 바꾸기 · 흐름도 얼굴
+
+Engine 4.13.0, Connect 0.14.0 유지. 서버 · DB 변경 없음. [ADR 060](adr/060-office-character-sprites.md). 새 라이브러리 없음.
+
+- 라이브 오피스: 에이전트 10명이 모두 Blender 캐릭터다(전에는 3명). 자리를 옮기는 동안 그 방향으로 걷고, 작업 · 검토하는 동안 손을 움직이고,
+  통과하면 쉬는 자리에 도착해 한 번 기뻐하고, 오류면 한 번 움직인 뒤 그 모습으로 멈춘다. 쉬는 캐릭터는 6 ~ 12초에 한 명만 한 번 움직인다.
+  화면 밖 · 숨긴 탭에서는 멈추고, 움직임 줄이기면 정지 그림만 받는다. 그림을 못 읽으면 기존 도형 캐릭터로 돌아간다.
+- 바닥 그림자를 캐릭터 밖에 그린다. 도형 캐릭터 · 전신 이미지가 오르내릴 때도 그림자는 바닥에 남는다.
+- 캐릭터 꾸미기: Blender 캐릭터에서도 색 10종을 고를 수 있다. 색을 바꾸면 도형 캐릭터로 돌아가던 규칙을 없앴다. 소품은 도형 캐릭터에서만 고른다.
+  미리보기에 「오류」 자세를 더하고 큰 그림(256×320)을 쓴다.
+- AI 분석 흐름도: 단계 표시와 상세 머리를 담당 캐릭터의 얼굴로 바꿨다. 고른 색을 따른다. 팀장 승인은 사람이 하므로 기존 표를 쓴다.
+- 에셋: `dashboard/public/assets/office-characters-v2/` WebP 270장과 목록. 기존 `office-characters-v1` 은 옛 화면이 열려 있는 동안을 위해 남긴다.
+
 ## 4.57.0 · Claude Code · 주간보고 개인 초안 · 제출 · 과제 연결 (Engine 4.13.0 과 함께)
 
 Engine 4.13.0, Connect 0.14.0. [ADR 059](adr/059-weekly-copilot-personal-draft.md).
@@ -17,6 +30,10 @@ Engine 4.13.0, Connect 0.14.0. [ADR 059](adr/059-weekly-copilot-personal-draft.m
 - 금요일: 팀장 현황 DM · App Home · `GET /api/admin/weekly/status`(`draft_stale`)에 초안 이후 다시 제출한 사람을 「갱신 필요」로 보인다.
   초안 파일 안내에 미제출자와 담당끼리 수치가 다른 줄을 적는다. 개인 초안은 팀 확정 30일 뒤 지운다(`weekly_draft_keep_days`).
 - 새 표 `report_item_projects` · `weekly_personal_drafts` · `weekly_submitted_refs` · `weekly_ai_settings` · `weekly_runs` · `weekly_flags`. 기존 표 변경 없음.
+
+### 4.57.0 · Codex · Blender 캐릭터와 모바일 라이브 오피스 (#142)
+
+같은 4.57.0 으로 따로 병합된 변경이다. 위 주간보고(#138 ~ #141)와 판본 번호를 함께 썼다. 다음 변경부터는 4.58.0 이다.
 
 - 회로·기구·기술 검토 캐릭터에 대기·작업·검토 포즈를 적용했다. 꾸미기에서 전신 이미지를 미리 보고 계정 설정에 저장할 수 있다. 모바일은 작업 상태 목록을 먼저 보여 주고 오피스 장면을 선택해 연다.
 
