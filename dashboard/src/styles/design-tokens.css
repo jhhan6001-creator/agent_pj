@@ -254,6 +254,9 @@
   --light-edge: rgb(12 149 156 / 0.55);
   --light-led-halo: 0 0 0 3px rgb(205 242 244);
   /* 4.30.0 그림의 왼쪽 가장자리를 바탕에 녹인다(계정 확인 화면) */
+  --auth-mask-top: linear-gradient(transparent, black 15%);
+  --auth-mask-vertical: linear-gradient(transparent, black 15%, black 87%, transparent);
+  --auth-mask-horizontal: linear-gradient(to right, transparent, black 25%, black 75%, transparent);
   --fade-from-left: linear-gradient(90deg, transparent, #000 42%);
   /* 4.30.0 스크롤 목록의 아래 끝을 녹인다(사이드바 과제 목록). 끝 여백 1.5rem 과 같은 높이 */
   --fade-to-bottom: linear-gradient(#000 calc(100% - 1.5rem), transparent);

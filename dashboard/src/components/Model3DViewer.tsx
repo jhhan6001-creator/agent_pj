@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { FileInfo } from "../api/client";
@@ -69,6 +70,23 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
       const box = new THREE.Box3().setFromObject(model);
       const centre = box.getCenter(new THREE.Vector3());
       const size = Math.max(0.001, box.getSize(new THREE.Vector3()).length());
+      // Keep the shadow receiver outside the model, part list and fit bounds.
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      light.position.copy(centre).addScaledVector(new THREE.Vector3(-1, 2, 1), size);
+      light.target.position.copy(centre);
+      scene.add(light.target);
+      light.castShadow = true;
+      Object.assign(light.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: size / 50, far: 5 * size });
+      light.shadow.camera.updateProjectionMatrix();
+      light.shadow.normalBias = size * 0.001;
+      meshes.forEach(mesh => { mesh.castShadow = true; });
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(4 * size, 4 * size),
+        new THREE.ShadowMaterial({ opacity: 0.18, depthWrite: false }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(centre.x, box.min.y - size * 0.001, centre.z);
+      floor.receiveShadow = true;
+      scene.add(floor);
       const camera = new THREE.PerspectiveCamera(42, 1, size / 500, size * 50);
       const HOME = new THREE.Vector3(0.7, 0.4, 1.4);
       camera.position.copy(centre).addScaledVector(HOME, size);
@@ -91,6 +109,20 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
       const labels = meshes.map((m,i) => m.name || "부품 "+(i+1));
       setParts(Array.from(new Set(labels)));
       const draw = () => renderer.render(scene, camera);
+      let environment: THREE.WebGLRenderTarget | undefined;
+      // Load only after the viewer opens. Keep direct lighting if HDR is unavailable.
+      void new HDRLoader().loadAsync("/assets/env/studio_bench_2k.hdr").then(texture => {
+        try {
+          if (abort.signal.aborted) return;
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          try {
+            environment = pmrem.fromEquirectangular(texture);
+            scene.environment = environment.texture;
+            scene.environmentIntensity = 0.65;
+          } finally { pmrem.dispose(); }
+          draw();
+        } finally { texture.dispose(); }
+      }).catch(() => { /* Direct lighting remains available. */ });
       controls.addEventListener("change", draw);
       const resize = new ResizeObserver(() => {
         const { clientWidth:w, clientHeight:h } = node;
@@ -110,6 +142,7 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
       };
       setReady(true);
       update.current = (omit, pct) => {
+        floor.visible = pct === 100;
         plane.constant = box.min.z + (box.max.z-box.min.z) * pct/100;
         renderer.clippingPlanes = pct === 100 ? [] : [plane];
         meshes.forEach((m,i) => { m.visible = !omit.includes(labels[i]); });
@@ -118,6 +151,9 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
       cleanup = () => {
         resize.disconnect(); controls.dispose(); dispose();
         for (const m of marks) { m.geometry.dispose(); m.material.dispose(); }
+        scene.environment = null;
+        environment?.dispose(); light.shadow.dispose();
+        floor.geometry.dispose(); floor.material.dispose();
         renderer.dispose(); renderer.domElement.remove();
       };
     }
