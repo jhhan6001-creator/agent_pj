@@ -412,6 +412,10 @@ class Engine:
 
         self.baselines = BaselineStore(settings.db_path, self.graph)
         self.runner.baseline_fn = self.baseline_text
+        # Engine 4.16.0: 시험 결과 대조(LAB-01, ADR 068). 측정 설계 · 계측 원본 · 판정 결과
+        from .lab_compare import LabStore
+
+        self.lab = LabStore(settings.db_path, settings.workspace_dir)
         # Engine 2.5: 실시간 의도 반영 + 개인별 '오늘 할 일 / 일정 비서'
         from .daily_assistant import DailyAssistant
         # Engine 2.6: 계정·접속 관제 + 로컬 DB/멀티모달 파이프라인 모니터링 + 저활용 영역 자동 진단
