@@ -1583,7 +1583,7 @@ export const api = {
     req<LabPreview>("POST", `/api/projects/${enc(projectId)}/lab/plans/${enc(planId)}/preview`, { upload }),
   runLab: (projectId: string, planId: string, body: { upload: string; layout: string; sample: LabSample; share: string }) =>
     req<LabResult>("POST", `/api/projects/${enc(projectId)}/lab/plans/${enc(planId)}/runs`, body),
-  labResult: (projectId: string, id: string) => load<LabResult>(`/api/projects/${enc(projectId)}/lab/results/${enc(id)}`, "id", "repeats"),
+  labResult: (projectId: string, id: string) => req<LabResult>("GET", `/api/projects/${enc(projectId)}/lab/results/${enc(id)}`), // 목록의 줄이 먼저 보이고, 답이 없으면 줄의 값만 쓴다
   labFileUrl: (projectId: string, id: string, which: LabFile) => `${API_BASE_URL}/api/projects/${enc(projectId)}/lab/results/${enc(id)}/files/${which}`,
   // 4.63.0: 보드 기록
   flashHome: (projectId: string) => load<FlashHome>(`/api/projects/${enc(projectId)}/fw/flash`, "boards", "hexes", "jobs", "pcs"),
