@@ -309,6 +309,41 @@ export interface RevisionChange {
 }
 // Platform 4.22.0: 설계함 · 평면 정합 · 공유 보기
 export type DesignPrim = { t: "l"; a: [number, number]; b: [number, number] } | { t: "a"; c: [number, number]; r: number; a: [number, number]; b: [number, number]; sweep: number };
+// Engine 4.14.0 과제 기준판(core/baseline_routes.py)
+export interface BaselineBrief {
+  id: string; name: string; board: string; board_rev: string; seq: number; status: "draft" | "approved"; work_id: string; parent_id: string; reason: string;
+  version: number; created_by: string; created_at: string; approved_by: string; approved_at: string; approve_note: string;
+}
+export interface BaselineFile { type: string; id: string; label: string; type_label?: string; created_at: string; created_by: string; missing?: boolean }
+export interface BaselineLoose extends BaselineFile { kind: string; board: string }
+export interface BaselineDep { kind: string; keys: string[]; aspects: string[] }
+export interface BaselineKind { label: string; fields: { key: string; label: string; unit: string; number: boolean }[]; aspects: string[] }
+export interface BaselineHome {
+  baselines: BaselineBrief[]; current: string[]; default_id: string; loose: BaselineLoose[]; loose_total: number;
+  kinds: Record<string, BaselineKind>; aspects: Record<string, string>;
+}
+export interface BaselineItem {
+  key: string; kind: string; title: string; hidden: boolean; fields: Record<string, string>; values: { label: string; value: string; unit: string }[];
+  source: BaselineFile | null; newer: BaselineFile | null; evidence: string; print: string; deps: BaselineDep[]; deps_ok: boolean; deps_by?: string; deps_text: string;
+  set_by: string; set_at: string; verified: { state: "none" | "ok" | "recheck" | "unknown" | "other_rev"; email?: string; note?: string; at?: string; board_rev?: string };
+}
+export interface BaselineChange {
+  key: string; title: string; kind: string; change: "added" | "removed" | "changed"; aspects: string[]; text: string;
+  rows: { label: string; before: string; after: string; unit: string }[];
+}
+export interface BaselineRecheck {
+  key: string; title: string; kind: string; token: string; changed: boolean; done: null | { email: string; note: string; at: string };
+  causes: { key: string; title: string; aspects: string[]; hop: number }[];
+}
+export interface BaselineCard {
+  baseline: BaselineBrief; parent: BaselineBrief | null; parent_newer: BaselineBrief | null; fingerprint: string; readers: { email: string; at: string }[];
+  access: { edit: boolean; approve: boolean; private: boolean }; items: BaselineItem[]; changes: BaselineChange[];
+  impact: { recheck: BaselineRecheck[]; unknown: { key: string; title: string; kind: string; changed: boolean; reviewed: boolean; blind: string[]; maybe: string[]; hints: string[] }[];
+    keep: { key: string; title: string; kind: string }[] };
+}
+export interface BaselineItemBody {
+  key: string; new?: boolean; kind: string; title: string; fields: Record<string, string>; evidence: string; source: { type: string; id: string } | null; version: number;
+}
 export interface DesignFile {
   id: string; project_id: string; kind: "pcb" | "mech"; kind_label: string; board: string; revision: string; original_name: string;
   sha256: string; size: number; format: string; format_label: string; units: string; units_code: number | null; units_source: string;
@@ -1457,6 +1492,23 @@ export const api = {
     req<{ run: FwRun; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/fw/runs`, { source_id: sourceId }),
   fwRun: (projectId: string, runId: string) => req<FwRun>("GET", `/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}`),
   fwBundleUrl: (projectId: string, runId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}/bundle`,
+  // Engine 4.14.0: 과제 기준판 · 변경 영향
+  baselineHome: (projectId: string) => load<BaselineHome>(`/api/projects/${enc(projectId)}/baselines`, "baselines", "loose", "kinds"),
+  baseline: (projectId: string, id: string) => load<BaselineCard>(`/api/projects/${enc(projectId)}/baselines/${enc(id)}`, "baseline", "items", "impact"),
+  openBaseline: (projectId: string, b: { board: string; board_rev: string; from_id: string; reason: string }) => req<BaselineCard>("POST", `/api/projects/${enc(projectId)}/baselines`, b),
+  dropBaseline: (projectId: string, id: string) => req<{ dropped: string }>("DELETE", `/api/projects/${enc(projectId)}/baselines/${enc(id)}`),
+  putBaselineItem: (projectId: string, id: string, b: BaselineItemBody) => req<BaselineCard>("PUT", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/items`, b),
+  removeBaselineItem: (projectId: string, id: string, key: string, version: number) =>
+    req<BaselineCard>("POST", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/items/remove`, { key, version }),
+  setBaselineRelations: (projectId: string, id: string, relations: Record<string, BaselineDep[] | null>, version: number) =>
+    req<BaselineCard>("PUT", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/relations`, { relations, version }),
+  recheckBaseline: (projectId: string, id: string, key: string, token: string, note: string) =>
+    req<BaselineCard>("POST", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/recheck`, { key, token, note }),
+  verifyBaseline: (projectId: string, id: string, key: string, print: string, note: string) =>
+    req<BaselineCard>("POST", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/verify`, { key, print, note }),
+  readBaseline: (projectId: string, id: string, fingerprint: string) => req<BaselineCard>("PUT", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/read`, { fingerprint }),
+  approveBaseline: (projectId: string, id: string, b: { fingerprint: string; version: number; note: string }) =>
+    req<BaselineCard>("POST", `/api/projects/${enc(projectId)}/baselines/${enc(id)}/approve`, b),
   // 4.63.0: 보드 기록
   flashHome: (projectId: string) => load<FlashHome>(`/api/projects/${enc(projectId)}/fw/flash`, "boards", "hexes", "jobs", "pcs"),
   setFlashBoard: (projectId: string, body: { board: string; rev: string; keep: FlashKeep[] }) => req("PUT", `/api/projects/${enc(projectId)}/fw/flash/boards`, body),

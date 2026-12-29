@@ -1,13 +1,24 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.64.0 · Connect 0.16.0 · 기록 엔진을 서버 도구로 · Claude Code · 29e8108(#149) 위 · claude/platform-4640-board-engine
+## Platform 4.65.0 · Connect 0.16.0 · 기록 엔진을 서버 도구로 · Claude Code · 7756051(#148) 위 · claude/platform-4640-board-engine
 
 팀장 요청으로 OpenOCD 를 「공학 툴체인」에 넣고, 기록할 PC 가 서버에서 받게 했다. [ADR 066](adr/066-engine-from-server.md). 새 모듈 `core/flash_engine.py`(묶기 · 확인), Connect 의 `BoardEngine`(대조 · 풀기).
 판을 올릴 때는 매니페스트의 `version` · `artifacts` · `bundle_sha256` 과 `Connect.cs` 의 `BoardEngine` 두 값을 함께 바꾼다. 시험이 둘을 대조한다.
 
-자동: `tests/test_platform_4640_flash_engine.py`, `tests/test_platform_4630_fw_flash.py`, `connect/windows/BoardTests.cs`. 실제 Windows 배포본을 받아 지문을 대조하고, 서버가 묶은 것을 Mono 에서 풀었다. 같은 판의 Linux 배포본으로 기록 스크립트의 문법과 멈추는 순서를 확인했다(보드 명령은 대역).
+자동: `tests/test_platform_4650_flash_engine.py`, `tests/test_platform_4630_fw_flash.py`, `connect/windows/BoardTests.cs`. 실제 Windows 배포본을 받아 지문을 대조하고, 서버가 묶은 것을 Mono 에서 풀었다. 같은 판의 Linux 배포본으로 기록 스크립트의 문법과 멈추는 순서를 확인했다(보드 명령은 대역).
 
 미검증: 운영 서버의 실제 설치, Windows PC 에서 받기와 `openocd.exe` 실행, 실제 GD-Link 와 보드. 다음 행동: 배포 뒤 「공학 툴체인」에서 OpenOCD 를 설치하고, 부하를 분리한 보드 한 대로 시험한다.
+
+## Engine 4.14.0 · Platform 4.64.0 · 과제 기준판과 변경 영향 · Claude Code · 29e8108(#149) 위 · claude/engine-4140-project-baselines
+
+전 분야 통합 상세실행계획안의 첫 단위 BASE-01 · BASE-02. [ADR 064](adr/064-project-baselines.md). 새 모듈 `core/baselines.py`(저장 · 영향 판정), `core/baseline_routes.py`(주소 · 권한),
+화면 `components/BaselinePanel.tsx` · `components/baseline/*` · `lib/baseline.ts` · `styles/baseline.css`.
+
+자동: `tests/test_engine_4140_baselines.py`(판본 섞임 없음 · 위치와 단가의 영향 차이 · 미확인 · 승인본 잠금 · 권한 · 가림 · AI 실행 글), `tests/test_platform_4640_baseline_card.py`, `npm run build`, `design-lint --strict`, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+실제 서버와 Chromium 으로 첫 기준 만들기 → 팀장 승인 → B판 작업안 → 위치 변경 → 다시 확인 → 값을 또 바꾸면 확인이 풀림 → A판 값 그대로를 합성 자료로 확인했고, 1440px · 960px · 390px 화면을 보았다.
+
+미검증: 운영 서버 PC 의 실제 DB, 실제 과제 자료, 실제 휴대폰, 실제 모델이 기준값을 따르는지. 보드 기록(ADR 065)과의 연결은 두 기능을 실제 저장소로 함께 돌려 확인했다. 기록용 HEX 는 아직 기준 항목에 파일로 고를 수 없다(펌웨어 소스와 입력자료만). 범위 밖: 회로 · 부품표에서 핀과 좌표를 자동으로 읽기(HW-02), 과제에서 빠진 사람의 확인 책임 넘기기(COL).
+다음 행동: 배포 뒤 과제 하나에서 A판 기준을 만들고 부품 좌표 하나를 바꿔 본다.
 
 ## Platform 4.63.0 · Connect 0.15.0 · 보드 기록 · Claude Code · a84d57e(#147) 위 · claude/platform-4630-board-write
 

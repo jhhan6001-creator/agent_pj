@@ -2069,8 +2069,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     app.state.toolchains = toolchains
     toolchain_installer = app.state.toolchain_installer = ToolchainInstaller(toolchains)
     from .fw_build import install as install_fw_build  # 4.23.0: 펌웨어 검증 빌드 한 묶음
-    install_fw_build(app, engine, ensure_visible=ensure_visible, who=lambda r: request_user(r.state) or "local", audit=audit,
+    firmware_store = install_fw_build(app, engine, ensure_visible=ensure_visible, who=lambda r: request_user(r.state) or "local", audit=audit,
                      manager=toolchains)
+
+    from .baseline_routes import install as install_baselines  # Engine 4.14.0: 과제 기준판 · 변경 영향
+    install_baselines(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit,
+                      hidden=lambda r, pid: set() if ctx_of(r).can("view_lead_only_artifacts") else lead_only_ids(pid),
+                      design=app.state.design_box, firmware=firmware_store)
 
     def toolchain_admin(request: Request) -> UserContext:
         ctx = ctx_of(request)
@@ -5563,6 +5568,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(404, "입력물을 찾을 수 없습니다.")
         if not engine.collab.can_delete_input(project_id, input_id, identity(ctx), is_lead=ctx.can("approve_gates")):
             raise HTTPException(403, "올린 사람 · 과제 PM · 팀장만 지울 수 있습니다.")
+        if held := engine.baselines.holds(project_id, "input", input_id):
+            raise HTTPException(409, f"승인한 과제 기준({held})이 쓰는 자료라 지울 수 없습니다.")
         engine.collab.delete_input(project_id, input_id)
         audit(request, "과제 입력물 삭제", project_id, item["original_name"])
         engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 입력물 삭제"})

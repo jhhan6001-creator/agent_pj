@@ -13,6 +13,7 @@ import MobileBottomSheet from "../components/MobileBottomSheet";
 import { api, dayWord, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, GradeCounts, TrackStepper } from "../components/Workspace";
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
+import BaselinePanel from "../components/BaselinePanel";
 import DesignBox from "../components/DesignBox";
 import FwBuildPanel from "../components/FwBuildPanel";
 import PartsAdvisor from "../components/PartsAdvisor";
@@ -49,8 +50,8 @@ import { ViewersNow, LastEdited } from "../components/ProjectPeople";
 import { useSwipeTabs } from "../hooks/useSwipeTabs";
 import { ThumbButton } from "../components/ProjectThumb";
 
-type Sub = "brief" | "plan" | "spec" | "ecad" | "design" | "fw" | "files" | "flow" | "history";
-const SUBS: Sub[] = ["brief", "plan", "spec", "ecad", "design", "fw", "files", "flow", "history"];
+type Sub = "brief" | "plan" | "spec" | "base" | "ecad" | "design" | "fw" | "files" | "flow" | "history";
+const SUBS: Sub[] = ["brief", "plan", "spec", "base", "ecad", "design", "fw", "files", "flow", "history"];
 const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
@@ -173,13 +174,14 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   }, [busy, job, flow?.run_id, projectId, starting]);
   useEffect(() => { setTechnology(""); setSelectedStep(""); setJob(null); }, [projectId]);
   const incubating = (info?.lifecycle_stage ?? project?.lifecycle_stage) === "IDEA";
-  // 4.52.0: 주 탭 다섯(개요 · 계획 · 목표 · 산출물 · 흐름도) 뒤에 「도구」 묶음(회로 · 설계함 · 펌웨어 빌드 · 변경 이력)을 작게 둔다
+  // 4.52.0: 주 탭 다섯(개요 · 계획 · 목표 · 산출물 · 흐름도) 뒤에 「도구」 묶음(과제 기준 · 회로 · 설계함 · 펌웨어 빌드 · 변경 이력)을 작게 둔다
   const subs: { id: Sub; label: string; show: boolean; hint?: string; tool?: boolean }[] = [
     { id: "brief", label: "개요 · 근거", show: true },
     { id: "plan", label: "과제 계획", show: true },
     { id: "spec", label: "목표 · 입력자료 · 산출물", show: can("view_artifacts") && !incubating, hint: "조건을 정하는 곳" },
     { id: "files", label: "세부 산출물", show: can("view_artifacts") && (!incubating || !!project?.thread_ts), hint: "결과를 검토하는 곳" },
     { id: "flow", label: "AI 분석 흐름도", show: !incubating },
+    { id: "base", label: "과제 기준", show: can("view_artifacts") && !incubating, hint: "팀이 함께 쓰는 판본과 변경 영향을 보는 곳", tool: true },
     { id: "ecad", label: "회로", show: can("view_artifacts") && !incubating, tool: true },
     { id: "design", label: "설계함", show: can("view_artifacts") && !incubating, hint: "PCB · 기구 파일을 겹쳐 보는 곳", tool: true },
     { id: "fw", label: "펌웨어 빌드", show: can("view_artifacts") && !incubating, hint: "소스 판본을 검증 빌드하는 곳", tool: true },
@@ -474,6 +476,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "plan" && <PlanReviewBoard projectId={projectId} data={planRes} lost={lost.plan} reload={load} onData={setPlanRes} toast={toast}
         onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} />}
       {curSub === "spec" && <ArtifactStudio projectId={projectId} busy={busy} tick={tick} toast={toast} />}
+      {curSub === "base" && <BaselinePanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "ecad" && <PartsAdvisor key={`parts-${projectId}`} projectId={projectId} toast={toast} />}
       {curSub === "fw" && <FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}

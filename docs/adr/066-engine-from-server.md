@@ -1,6 +1,6 @@
 # 066 보드 기록 엔진은 서버에 설치하고, 보드가 꽂힌 PC 가 서버에서 받아 쓴다
 
-- 상태: 시험 적용(Platform 4.64.0, Connect 0.16.0). [065](065-local-board-write.md)의 「PC 에 있는 폴더를 사람이 고른다」와 [048](048-server-toolchain-one-button.md)의 「보드 플래시 도구는 계속 제외한다」 가운데 OpenOCD 부분을 바꾼다.
+- 상태: 시험 적용(Platform 4.65.0, Connect 0.16.0). [065](065-local-board-write.md)의 「PC 에 있는 폴더를 사람이 고른다」와 [048](048-server-toolchain-one-button.md)의 「보드 플래시 도구는 계속 제외한다」 가운데 OpenOCD 부분을 바꾼다.
 
 ## 배경
 

@@ -294,6 +294,30 @@ def test_the_approved_project_baseline_decides_which_revision_may_be_written(c):
     assert res.status_code == 409 and "REV B" in res.json()["detail"]
 
 
+def test_real_baselines_and_board_writing_agree(c):
+    """실제 과제 기준(ADR 064) 저장소로: 작업안은 막지 않고, 승인하면 그 판본만, 쓰기 직전에도 다시 본다."""
+    store = c.engine.baselines
+
+    def base(rev, approve=True):
+        b = store.open(PID, BOARD, rev, KIM)
+        store.put_item(PID, b["id"], "FW", {"kind": "requirement", "title": "합성 조건", "fields": {"value": "3초"}}, KIM)
+        return store.approve(PID, b["id"], store.review(b)["fingerprint"], LEAD, "lead") if approve else b
+
+    hid, did, pc = ready(c)  # 기준이 없을 때는 등록한 판본만 본다
+    waiting = open_job(c, hid, did, pc)
+    draft = base("REV B", approve=False)
+    assert home(c)["boards"][0]["basis"] == ""  # 작업안은 기준이 아니다
+    store.approve(PID, draft["id"], store.review(draft)["fingerprint"], LEAD, "lead")
+    assert home(c)["boards"][0]["basis"] == "REV B"
+    res = begin(c, pc, waiting)[1]  # 요청한 뒤 다른 판본만 승인됨
+    assert res.status_code == 409 and "과제 기준에 없는 판본" in res.json()["detail"] and home(c)["jobs"][0]["state"] == "not_written"
+    assert c.post(BASE + "/jobs", json={"hex_id": hid, "device_id": did}, headers=K).status_code == 409
+    base("REV 1.0")
+    job = open_job(c, hid, did, pc)
+    ok(begin(c, pc, job)[1])
+    assert home(c)["jobs"][0]["basis"] == "REV 1.0 기준판 01" and home(c)["boards"][0]["basis"] == "REV 1.0"
+
+
 def test_restore_uses_the_same_pc_board_and_backup(c):
     hid, did, pc = ready(c)
     job = open_job(c, hid, did, pc)

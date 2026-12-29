@@ -9,6 +9,7 @@ const tab = (name) => ({ projectView: name, wait: 700 });
 const DOC = [tab("목표 · 입력자료 · 산출물"), { selector: ".shelf button:has-text('정전류 구동 회로')", wait: 700 }]; // 휴대폰: 산출물을 시트로 연다
 // 4.30.0: 공학 탭 세 개와 자료가 쌓였을 때의 화면. PC · 휴대폰이 같은 목록을 쓴다
 const FULL = [
+  { name: "ws-baseline", hash: `p/${P}`, scenario: "baseline", steps: [tab("과제 기준")], must: [".base-top", ".rig-table"] }, // Engine 4.14.0
   { name: "ws-circuit", hash: `p/${P}`, scenario: "bench", steps: [tab("회로")], must: [".rig"] },
   { name: "ws-design", hash: `p/${P}`, scenario: "bench", steps: [tab("설계함")], must: [".rig"] },
   { name: "ws-firmware", hash: `p/${P}`, scenario: "bench", steps: [tab("펌웨어")], must: [".rig"] },
