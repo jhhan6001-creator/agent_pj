@@ -2845,7 +2845,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     from .connect_devices import OFFLINE_AFTER
     from .fw_flash import install as install_fw_flash  # 4.63.0: 승인한 HEX 를 연결된 PC 에서 보드에 기록
     install_fw_flash(app, engine, fw_store=app.state.fw_build, ensure_visible=ensure_visible, who=lambda r: request_user(r.state) or "local",
-                     audit=audit, can_read=pc_reads, identify=identify_device, offline_after=OFFLINE_AFTER)
+                     audit=audit, can_read=pc_reads, identify=identify_device, offline_after=OFFLINE_AFTER,
+                     toolchains=toolchains)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,

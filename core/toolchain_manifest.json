@@ -2,7 +2,6 @@
   "schema": "rdax.toolchain_manifest/1",
   "note": "자동 설치 대상은 상용 개발에 쓸 수 있는 오픈 라이선스 툴로 한정한다. 값의 출처는 pin_source 에 적는다. 팀장이 고정한 값(toolchain_pins.json)이 있으면 그 값이 우선한다. url · sha256 이 비어 있으면 설치를 거부한다.",
   "flash_tools_denied": [
-    "openocd",
     "st-link",
     "st-flash",
     "jlink",
@@ -298,6 +297,41 @@
         }
       },
       "pin_source": "winget-pkgs KiCad.KiCad 10.0.9 의 InstallerSha256 과 실제 받은 파일 대조(2026-12-23)"
+    },
+    "openocd": {
+      "name": "OpenOCD",
+      "role": "보드 기록 엔진 (GD-Link). 서버는 보관만 하고, 기록은 보드가 꽂힌 PC 의 Connect 가 한다",
+      "license": "GPLv2",
+      "license_open": true,
+      "auto_install": true,
+      "version": "0.12.0-7",
+      "exact": true,
+      "executables": {
+        "openocd": [
+          "openocd.exe",
+          "openocd"
+        ]
+      },
+      "verify_args": [
+        "--version"
+      ],
+      "allowed_hosts": [
+        "github.com"
+      ],
+      "download_page": "https://github.com/xpack-dev-tools/openocd-xpack/releases",
+      "artifacts": {
+        "win32": {
+          "url": "https://github.com/xpack-dev-tools/openocd-xpack/releases/download/v0.12.0-7/xpack-openocd-0.12.0-7-win32-x64.zip",
+          "sha256": "6bfd3c97135aafef8affc9af1acf34fd0e2b9ca26044506f6abd7f95b7630052",
+          "archive": "zip",
+          "version": "0.12.0-7"
+        }
+      },
+      "bundle_sha256": "89beb94f4d1a5a32d8233987ef6967a69fb6a51384e5acd550e41655f365e27c",
+      "strip_top": true,
+      "need_mb": 50,
+      "install_hint": "관리자 「공학 툴체인」에서 「서버에 모두 설치」를 누르면 서버 PC에 설치된다.",
+      "pin_source": "npm @xpack-dev-tools/openocd 의 win32-x64 sha256 과 실제 받은 파일 대조(2026-12-29)"
     }
   }
 }

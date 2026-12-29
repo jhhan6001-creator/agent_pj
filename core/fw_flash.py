@@ -22,6 +22,7 @@ from typing import Any, Callable, Iterable, Optional
 from fastapi import File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field as Arg
 
+from . import flash_engine
 from .change_log import Entity, Field
 from .db_utils import connect, db_transaction, retry_locked
 
@@ -31,7 +32,7 @@ RAM_ORIGIN = 0x20000000
 GRANT_S = 120          # 허가를 받은 PC 가 이 안에 시작하지 않으면 기록하지 않는다
 WAIT_S = 24 * 3600     # PC 가 받아 가지 않은 요청은 하루 뒤 닫는다
 SILENT_S = 10 * 60     # 기록 중인데 이만큼 소식이 없으면 결과를 모르는 것으로 본다
-MIN_CONNECT = (0, 15, 0)
+MIN_CONNECT = (0, 16, 0)
 # 기록기가 식별값을 아는 부품만. 형번을 늘리려면 Connect 의 BoardPart 에도 식별값을 함께 넣는다.
 PARTS = {"GD32F310C8T6": {"flash": 64 * 1024, "ram": 8 * 1024, "page": 1024}}
 
@@ -565,7 +566,7 @@ def _version(text: str) -> tuple[int, ...]:
 
 # ---------------------------------------------------------------- API
 def install(app: Any, engine: Any, *, fw_store: Any, ensure_visible: Callable[..., Any], who: Callable[..., str], audit: Callable[..., None],
-            can_read: Callable[[str, str], bool], identify: Callable[..., Any], offline_after: int) -> FlashStore:
+            can_read: Callable[[str, str], bool], identify: Callable[..., Any], offline_after: int, toolchains: Any) -> FlashStore:
     db = engine.settings.db_path
     store = FlashStore(db)
     app.state.fw_flash = store
@@ -616,7 +617,7 @@ def install(app: Any, engine: Any, *, fw_store: Any, ensure_visible: Callable[..
         pcs = [{"id": d["id"], "hostname": d["hostname"], "owner": d["email"], "online": now - d["seen"] < offline_after,
                 "allowed": d["id"] in allowed, "ready": _version(d["version"]) >= MIN_CONNECT}
                for d in devices() if d["id"] in allowed or manage]
-        return {**store.config(), "can": {"approve": ctx.can("approve_gates"), "manage": manage}, "supported": sorted(PARTS),
+        return {**store.config(), "engine": flash_engine.ready(toolchains), "can": {"approve": ctx.can("approve_gates"), "manage": manage}, "supported": sorted(PARTS),
                 "boards": [{**b, "basis": (basis_of(engine, project_id, b["board"]) or {}).get("rev", "")}
                            for b in (store.board(project_id, x["board"]) for x in fw_store.boards(project_id)) if b],
                 "hexes": hexes, "jobs": [_job_out(j, {h["id"]: h for h in hexes}) for j in store.jobs(project_id)], "pcs": pcs}
@@ -704,7 +705,7 @@ def install(app: Any, engine: Any, *, fw_store: Any, ensure_visible: Callable[..
         if not d:
             raise HTTPException(404, "등록된 PC를 찾을 수 없습니다.")
         if _version(d["version"]) < MIN_CONNECT:
-            raise HTTPException(409, "이 PC의 Connect를 먼저 업데이트해 주세요 (0.15.0 이상).")
+            raise HTTPException(409, "이 PC의 Connect를 먼저 업데이트해 주세요 (0.16.0 이상).")
         if not can_read(d["email"], project_id):
             raise HTTPException(403, "이 PC의 사용자는 이 과제를 볼 수 없습니다.")
         hex_id, back = str(body.get("hex_id") or ""), str(body.get("restore_of") or "")
@@ -769,6 +770,18 @@ def install(app: Any, engine: Any, *, fw_store: Any, ensure_visible: Callable[..
         if not can_read(d["email"], j["project_id"]):
             raise HTTPException(403, "이 과제를 볼 권한이 없습니다.")
         return j
+
+    @app.post(pc + "/engine")
+    def flash_engine_file(request: Request) -> Response:
+        """서버에 설치한 기록 엔진. 기록을 허용한 PC 에만 내준다."""
+        d = device(request)
+        if not store.config()["enabled"] or d["id"] not in store.pcs():
+            raise HTTPException(403, "이 PC의 보드 기록이 허용되지 않았습니다. 관리자에게 허용을 요청해 주세요.")
+        try:
+            data = flash_engine.package(toolchains)
+        except flash_engine.EngineMissing as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return Response(data, media_type="application/octet-stream", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.post(pc + "/pending")
     def flash_pending(request: Request, response: Response) -> dict[str, Any]:
