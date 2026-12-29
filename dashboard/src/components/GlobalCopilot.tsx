@@ -21,6 +21,9 @@ import { Fold, SkeletonRows } from "./motion";
 import { CloseButton, Word } from "./ui";
 import { copyText } from "../lib/clipboard";
 import { OpticalAperture } from "./fx";
+import { artOfKind } from "./fx/fxClips";
+import ResultArt from "./fx/ResultArt";
+import { LensHello, LensSign } from "./CopilotLens";
 import {
   api, ApiError, copilotConfirmAllowed,
   type CopilotAction, type CopilotClarify, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotSource,
@@ -43,7 +46,7 @@ import { chatToFront, currentProjectView, flashHighlight, onCopilotAsk, onOpenCo
 import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry";
 import { ask, askEither, askValue } from "../lib/ask";
 import { useArmed } from "../hooks/useArmed";
-import { useBgJobs } from "../lib/bgJobs";
+import { justArrived, useBgJobs } from "../lib/bgJobs";
 import { offerText, offerWord } from "../lib/deskKinds";
 import { useCopilotLife } from "../lib/copilotLife";
 import { named, tie } from "../lib/text";
@@ -867,6 +870,7 @@ export default function GlobalCopilot({
       <div ref={logRef} data-copilot-log className={`cop-log ${mobile || isDocked ? "" : "max-h-[54dvh]"}`}>
         {msgs.length === 0 && (
           <>
+            <LensHello />
             {greeting && items.length > 0 && <h3 className="part-h">{greeting}</h3>}
             {items.length === 0 ? (
               offerLost ? <LoadFail flush word="제안을 불러오지 못했습니다" retry={load}>{offerLost}</LoadFail>
@@ -925,9 +929,11 @@ export default function GlobalCopilot({
         {msgs.map((m) => m.role === "user" ? (
           <p key={m.id} className="cop-mine rounded-xl rounded-br-sm bg-surface-sunken">{tie(m.text)}</p>
         ) : (
-          <div key={m.id} className="cop-said">
-            {/* 움직이는 신호는 여기 하나: 보내면 조리개가 한 번 열리고, 다 받으면 한 번 닫힌다. 첫 글자가 오면 멈춘다 */}
-            <OpticalAperture size={18} state={m.streaming ? "focus" : m.end === "done" ? "done" : "idle"} className="copilot-sign text-accent-icon" />
+          <div key={m.id} className="cop-said" data-wait={(m.streaming && !m.text) || undefined}>
+            {/* 움직이는 신호는 여기 하나: 기다리는 동안 렌즈가 답을 찾고, 첫 글자가 오면 작아져 한 번 닫혔다 열린 뒤 멈춘다 */}
+            <LensSign waiting={!!m.streaming && !m.text} answered={!!m.text}>
+              <OpticalAperture size={18} state={m.streaming ? "focus" : m.end === "done" ? "done" : "idle"} className="copilot-sign text-accent-icon" />
+            </LensSign>
             <div>
               {m.streaming && !m.text && <Waiting status={m.status} since={m.since ?? 0} />}
               {m.text && <div className="cop-text">{tie(m.text.trim()).split(/\n{2,}/).map((t, i, all) => <p key={i} className={m.streaming && i === all.length - 1 ? "copilot-caret" : undefined}>{t}</p>)}</div>}
@@ -1113,7 +1119,7 @@ function JobRow({ j, onOpen }: { j: CopilotJob; onOpen?: () => void }) {
   const st = live?.status ?? "running";
   return (
     <button type="button" className="cop-job" disabled={!onOpen} onClick={onOpen}>
-      <EngineGlyph size={28} />
+      {st === "done" ? <ResultArt art={artOfKind(live?.kind)} arrive={justArrived(j.job_id)} className="fx-row" /> : <EngineGlyph size={28} />}
       <span><b>{j.title}</b>{live?.message && st !== "running" && <small>{resultLine(live)}</small>}</span>
       {st === "running" ? <Word tone="run" shape="run">진행 중</Word> : st === "failed" ? <Word tone="danger" shape="stop">실패</Word> : <Word tone="accent" shape="ok">끝남</Word>}
       {onOpen && <IconNext className="h-4 w-4" />}

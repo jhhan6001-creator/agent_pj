@@ -23,6 +23,7 @@ import LoadState, { LoadFail } from "./LoadState";
 import MobileBottomSheet from "./MobileBottomSheet";
 import CharacterCustomizer from "./CharacterCustomizer";
 import Character from "./office/Character";
+import OfficeFx from "./office/OfficeFx";
 import { tintOf } from "./office/sprites";
 import { useAct, useStir, useWarmStrips } from "./office/useAct";
 import { useOfficePalette, type OfficePalette } from "./office/palette";
@@ -508,6 +509,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                 return <AgentSprite key={a.id} meta={a} x={x} y={y} live={live[a.id]} selected={sel === a.id}
                   color={look.color} nickname={look.nickname} onSelect={onSelect} scope={scope} stir={stir.id === a.id ? stir.n : 0} />;
               })}
+              <OfficeFx live={live} positions={positions} ready={!!seed} on={shown && awake && !still} now={now} />{/* 4.59.0 시작 · 통과 · 넘겨주기 · 오류 · 대기 (ADR 061) */}
               {/* 말풍선은 캐릭터 위 별도 층 — 앞줄 캐릭터에 가려지지 않는다 */}
               <div className="office-bubbles">
                 {OFFICE_AGENTS.map((a) => bubbleAt[a.id] && (

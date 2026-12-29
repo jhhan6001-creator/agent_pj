@@ -5,6 +5,8 @@ import { IconFlow, IconNext } from "../components/icons/AxIcons";
 import type { ExecEvent, Project } from "../api/client";
 import LiveOffice from "../components/LiveOffice";
 import { EngineGlyph, PersonalGlyph } from "../components/AiSignals";
+import FxArt from "../components/fx/FxArt";
+import { mineFx } from "../components/fx/fxClips";
 import { PROVIDER_NAME, useAiActivity, type PersonalAct } from "../lib/aiActivity";
 import { requestProjectTab } from "../lib/copilotBus";
 import { glue, knit } from "../lib/text";
@@ -41,7 +43,7 @@ export default function LiveOfficePage({ execs, projects, tick, onOpen, toast }:
           <ul className="divide-y divide-line">
             {engine.map((e) => (
               <li key={`e${e.project_id}`} className="drow">
-                <EngineGlyph size={26} agentColor={e.color} />
+                <FxArt name="ax_core_run" className="fx-line" fallback={<EngineGlyph size={26} agentColor={e.color} />} />
                 <div className="min-w-0 flex-1">
                   <p className="break-keep text-t4 font-semibold text-fg-strong">{e.name || nameOf(e.project_id)}</p>
                   <p className="line-clamp-2 break-keep text-t4-sub text-fg-muted">{knit(["AX 코어 엔진", e.agent && `${e.agent} 담당`, e.message].filter(Boolean).join(" · "))}</p>
@@ -51,7 +53,7 @@ export default function LiveOfficePage({ execs, projects, tick, onOpen, toast }:
             ))}
             {live.map((p) => (
               <li key={`p${p.job}`} className="drow">
-                <PersonalGlyph size={26} state={p.state} />
+                <FxArt name={mineFx(p.state)} className="fx-line" fallback={<PersonalGlyph size={26} state={p.state} />} />
                 <div className="min-w-0 flex-1">
                   <p className="break-keep text-t4 font-semibold text-fg-strong">{p.project_id ? nameOf(p.project_id) : "내 AI 작업"}</p>
                   <p className={`line-clamp-2 break-keep text-t5 ${p.state === "failed" ? "text-danger" : p.state === "approval" || p.state === "queued" ? "text-warn" : "text-fg-muted"}`}>{glue(`내 AI · ${personalText(p)}`)}</p>
