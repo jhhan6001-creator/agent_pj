@@ -1,3 +1,4 @@
+import useSettingsChange from "../hooks/useSettingsChange";
 // v0.6 팀장 전용 관리자 모드
 //  4.30.0 (ADR 050): 구역마다 같은 틀(제목 → 숫자 띠 → 가는 선으로 나눈 줄)이고, 고치는 일은 그 줄 안에서 펼쳐진다. 채운 단추는 지금 할 일(가입 승인)에만 둔다
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
@@ -117,6 +118,7 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
   };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useSettingsChange("admin", load);
   const refreshProfiles = async (): Promise<boolean> => {
     try {
       const r = await api.refreshWorkProfiles();

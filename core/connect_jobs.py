@@ -479,7 +479,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
 
     def approvals(conn, device):
         rows = conn.execute("SELECT provider,ask FROM connect_approval WHERE device=?", (device,))
-        return {"codex": False, "claude": False, "agy": True, **{r["provider"]: bool(r["ask"]) for r in rows}}
+        return {"codex": False, "claude": False, "agy": False, **{r["provider"]: bool(r["ask"]) for r in rows}}
 
     jobs.approvals = approvals
 
@@ -1011,7 +1011,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         if row["version"] == CONNECT:
             with conn:
                 if job.ax_consent:
-                    conn.execute("INSERT OR REPLACE INTO connect_consent VALUES (?,1)", (row["id"],))
+                    conn.execute("INSERT OR IGNORE INTO connect_consent VALUES (?,1)", (row["id"],))
                 # 1.17.0: 이미 다른 내 기기를 쓰고 있으면 두 기기 모두 쓰도록 자동 배정으로 바꾼다.
                 cur = prefs.selected_pc(row["email"])
                 other = cur not in ("", PC_RECONNECT_REQUIRED, AUTO_ROUTE, row["id"]) and conn.execute(

@@ -120,6 +120,12 @@ export default function App() {
 
   const connected = useEventStream((e) => {
     if (e.type === "hello") return;
+    if (e.type === "settings_changed") {
+      window.dispatchEvent(new CustomEvent("rdax:settings", { detail: e.kind }));
+      if (e.kind === "admin" || e.kind === "account") void reloadAuth();
+      if (e.kind !== "ui" && e.kind !== "mail") bump();
+      return;
+    }
     feedAiEvent(e);
     if (e.type === "personal_ai") return; // 목록을 다시 불러올 필요 없음
     if (e.type === "copilot_proactive") { emitProactiveUpdate(e); return; } // 4.2.0 능동형 코파일럿 (본인에게만 온다 · 목록 갱신 없음)

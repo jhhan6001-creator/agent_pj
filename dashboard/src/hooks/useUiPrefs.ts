@@ -8,6 +8,22 @@ let loading: Promise<void> | null = null;
 const subs = new Set<(p: UiPrefs) => void>();
 const emit = (p: Partial<UiPrefs>) => { const next = { ...DEFAULT, ...p }; cache = next; subs.forEach((f) => f(next)); };
 
+// Also invalidate an unmounted office so the next page does not reuse stale preferences.
+let generation = 0;
+function readPrefs() {
+  const id = ++generation;
+  loading = api.uiPrefs().then(value => {
+    if (id === generation) emit(value);
+  }).catch(() => {
+    if (id === generation && !cache) emit(DEFAULT);
+  }).finally(() => { if (id === generation) loading = null; });
+}
+if (typeof window !== "undefined") window.addEventListener("rdax:settings", event => {
+  if ((event as CustomEvent).detail !== "ui") return;
+  if (subs.size) readPrefs();
+  else { generation++; cache = null; loading = null; }
+});
+
 export function useUiPrefs() {
   const [prefs, setPrefs] = useState<UiPrefs>(cache ?? DEFAULT);
   const [ready, setReady] = useState(!!cache);
@@ -15,18 +31,21 @@ export function useUiPrefs() {
     const f = (p: UiPrefs) => { setPrefs(p); setReady(true); };
     subs.add(f);
     if (!cache && !loading) {
-      loading = api.uiPrefs().then(emit).catch(() => emit(DEFAULT)).finally(() => { loading = null; });
+      readPrefs();
     } else if (cache) f(cache);
     return () => { subs.delete(f); };
   }, []);
   /** 화면에 바로 반영하고 서버에 저장한다. 실패하면 이전 값으로 되돌리고 오류를 던진다. */
   const save = useCallback(async (next: UiPrefs) => {
     const prev = cache ?? DEFAULT;
+    const id = ++generation;
+    loading = null;
     emit(next);
     try {
       const { preset, office_collapsed, agents } = next;
-      emit(await api.putUiPrefs({ preset, office_collapsed, agents }));
-    } catch (e) { emit(prev); throw e; }
+      const saved = await api.putUiPrefs({ preset, office_collapsed, agents });
+      if (id === generation) emit(saved);
+    } catch (e) { if (id === generation) emit(prev); throw e; }
   }, []);
   return { prefs, ready, save };
 }

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { IconDevice, IconRefresh } from "./icons/AxIcons";
 import { SESSION_EXPIRED, type LocalProvider } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import useSettingsChange from "../hooks/useSettingsChange";
 import useConnectStatus from "../hooks/useConnectStatus";
 import { useSessionExpired } from "../lib/apiClient";
 import { jobName, jobSay, keepText, planText, readPc, readProvider, SUB_NAME, usableProviders } from "../lib/connectView";
@@ -18,6 +19,7 @@ import { Dots, Empty, Word } from "./ui";
 
 function Glance() {
   const { data: pc, error, refresh } = useConnectStatus();
+  useSettingsChange("connect admin", refresh);
   const expired = useSessionExpired() || error === SESSION_EXPIRED;
   const notice = expired ? (
     <div role="alert" className="dlg-wait"><Word tone="danger" shape="stop">로그인 만료</Word><span>PC 연결은 서버에 그대로 남아 있습니다.</span>

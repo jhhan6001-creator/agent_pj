@@ -81,6 +81,17 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   });
   const [pid, setPid] = useSessionState("rdax.cal.project", "");
   const [owner, setOwner] = useSessionState("rdax.cal.owner", ""); // 4.15.0 10.4 담당 선택(화면에서 거른다)
+  useEffect(() => {
+    const sync = (e: StorageEvent) => {
+      if (e.key !== LAYER_KEY) return;
+      try {
+        const v = JSON.parse(localStorage.getItem(LAYER_KEY) || "null");
+        if (Array.isArray(v)) setLayers(ALL_LAYERS.filter(l => v.includes(l)));
+      } catch { /* keep the current filters */ }
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
   const [filterOpen, setFilterOpen] = useState(false);
 
   // 받는 범위는 보고 있는 칸 전체다. 월간과 목록은 같은 범위라 오가도 다시 받지 않는다

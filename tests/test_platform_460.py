@@ -126,10 +126,14 @@ async def test_gemini_approval_overrides_device(accounts, monkeypatch):
     assert c.put(ME + "/route?device=" + device + "&ax_consent=true", headers=KIM_H).is_success
     run = engine.llm.connect_run
     assert run.available_families(KIM) == {"gemini"}
-    for consent in (False, True):
-        if consent:
-            assert c.put(ME + "/devices/" + device + "/approval?ask=false",
+    updates = []
+    monkeypatch.setattr(engine.events, "broadcast", updates.append)
+    for ask in (None, True, False):
+        if ask is not None:
+            assert c.put(ME + "/devices/" + device + "/approval?ask=" + str(ask).lower(),
                          headers=KIM_H, json={"provider": "agy"}).is_success
+            assert updates[-1] == {"type": "settings_changed", "kind": "connect", "owner": KIM}
+        consent = not ask
         task = asyncio.create_task(run(KIM, "hi", family="gemini"))
         await asyncio.sleep(0)
         job = c.post(PC + "/jobs", headers=auth(token), json=INFO).json()

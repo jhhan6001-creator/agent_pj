@@ -8,7 +8,7 @@
 //  · 같은 진동은 0.3초 안에 한 번만 울린다(빠르게 연달아 밀 때)
 //  · 「더보기 › 진동」에서 끌 수 있다. 기기마다 따로 저장한다(회의 중인 휴대폰만 끄기)
 //  · iPhone(모든 iOS 브라우저)은 Vibration API 가 없어 울리지 않는다. 진동은 언제나 화면 변화와 함께 쓰는 보조 신호다
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export type Haptic = "tick" | "select" | "confirm" | "success" | "warn";
 
@@ -52,6 +52,11 @@ export function haptic(kind: Haptic, now: number = Date.now()): boolean {
 /** 설정 화면용: 켜짐 상태와 바꾸기 */
 export function useHapticsPref(): [boolean, (on: boolean) => void] {
   const [on, setOn] = useState(hapticsOn);
+  useEffect(() => {
+    const sync = (e: StorageEvent) => { if (e.key === HAPTIC_KEY) setOn(hapticsOn()); };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
   const set = useCallback((v: boolean) => {
     setHapticsOn(v);
     setOn(v);
