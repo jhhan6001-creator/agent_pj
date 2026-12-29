@@ -18,9 +18,6 @@ export const CLIPS: Record<Clip, { frames: number; fps: number; still: number }>
 };
 /** 큰 정지 그림의 색 영역(poses@2x.tint)에 자세가 놓인 순서 */
 const POSES: Clip[] = ["idle", "working", "review", "error", "done"];
-const SPRITE_AGENTS = new Set(["router", "planner", "strategist", "researcher", "hw_eng", "fw_eng", "me_eng", "reviewer", "ppt_builder", "pmo_wbs"]);
-
-export const hasSprite = (id: string) => SPRITE_AGENTS.has(id);
 
 /** 상태 → 자세. 자료 조사는 작업 자세다(리서치 담당의 작업 자세가 돋보기로 읽는 모습이다) */
 export const clipOf = (state: OfficeState): Clip => (state === "research" ? "working" : state);

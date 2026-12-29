@@ -57,8 +57,7 @@ import * as s from './dashboard/src/components/office/sprites.ts';
 console.log(JSON.stringify({ clips: s.CLIPS, clip: ['idle', 'working', 'review', 'research', 'error'].map(s.clipOf),
   walk: [[-1, 1], [1, 1], [1, -1], [-1, -1], [5, 0]].map(([x, y]) => s.walkOf(x, y)),
   done: s.stillOf('hw_eng', 'done'), big: s.stillOf('hw_eng', 'review', true), walkStill: s.stillOf('hw_eng', 'walkf').src,
-  strip: s.stripOf('router', 'working').src, tint: [s.tintOf('#01b2ba', '#01B2BA'), s.tintOf('', '#01B2BA'), s.tintOf('#FCD34D', '#01B2BA')],
-  has: [s.hasSprite('pmo_wbs'), s.hasSprite('unknown')] }));""")
+  strip: s.stripOf('router', 'working').src, tint: [s.tintOf('#01b2ba', '#01B2BA'), s.tintOf('', '#01B2BA'), s.tintOf('#FCD34D', '#01B2BA')] }));""")
     assert {k: v["frames"] for k, v in out["clips"].items()} == CLIPS
     assert out["clip"] == ["idle", "working", "review", "working", "error"]
     # walkf 는 왼쪽 아래, walkb 는 오른쪽 위를 보고 그렸다. 반대쪽은 뒤집는다
@@ -66,19 +65,38 @@ console.log(JSON.stringify({ clips: s.CLIPS, clip: ['idle', 'working', 'review',
                            {"clip": "walkb", "flip": True}, {"clip": "walkf", "flip": True}]
     assert out["done"]["sx"] == 11 * 128 and out["big"]["sx"] == 2 * 256 and out["big"]["src"].endswith("hw_eng-review@2x.webp")
     assert out["walkStill"].endswith("hw_eng-idle.webp") and out["strip"].endswith("/office-characters-v2/router-working.strip.webp")
-    assert out["tint"] == ["", "", "#FCD34D"] and out["has"] == [True, False]
+    assert out["tint"] == ["", "", "#FCD34D"]
 
 
-def test_color_keeps_blender_character():
+def test_old_choices_are_ignored():
+    """예전에 저장한 테마 · 소품 · 그림 · 「기존 캐릭터」는 보이지 않고, 색과 별명만 살린다."""
     out = run_ts("""
 import { lookOf, OFFICE_AGENTS } from './dashboard/src/components/office/agents.ts';
-const m = OFFICE_AGENTS[4];
-console.log(JSON.stringify([{}, { color: '#FCD34D' }, { accessory: 'coffee' }, { color: '#FCD34D', classic: true }, { accessory: 'coffee', classic: false }].map((l) => lookOf(m, l).classic)));""")
-    assert out == [False, False, True, True, False]
-    form = read("components/CharacterCustomizer.tsx")
-    color, prop = form.index('aria-label="색"'), form.index('label="소품"')
-    locks = [m.start() for m in re.finditer(r"<fieldset disabled=\{!!cur\.bodyImage \|\| isStudio\}>", form)]
-    assert len(locks) == 1 and color < locks[0] < prop  # 색은 열려 있고 소품만 잠긴다
+const old = { accessory: 'coffee', classic: true, avatar: 'data:image/png;base64,x', bodyImage: 'data:image/webp;base64,x' };
+console.log(JSON.stringify([{}, old, { ...old, color: '#FCD34D', nickname: '번개' }].map((l) => lookOf(OFFICE_AGENTS[4], l))));""")
+    assert out == [{"color": "#01B2BA", "nickname": ""}] * 2 + [{"color": "#FCD34D", "nickname": "번개"}]
+
+
+def test_only_blender_characters_remain():
+    body, form = read("components/office/Character.tsx"), read("components/CharacterCustomizer.tsx")
+    assert "<Sprite" in body and not re.search(r"<(rect|path|circle|polygon|image)\b", body)  # 도형으로 그린 캐릭터가 없다
+    for gone in ('type="file"', "소품", "preset", "기존 캐릭터"):
+        assert gone not in re.sub(r"//.*", "", form), gone
+    assert not (ASSETS.parent / "office-characters-v1").exists()
+    code = "".join(p.read_text(encoding="utf-8") for p in SRC.rglob("*") if p.suffix in (".ts", ".tsx", ".css"))
+    for gone in ("office-characters-v1", "office-bob", "office-wiggle", "ACCESSORY_LABEL", "PRESET_LABEL"):
+        assert gone not in code, gone
+    # 저장할 때 서버에 남아 있던 다른 값은 그대로 되돌려 보낸다
+    assert "{ ...old, [key]: value }" in form and "putUiPrefs({ preset, office_collapsed, agents })" in read("hooks/useUiPrefs.ts")
+
+
+def test_missing_picture_stays_quiet():
+    """그림을 못 읽으면 한 번 더 읽고, 그래도 안 되면 그림자와 이름만 남긴다."""
+    sprite = read("components/office/Sprite.tsx")
+    assert "read(true);" in sprite and "read(false), RETRY_MS" in sprite and "else setShown(null);" in sprite
+    assert "if (!shown) return null;" in sprite
+    body = read("components/office/Character.tsx")
+    assert body.index("<ellipse") < body.index("<Sprite")
 
 
 def test_motion_scope():
@@ -87,8 +105,6 @@ def test_motion_scope():
     assert "--dur-walk: 900ms" in read("styles/design-tokens.css") and "const WALK_MS = 900;" in act
     assert "reduced ? { clip: clipOf(state), moving: false }" in act
     assert "shown && awake && !still" in office  # 보이지 않거나 움직임 줄이기면 쉬는 동작도 미리 받기도 없다
-    body = read("components/office/Character.tsx")
-    assert "<g>{shadow}<Sprite" in body and "{shadow}\n      <g className={bob}>" in body  # 그림자는 흔들리지 않는다
 
 
 def test_flow_faces_skip_human_gate():

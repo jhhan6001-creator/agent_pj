@@ -3,10 +3,11 @@
 ## Platform 4.58.0 · 라이브 오피스 캐릭터 10명 · Claude Code · 130d77a(#142) 위 · claude/platform-4580-office-characters
 
 [ADR 060](adr/060-office-character-sprites.md). Blender 로 만든 캐릭터 10명(그림 270장)을 오피스 장면, 캐릭터 꾸미기, AI 분석 흐름도에 연결했다. 대시보드만 바꿨다
-(새 `components/office/{sprites,Sprite,useAct}` · `lib/recolor.ts` · `styles/office-sprite.css`). 4.57.0 을 두 작업이 함께 쓴 이력을 정리하고 #142 를 제목으로 나눴다.
+(새 `components/office/{sprites,Sprite,useAct}` · `lib/recolor.ts` · `styles/office-sprite.css`). 도형 캐릭터 · 테마 · 소품 · 그림 올리기와 `office-characters-v1` 은 팀장 결정으로 없앴다. 4.57.0 을 두 작업이 함께 쓴 이력을 정리하고 #142 를 제목으로 나눴다.
 
-자동: `tests/test_platform_4580_office_characters.py` 15건, 전체 pytest 1,347건 통과(2건은 네 묶음을 동시에 돌릴 때 실패했고 따로 돌리면 통과), 건너뜀 16건, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과.
-실제 부품을 jsdom 에서 돌려 걷기 → 작업 → 완료 · 오류 한 번 → 멈춤, 쉬는 동작, 색 고르기 · 소품 잠금 · 기존 캐릭터 전환, 움직임 줄이기에서 띠를 받지 않음, 그림을 못 읽을 때 도형으로 돌아감, 흐름도 얼굴과 팀장 승인 표를 확인하고 장면을 그림으로 뽑아 보았다.
+자동: `tests/test_platform_4580_office_characters.py`, 전체 pytest(파일 순서를 섞어 세 묶음으로 동시에 돌린 결과 1,346건 통과 · 3건 실패, 실패한 3건은 파일별로 돌리면 통과. 본 순서의 결과는 CI 를 따른다), `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과.
+실제 부품을 jsdom 에서 돌려 걷기 → 작업 → 완료 · 오류 한 번 → 멈춤, 쉬는 동작, 색 고르기, 예전에 소품 · 그림을 고른 설정도 새 캐릭터로 보이고 저장값이 남는 것, 움직임 줄이기에서 띠를 받지 않음,
+그림을 못 읽으면 두 번 요청한 뒤 그림자만 남는 것, 흐름도 얼굴과 팀장 승인 표를 확인하고 장면을 그림으로 뽑아 10명을 보았다.
 
 미검증: 실제 브라우저의 1440px · 390px 화면, 실제 휴대폰에서의 끊김, Safari 의 띠 재생. 다음 행동: 배포 전 `npm run shots -- --only office` 또는 실제 화면으로 장면 · 꾸미기 창 · 흐름도를 본다.
 

@@ -2305,10 +2305,9 @@ small[data-tuck] { display: none; }
 .photo-turn > .num { min-width: 3.2rem; text-align: center; }
 .photo-stage { display: grid; min-height: 14rem; place-items: center; overflow: hidden; background-color: rgb(var(--c-surface-sunken)); }
 .photo-stage > img { max-width: 100%; max-height: calc(100dvh - 8rem); object-fit: contain; }
-/* 그림을 보고 하나 고르는 카드 (트랙 · 캐릭터 모양). 고른 카드는 테두리와 옅은 바탕, 체크는 라디오가 맡는다 */
+/* 그림을 보고 하나 고르는 카드 (트랙). 고른 카드는 테두리와 옅은 바탕, 체크는 라디오가 맡는다 */
 .pick-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.2rem, 1fr)); gap: 0.55rem; }
 .pick-card { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; min-height: 44px; padding: 0.7rem 0.8rem 0.75rem; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-card); background-color: rgb(var(--c-surface)); font-size: 0.9333rem; line-height: 1.45; word-break: keep-all; color: rgb(var(--c-fg-secondary)); cursor: pointer; }
-.pick-cards[data-center] > .pick-card { align-items: center; text-align: center; }
 .pick-card > b { font-weight: 550; }
 .pick-card[data-on] { border-color: rgb(var(--c-accent-icon)); background-color: rgb(var(--c-accent-softer)); color: rgb(var(--c-fg-strong)); }
 .pick-card:has(:focus-visible), .look-dot:has(:focus-visible), .look-agents > label:has(:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }

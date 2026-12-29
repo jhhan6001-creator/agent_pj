@@ -160,11 +160,10 @@ export interface TeamNowPerson extends TeamPerson {
 export interface MadeBy { email: string; name: string; ai: boolean }
 
 // Platform 1.7.0: 현황 홈 라이브 오피스 캐릭터 꾸미기 (이메일별 서버 저장)
-export type OfficePreset = "minimal" | "pixel" | "mascot" | "geometric";
-export interface AgentLook { color?: string; accessory?: string; nickname?: string; avatar?: string; bodyImage?: string; classic?: boolean }
+/** 4.58.0: 화면은 색과 별명만 쓴다. 서버에는 예전의 테마(preset) · 소품 · 그림이 남아 있을 수 있어, 저장할 때 받은 값을 그대로 돌려보낸다 */
+export interface AgentLook { color?: string; nickname?: string }
 export interface UiPrefs {
-  preset: OfficePreset; office_collapsed: boolean; agents: Record<string, AgentLook>; updated_at?: string;
-  presets?: string[]; accessories?: string[];
+  preset: string; office_collapsed: boolean; agents: Record<string, AgentLook>; updated_at?: string;
 }
 // Platform 1.7.0: 연간(간트) 보기
 export interface AnnualRow {
@@ -1736,7 +1735,7 @@ export const api = {
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),
   // Platform 1.7.0
   uiPrefs: () => load<UiPrefs>("/api/me/ui-prefs", "agents"),
-  putUiPrefs: (body: Omit<UiPrefs, "updated_at" | "presets" | "accessories">) => req<UiPrefs>("PUT", "/api/me/ui-prefs", body),
+  putUiPrefs: (body: Omit<UiPrefs, "updated_at">) => req<UiPrefs>("PUT", "/api/me/ui-prefs", body),
   annual: (year: number) => load<AnnualPlan>(`/api/calendar/annual?year=${year}&${testQ()}`, "rows", "summary"),
   recentEvents: (limit = 60) => load<ExecEvent[]>(`/api/events?limit=${limit}`),
   recentResults: (limit = 20) => load<{ items: RecentResult[] }>(`/api/me/recent-results?limit=${limit}`, "items"),

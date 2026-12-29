@@ -483,11 +483,7 @@ p, li, dd { text-wrap: pretty; }
   background: rgb(var(--c-surface-raised)); border-right: 1px solid rgb(var(--c-line-strong)); border-bottom: 1px solid rgb(var(--c-line-strong)); }
 .office-bubble.is-err { color: rgb(var(--c-danger)); border-color: rgb(var(--c-danger-icon)); } .office-bubble.is-err::after { border-color: rgb(var(--c-danger-icon)); }
 .office-dots { display: inline-flex; gap: 2px; } .office-dots i { width: 3px; height: 3px; border-radius: 50%; background: rgb(var(--c-run-led)); }
-@keyframes office-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
-@keyframes office-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
 @keyframes office-dot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
-.office-bob { animation: office-bob 1.6s var(--ease-in-out) infinite; }
-.office-wiggle { transform-origin: 0 0; animation: office-wiggle 1.2s var(--ease-in-out) infinite; }
 .office-dots i { animation: office-dot 1.2s var(--ease-in-out) infinite; }
 .office-dots i:nth-child(2) { animation-delay: 0.2s; } .office-dots i:nth-child(3) { animation-delay: 0.4s; }
 .office-paused *, .office-paused *::after { animation-play-state: paused !important; }
@@ -549,7 +545,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
   .toast-bar { display: none; }
   .light-sweep::after { animation: none !important; width: 100%; opacity: 0.5; } /* 4.13.0 M-10 */
   .art-draw > * { stroke-dashoffset: 0 !important; }
-  .office-bob, .office-wiggle, .office-dots i { animation: none !important; }
+  .office-dots i { animation: none !important; }
   .office-agent { transition: none !important; }
   .office-light { transition: none !important; }
   .office-done { display: none; }

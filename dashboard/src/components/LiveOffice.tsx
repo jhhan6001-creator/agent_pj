@@ -8,7 +8,7 @@
 //   구역 이름은 방 밖에 적고, 말풍선 · 피드 · 기록은 「AI 분석 흐름도」와 같은 말을 쓴다. 휴대폰은 말풍선이 상태만 말하고 기록은 아래 시트로 연다
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Palette } from "lucide-react";
-import { api, fmtClock, type ExecEvent, type OfficePreset, type Project } from "../api/client";
+import { api, fmtClock, type ExecEvent, type Project } from "../api/client";
 import { useIsMobile } from "../hooks/useIsMobile";
 import useLoad from "../hooks/useLoad";
 import { useUiPrefs } from "../hooks/useUiPrefs";
@@ -23,7 +23,7 @@ import LoadState, { LoadFail } from "./LoadState";
 import MobileBottomSheet from "./MobileBottomSheet";
 import CharacterCustomizer from "./CharacterCustomizer";
 import Character from "./office/Character";
-import { hasSprite, tintOf } from "./office/sprites";
+import { tintOf } from "./office/sprites";
 import { useAct, useStir, useWarmStrips } from "./office/useAct";
 import { useOfficePalette, type OfficePalette } from "./office/palette";
 import {
@@ -255,9 +255,9 @@ const OfficeLights = memo(function OfficeLights({ lights, scope, P }: { lights: 
 });
 
 /** 캐릭터 한 명. 위치 이동은 바깥 div 의 transform(합성 레이어)만 바꾼다 */
-const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, preset, color, accessory, nickname, avatar, bodyImage, classic, onSelect, scope, stir }: {
-  meta: AgentMeta; x: number; y: number; live: AgentLive; selected: boolean; preset: OfficePreset;
-  color: string; accessory: string; nickname: string; avatar: string; bodyImage?: string; classic?: boolean; onSelect: (id: string) => void; scope: string; /** 쉬는 동안 한 번 움직이라는 신호 */ stir: number;
+const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, color, nickname, onSelect, scope, stir }: {
+  meta: AgentMeta; x: number; y: number; live: AgentLive; selected: boolean;
+  color: string; nickname: string; onSelect: (id: string) => void; scope: string; /** 쉬는 동안 한 번 움직이라는 신호 */ stir: number;
 }) {
   const P = useOfficePalette();
   const name = nickname || meta.label;
@@ -268,12 +268,11 @@ const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, pres
     <div className="office-agent" style={{ transform: `translate3d(calc(${x.toFixed(1)} * var(--u)), calc(${y.toFixed(1)} * var(--u)), 0)`, zIndex: Math.round(y) }}>
       <button type="button" className="office-hit" onClick={() => onSelect(meta.id)} aria-pressed={selected}
         aria-label={`${name} ${STATE_LABEL[live.state]}${live.message ? `: ${live.message}` : ""}`}
-        title={`${name} (${meta.en}) · ${meta.outfit.desc} · ${STATE_LABEL[live.state]}${live.message ? ` · ${live.message}` : ""}`}>
+        title={`${name} (${meta.en}) · ${meta.wear} · ${STATE_LABEL[live.state]}${live.message ? ` · ${live.message}` : ""}`}>
         <svg viewBox="-26 -50 52 66" className="h-full w-full overflow-visible" aria-hidden>
           {selected && <ellipse cx={0} cy={0} rx={15} ry={6} fill="none" stroke={P.selectRing} strokeWidth={1.2} />}
           {cheer > 0 && <ellipse key={cheer} className="office-done" cx={0} cy={0} rx={16} ry={6.5} fill="none" stroke={P.doneRing} strokeWidth={1.4} />}
-          <Character meta={meta} preset={preset} color={color} accessory={accessory} avatar={avatar} bodyImage={bodyImage} classic={classic} state={live.state} uid={`${scope}-${meta.id}`} animate
-            act={act} onEnd={onEnd} />
+          <Character meta={meta} color={color} state={live.state} uid={`${scope}-${meta.id}`} act={act} onEnd={onEnd} />
           <text y={7} textAnchor="middle" fill={live.state === "idle" ? P.nameIdle : P.nameActive} className="office-name select-none" data-rest={live.state === "idle" && !selected ? "true" : undefined}>{short(name, 8)}</text>
         </svg>
       </button>
@@ -392,10 +391,8 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
 
   // 4.58.0: 장면이 보이는 동안에만 쉬는 캐릭터를 가끔 한 명 움직이고, 일이 시작되면 걷기 그림을 미리 받는다
   const shown = !collapsed && (!mobile || showMap), still = useReducedMotion();
-  const studio = OFFICE_AGENTS.map((a) => ({ a, look: lookOf(a, prefs.agents[a.id]) }))
-    .filter(({ a, look }) => prefs.preset === "minimal" && hasSprite(a.id) && !look.classic && !look.avatar && !look.bodyImage);
-  const stir = useStir(studio.filter(({ a }) => live[a.id].state === "idle").map(({ a }) => a.id), shown && awake && !still);
-  useWarmStrips(studio.map(({ a, look }) => ({ id: a.id, color: tintOf(look.color, a.color) })), shown && awake && !still && counts.idle < OFFICE_AGENTS.length);
+  const stir = useStir(OFFICE_AGENTS.filter((a) => live[a.id].state === "idle").map((a) => a.id), shown && awake && !still);
+  useWarmStrips(OFFICE_AGENTS.map((a) => ({ id: a.id, color: tintOf(lookOf(a, prefs.agents[a.id]).color, a.color) })), shown && awake && !still && counts.idle < OFFICE_AGENTS.length);
 
   // 구역별 자리 배정 (목록 순서대로)
   const positions = useMemo(() => {
@@ -477,7 +474,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                         else onSelect(agent.id);
                       }}>
                       <svg viewBox="-24 -48 48 52" width={36} height={40} className="shrink-0" aria-hidden>
-                        <Character meta={agent} preset={prefs.preset} {...lookOf(agent, prefs.agents[agent.id])} state={row.state} uid={`${scope}-list-${agent.id}`} />
+                        <Character meta={agent} color={lookOf(agent, prefs.agents[agent.id]).color} state={row.state} uid={`${scope}-list-${agent.id}`} />
                       </svg>
                       <span className="min-w-0 flex-1">
                         <span className="block break-words font-semibold text-fg-strong">{agent.label}{nickname && nickname !== agent.label ? ` · ${nickname}` : ""}</span>
@@ -509,8 +506,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                 const [x, y] = positions[a.id];
                 const look = lookOf(a, prefs.agents[a.id]);
                 return <AgentSprite key={a.id} meta={a} x={x} y={y} live={live[a.id]} selected={sel === a.id}
-                  preset={prefs.preset} color={look.color} accessory={look.accessory} nickname={look.nickname} avatar={look.avatar} bodyImage={look.bodyImage} classic={look.classic} onSelect={onSelect} scope={scope}
-                  stir={stir.id === a.id ? stir.n : 0} />;
+                  color={look.color} nickname={look.nickname} onSelect={onSelect} scope={scope} stir={stir.id === a.id ? stir.n : 0} />;
               })}
               {/* 말풍선은 캐릭터 위 별도 층 — 앞줄 캐릭터에 가려지지 않는다 */}
               <div className="office-bubbles">
