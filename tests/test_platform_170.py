@@ -5,10 +5,12 @@ import base64
 import struct
 import zlib
 from datetime import date
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from core.annual_plan import build_annual
 from core.api_server import create_app
@@ -62,6 +64,24 @@ def test_ui_prefs_saved_per_email_and_isolated(client):
     assert "<" not in look["nickname"] and ">" not in look["nickname"]
     # 다른 팀원(팀장) 화면에는 영향 없음
     assert client.get("/api/me/ui-prefs", headers=LEAD_H).json()["preset"] == "minimal"
+
+
+def test_full_body_character_round_trip(client):
+    image = BytesIO()
+    Image.new("RGBA", (128, 160), (0, 120, 135, 80)).save(image, format="WEBP")
+    artwork = "data:image/webp;base64," + base64.b64encode(image.getvalue()).decode("ascii")
+    body = {"agents": {"hw_eng": {"bodyImage": artwork, "avatar": png(), "classic": False}}}
+    response = client.put("/api/me/ui-prefs", json=body, headers=KIM_H)
+    assert response.status_code == 200, response.text
+    look = client.get("/api/me/ui-prefs", headers=KIM_H).json()["agents"]["hw_eng"]
+    assert look["bodyImage"].startswith("data:image/webp;base64,")
+    assert look["avatar"] == png() and look["classic"] is False
+    assert "hw_eng" not in client.get("/api/me/ui-prefs", headers=LEAD_H).json()["agents"]
+    body["agents"]["hw_eng"]["bodyImage"] = look["bodyImage"]
+    saved_again = client.put("/api/me/ui-prefs", json=body, headers=KIM_H)
+    assert saved_again.json()["agents"]["hw_eng"]["bodyImage"] == look["bodyImage"]
+    body["agents"]["hw_eng"]["bodyImage"] = png()
+    assert client.put("/api/me/ui-prefs", json=body, headers=KIM_H).status_code == 400
 
 
 @pytest.mark.parametrize("agents", [

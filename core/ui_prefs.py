@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+from io import BytesIO
 import re
 import sqlite3
 from contextlib import closing
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import HTTPException, Request
+from PIL import Image
 
 PRESETS = ("minimal", "pixel", "mascot", "geometric")
 AGENTS = ("router", "planner", "strategist", "researcher", "hw_eng", "fw_eng", "me_eng", "reviewer", "ppt_builder",
@@ -55,7 +57,30 @@ def _avatar(value: Any) -> str:
     return value
 
 
-def clean_prefs(body: Any) -> dict[str, Any]:
+def _body_image(value: Any, *, encode: bool) -> str:
+    prefix = "data:image/webp;base64,"
+    if not isinstance(value, str) or not value.startswith(prefix) or len(value) > 22000:
+        raise HTTPException(400, "전신 이미지는 16KB 이하 WebP로 변환해 주세요.")
+    try:
+        raw = base64.b64decode(value[len(prefix):], validate=True)
+        if len(raw) > 16 * 1024:
+            raise ValueError("size")
+        with Image.open(BytesIO(raw), formats=("WEBP",)) as image:
+            if image.size != (128, 160) or getattr(image, "is_animated", False):
+                raise ValueError("dimensions")
+            image.load()
+            if not encode:
+                return value
+            output = BytesIO()
+            image.convert("RGBA").save(output, format="WEBP", quality=76)
+        if output.tell() > 16 * 1024:
+            raise ValueError("size")
+        return prefix + base64.b64encode(output.getvalue()).decode("ascii")
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(400, "전신 이미지를 읽을 수 없습니다. 다른 이미지를 선택해 주세요.") from None
+
+
+def clean_prefs(body: Any, *, previous_images: dict[str, str] | None = None) -> dict[str, Any]:
     """요청 본문 → 저장할 설정. 허용 값만 남기고 형식이 틀린 값은 400."""
     if not isinstance(body, dict):
         raise HTTPException(400, "설정 형식이 올바르지 않습니다.")
@@ -65,11 +90,11 @@ def clean_prefs(body: Any) -> dict[str, Any]:
     agents_in = body.get("agents") or {}
     if not isinstance(agents_in, dict):
         raise HTTPException(400, "에이전트별 설정 형식이 올바르지 않습니다.")
-    agents: dict[str, dict[str, str]] = {}
+    agents: dict[str, dict[str, Any]] = {}
     for key, cfg in agents_in.items():
         if key not in AGENTS or not isinstance(cfg, dict):
             continue
-        out: dict[str, str] = {}
+        out: dict[str, Any] = {}
         color = cfg.get("color") or ""
         if color:
             if not isinstance(color, str) or not COLOR.match(color):
@@ -89,6 +114,12 @@ def clean_prefs(body: Any) -> dict[str, Any]:
         avatar = _avatar(cfg.get("avatar"))
         if avatar:
             out["avatar"] = avatar
+        if cfg.get("bodyImage"):
+            value = cfg["bodyImage"]
+            changed = previous_images is not None and previous_images.get(key) != value
+            out["bodyImage"] = _body_image(value, encode=changed)
+        if isinstance(cfg.get("classic"), bool):
+            out["classic"] = cfg["classic"]
         if out:
             agents[key] = out
     return {"preset": preset, "office_collapsed": bool(body.get("office_collapsed", False)), "agents": agents}
@@ -114,7 +145,10 @@ class UiPrefsStore:
         return {**data, "updated_at": row["updated_at"]}
 
     def put(self, email: str, body: Any) -> dict[str, Any]:
-        data = clean_prefs(body)
+        previous_images = {
+            agent: look["bodyImage"] for agent, look in self.get(email)["agents"].items() if "bodyImage" in look
+        }
+        data = clean_prefs(body, previous_images=previous_images)
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with closing(_connect(self.db)) as conn, conn:
             conn.execute("INSERT INTO user_ui_prefs(email, prefs_json, updated_at) VALUES (?,?,?) "
@@ -135,7 +169,7 @@ def install_ui_prefs_routes(app: Any, db: Path, owner: Callable[[Request], str])
     async def put_prefs(request: Request) -> dict[str, Any]:
         email = owner(request)
         raw = await request.body()
-        if len(raw) > 400 * 1024:
+        if len(raw) > 560 * 1024:
             raise HTTPException(413, "설정이 너무 큽니다. 아바타 수를 줄여 주세요.")
         try:
             body = json.loads(raw or b"{}")

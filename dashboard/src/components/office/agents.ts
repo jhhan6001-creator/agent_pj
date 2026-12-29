@@ -65,7 +65,7 @@ export function officeAgentOf(agentId: string): string | null {
 
 export interface AgentLive { id: string; state: OfficeState; zone: Zone; message: string; at: string; projectId: string; status: string }
 
-const ACTIVE = new Set(["running", "queued", "reviewing"]);
+const ACTIVE = new Set(["running", "reviewing"]);
 const ERROR = new Set(["failed", "escalated", "rejected", "blocked"]);
 export const STALE_MS = 15 * 60 * 1000; // 실행 중 표시가 15분 넘게 갱신이 없으면 대기로 본다
 export const ERROR_MS = 30 * 60 * 1000; // 오류 표시는 30분 유지
@@ -100,7 +100,7 @@ export function countStates(live: Record<string, AgentLive>): Record<OfficeState
 }
 
 export const lookOf = (meta: AgentMeta, look?: AgentLook) => ({
-  color: look?.color || meta.color, accessory: look?.accessory || "", nickname: look?.nickname || "", avatar: look?.avatar || "",
+  color: look?.color || meta.color, accessory: look?.accessory || "", nickname: look?.nickname || "", avatar: look?.avatar || "", bodyImage: look?.bodyImage, classic: look?.classic ?? Boolean(look?.color || look?.accessory),
 });
 
 /** 브라우저에서 이미지를 64×64 PNG data URL 로 줄인다 (SVG·GIF 도 첫 장면만 PNG 로) */
@@ -121,4 +121,33 @@ export async function toAvatar(file: File): Promise<string> {
     g.drawImage(img, sx, sy, s, s, 0, 0, 64, 64);
     return c.toDataURL("image/png");
   } finally { URL.revokeObjectURL(url); }
+}
+
+export async function toBodyImage(file: File): Promise<string> {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 2 * 1024 * 1024) {
+    throw new Error("2MB 이하 PNG, JPG, WebP 그림을 선택하세요.");
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 160;
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !img.naturalWidth || !img.naturalHeight) throw new Error("그림을 열 수 없습니다.");
+    const scale = Math.min(120 / img.naturalWidth, 144 / img.naturalHeight);
+    const width = img.naturalWidth * scale;
+    const height = img.naturalHeight * scale;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, (128 - width) / 2, 150 - height, width, height);
+    for (const quality of [0.86, 0.72, 0.55]) {
+      const data = canvas.toDataURL("image/webp", quality);
+      if (data.startsWith("data:image/webp;base64,") && data.length <= 19000) return data;
+    }
+    throw new Error("이 그림을 저장할 수 없습니다. 배경이 단순한 그림을 선택하세요.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

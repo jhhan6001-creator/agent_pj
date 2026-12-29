@@ -1,3 +1,4 @@
+import { useState } from "react";
 // Platform 1.7.0 라이브 오피스 캐릭터 (SVG · 발끝이 (0,0), 높이 약 44)
 //  프리셋 4종: minimal(미니멀 봇) · pixel(픽셀 연구원) · mascot(마스코트) · geometric(기하학 아이콘)
 //  소품: 안경 · 헤드셋 · 안전모 · 노트북 · 커피 · 사원증 / 개인 아바타(64×64 PNG)는 머리 자리에 원형으로
@@ -155,12 +156,24 @@ function Shape({ shape, color, s }: { shape: AgentMeta["shape"]; color: string; 
   }
 }
 
-function Character({ meta, preset, color, accessory, avatar, state, uid, animate = false }: {
-  meta: AgentMeta; preset: OfficePreset; color: string; accessory: string; avatar: string; state: OfficeState; uid: string; animate?: boolean;
+const STUDIO_AGENTS = new Set(["hw_eng", "me_eng", "reviewer"]);
+
+export function studioImage(id: string, state: OfficeState) {
+  const pose = state === "working" || state === "research" ? "working" : state === "review" ? "review" : "idle";
+  return STUDIO_AGENTS.has(id) ? `/assets/office-characters-v1/${id}-${pose}.webp` : "";
+}
+
+function Character({ meta, preset, color, accessory, avatar, bodyImage, classic, state, uid, animate = false }: {
+  meta: AgentMeta; preset: OfficePreset; color: string; accessory: string; avatar: string; state: OfficeState; uid: string; animate?: boolean; bodyImage?: string; classic?: boolean;
 }) {
   // 1.23.0: 바닥 접지 그림자 — 가장자리가 부드럽게 사라지는 그라데이션(단색 타원의 딱딱한 테두리 제거)
   const shadow = <g><defs><radialGradient id={`sh-${uid}`}><stop offset="0" stopColor="#000" stopOpacity="0.55" /><stop offset="0.6" stopColor="#000" stopOpacity="0.28" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient></defs>
     <ellipse cx={0} cy={0.5} rx={13} ry={4.8} fill={`url(#sh-${uid})`} /></g>;
+  const picture = bodyImage || (!avatar && !classic && preset === "minimal" ? studioImage(meta.id, state) : "");
+  const [failedPicture, setFailedPicture] = useState("");
+  if (picture && picture !== failedPicture) {
+    return <image href={picture} x={-19.2} y={-45} width={38.4} height={48} onError={() => setFailedPicture(picture)} />;
+  }
   const dim = state === "idle" ? 0.78 : 1;
   const o = meta.outfit;
   const showHead = !avatar && !HEAD_ACCESSORY.has(accessory);
