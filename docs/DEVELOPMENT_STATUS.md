@@ -13,7 +13,11 @@
 
 PR 2(개인 AI) · claude/engine-4130-weekly-pr2-personal-ai: `core/weekly_writer.py` · `core/weekly_copilot.py`, Connect 슬롯 `try_run_scheduled`, 정시 작업 `weekly_prepare`.
 자동: `tests/test_engine_4130_weekly_ai.py` 9건(가짜 작성기 · 합성 PC, 공용 LLM 호출 시 실패하는 대역). 미검증: 실제 개인 구독 한 계정으로
-초안 → 수정 → 제출까지(계획안 8절). 확인하지 않은 공급자는 검증 완료로 표시하지 않는다. 다음 행동: PR 3(목요일 미리보기 · 질문 · 제출).
+초안 → 수정 → 제출까지(계획안 8절). 확인하지 않은 공급자는 검증 완료로 표시하지 않는다. 
+
+PR 3(목요일 제출) · claude/engine-4130-weekly-pr3-thursday: Slack 초안 확인 창 · 질문 선택지, 웹 「주간보고 초안」 카드, 정시 작업 `weekly_nudge`(목 17:00).
+자동: `tests/test_engine_4130_weekly_thursday.py` 9건, `npm run build` · `design-lint --strict` 0건 · `lint:impeccable -- --strict` 통과. 미검증: 실제 Slack 에서 라디오 선택지 창,
+휴대폰 폭의 카드 배치, 실제 개인 구독으로 수정안. 다음 행동: PR 4(금요일 PPT 취합).
 
 ## Platform 4.56.0 · Blender 실험대 에셋 · Codex · 62b675b 기반
 

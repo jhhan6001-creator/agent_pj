@@ -2308,6 +2308,46 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, "맡은 보고 과제가 없습니다.")
         return {"ai": engine.weekly_copilot.start_manual(email, wk)}
 
+    def _draft_call(body: dict[str, Any], request: Request) -> tuple[str, date, str]:
+        _ctx, email = me_or_403(request)
+        wk = _report_week(str(body.get("week") or ""))
+        if engine.weekly.is_locked(wk):
+            raise HTTPException(409, "이번 주 보고는 이미 확정되었습니다.")
+        item_id = str(body.get("item_id") or "")
+        if item_id not in {i["id"] for i in engine.weekly.items_for(email)}:
+            raise HTTPException(400, "맡지 않은 보고 과제입니다.")
+        return email, wk, item_id
+
+    @app.post("/api/weekly/me/draft/answer")
+    async def answer_weekly_question(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """확인 질문 선택지 하나를 고른다. 바뀌는 칸만 바꾸고 다른 과제 · 사람이 고친 문장은 그대로 둔다."""
+        email, wk, item_id = _draft_call(body, request)
+        try:
+            engine.weekly_flow.answer_question(email, wk, item_id, str(body.get("choice") or ""), via="web")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return engine.weekly_flow.draft_view(email, wk, run=engine.weekly.run(wk, email))
+
+    @app.post("/api/weekly/me/draft/revise")
+    async def revise_weekly_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """말로 한 칸 고치기 → 본인 AI 가 수정안을 만든다. 바로 반영하지 않고 변경 전후를 보인다."""
+        email, wk, item_id = _draft_call(body, request)
+        try:
+            got = engine.weekly_copilot.start_revision(email, wk, item_id, str(body.get("field") or ""),
+                                                       str(body.get("instruction") or ""))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"revision": got}
+
+    @app.post("/api/weekly/me/draft/proposal")
+    async def decide_weekly_proposal(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        email, wk, item_id = _draft_call(body, request)
+        try:
+            engine.weekly_copilot.decide_revision(email, wk, item_id, bool(body.get("accept")))
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return engine.weekly_flow.draft_view(email, wk, run=engine.weekly.run(wk, email))
+
     @app.get("/api/weekly/me/ai-settings")
     async def my_weekly_ai_settings(request: Request) -> dict[str, Any]:
         _ctx, email = me_or_403(request)
@@ -2372,6 +2412,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             try:
                 entries = engine.weekly_flow.submit_drafts(email, wk, versions={str(k): int(v) for k, v in versions.items()},
                                                            via="web")
+                await engine.weekly_flow.mark_submitted_everywhere(email, wk)  # Slack 요청 DM 도 「제출함」으로
             except DraftConflict as exc:
                 raise HTTPException(409, {"message": str(exc), "version": exc.current["version"]}) from exc
             except PermissionError as exc:
