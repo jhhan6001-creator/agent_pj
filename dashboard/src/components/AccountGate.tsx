@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, type AuthMe } from "../api/client";
 import { ACCESS_LOGOUT, canSwitchAccount } from "../lib/accessLogout";
 import { AUTH_SHOWCASE_PRESETS } from "../lib/beautyMedAssets";
+import { AUTH_PHONE_URL } from "../lib/beautyMedAssets";
 import { AUTH_ARTWORK_URL } from "../lib/tactileAssets";
 import ActionButton from "./ActionButton";
 import { AxMark } from "./fx/AxMark";
@@ -27,8 +28,11 @@ const GATE: Record<string, { title: string; at: 0 | 1 | 2 | 3 }> = {
 const Frame = ({ children }: { children: ReactNode }) => (
   <main className="auth-bg grid min-h-app place-items-center p-6 text-fg md:grid-cols-[60%_40%] md:py-0 md:pr-0">
     {children}
-    <div className="auth-art hidden h-full w-full md:block" aria-hidden="true">
-      <img src={AUTH_ARTWORK_URL} alt="" aria-hidden="true" loading="lazy" decoding="async" draggable={false} width={960} height={1200} />
+    <div className="auth-art h-full w-full" aria-hidden="true">
+      <picture>
+        <source media="(max-width: 767px)" srcSet={AUTH_PHONE_URL} />
+        <img src={AUTH_ARTWORK_URL} alt="" decoding="async" draggable={false} width={1600} height={1200} />
+      </picture>
       <span className="auth-caustic-beam" />
       <div className="gate-showcase glass-thin">
         <div className="flex items-center gap-3">

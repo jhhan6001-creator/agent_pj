@@ -3,6 +3,8 @@
 //   광점은 다음 일이 시작될 자리(청록)나 멈춘 까닭(붉은색)에 놓인다. 4.17.0에서 선화 옆에 붙였던 작은 3D 아이콘은
 //   한 그림에 두 가지 그림체가 섞여 뺐다(3D 아이콘은 40px 이상으로 홀로 서는 자리에만 쓴다, ADR 042).
 // 규격: viewBox 0 0 160 120 · 선 1.75 · round cap/join. 나타날 때 선이 그려지고 광점은 마지막에 켜진다(.art-draw).
+import { useState } from "react";
+import { BEAUTY_MED_BASE } from "../lib/beautyMedAssets";
 import type { ReactNode, SVGProps } from "react";
 
 // 4.12.3: 색은 테마 변수(design-tokens.css --illust-*, 9.11)
@@ -155,9 +157,30 @@ export const EmptyBrokenPage = (a: ArtProps) => (
   </Art>
 );
 
-export const EMPTY_ART = {
+const FALLBACK = {
   track: EmptyTrackRail, flow: EmptyFlowNodes, artifacts: EmptyArtifacts, team: EmptyTeamActivity, schedule: EmptySchedule,
   done: EmptyNoSuggestions, ai: EmptyAiDisconnected, locked: EmptyNoPermission, offline: EmptyOffline, search: EmptySearchResult,
   pending: EmptyPending, broken: EmptyBrokenPage,
 } as const;
-export type EmptyArtKind = keyof typeof EMPTY_ART;
+export type EmptyArtKind = keyof typeof FALLBACK;
+
+const descriptions: Record<EmptyArtKind, string> = {
+  track: "빈 광학 레일", flow: "연결 전 노드", artifacts: "빈 서류 트레이", team: "빈 회의석",
+  schedule: "탁상 달력", done: "완료 표시", ai: "광섬유 커넥터", locked: "잠긴 상자",
+  offline: "분리된 전원선", search: "돋보기", pending: "시료 트레이", broken: "금이 간 슬라이드",
+};
+
+function studioArt(kind: EmptyArtKind) {
+  const LineArt = FALLBACK[kind];
+  return function StudioArt({ size = 128 }: ArtProps) {
+    const [failed, setFailed] = useState(false);
+    if (failed) return <LineArt size={size} />;
+    return <img src={`${BEAUTY_MED_BASE}/empty/empty_${kind}.webp`} alt={descriptions[kind]}
+      width={size} height={size * 0.75} loading="lazy" decoding="async" onError={() => setFailed(true)}
+      className="mx-auto block h-auto max-w-[45vw]" />;
+  };
+}
+
+export const EMPTY_ART = Object.fromEntries(
+  (Object.keys(FALLBACK) as EmptyArtKind[]).map(kind => [kind, studioArt(kind)]),
+) as Record<EmptyArtKind, ReturnType<typeof studioArt>>;
