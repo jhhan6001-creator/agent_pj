@@ -541,6 +541,8 @@ add_urgent_item_api delete_urgent_item_api toggle_urgent_item_api synthesize_urg
 set_scheduler_job add_weekly_items update_weekly_item lock_weekly upload_weekly_template import_weekly_items
 add_procedures update_procedure put_procedure_body
 baseline_open baseline_drop baseline_item_put baseline_item_remove baseline_relations baseline_recheck baseline_verify baseline_approve
+flash_switch flash_pc flash_board flash_hex flash_hex_decide flash_request flash_cancel flash_behavior flash_close flash_release
+flash_begin flash_stop flash_result
 """.split()
 NOT_RECORDED = {
     "내 계정만의 설정 · 메일 · 연결 (남에게 보이지 않는 값)": """
@@ -557,7 +559,7 @@ NOT_RECORDED = {
                             "parts_recommend design_view_make generate_thumb generate_personal_thumb",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
-        update_manifest update_file enqueue""",
+        update_manifest update_file enqueue flash_pending flash_file""",
     "이미 남긴 일의 알림만 다시 보냄": "retry_notification",
     "바깥 원천(연구소 일정 시트)을 다시 읽어 스냅샷만 바꿈": "sheet_sync_now",
     "본인 주간보고 입력 (제출 시각 · 경로를 입력 기록에 함께 남김)": "submit_weekly",

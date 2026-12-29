@@ -1,4 +1,4 @@
-"""Platform 4.62.0: 과제 기준 화면의 말과 셈 (ADR 064). 영향 판정은 서버가 하고 화면은 읽는 말로만 바꾼다. 자료는 합성이다."""
+"""Platform 4.64.0: 과제 기준 화면의 말과 셈 (ADR 064). 영향 판정은 서버가 하고 화면은 읽는 말로만 바꾼다. 자료는 합성이다."""
 from __future__ import annotations
 
 import json

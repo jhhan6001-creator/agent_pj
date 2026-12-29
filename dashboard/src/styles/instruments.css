@@ -2096,6 +2096,19 @@ small[data-tuck] { display: none; }
 .run-by { margin-top: 0.45rem; }
 .moves > li > button > .word { margin-left: auto; }
 .rig-foot { padding: 0.75rem 1.25rem 0.85rem; border-top: 1px solid rgb(var(--c-line)); }
+/* 4.63.0 보드 기록: HEX 한 줄, 기록 한 줄에 네 값 */
+.flash-list, .flash-jobs { display: grid; }
+.flash-list { padding: 0 1.25rem 0.5rem; }
+:is(.flash-list, .flash-jobs) > li { display: grid; gap: 0.3rem; padding: 0.8rem 0; }
+:is(.flash-list, .flash-jobs) > li + li { border-top: 1px solid rgb(var(--c-line)); }
+.flash-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg-muted)); }
+.flash-row > b { min-width: 0; font-weight: 600; overflow-wrap: anywhere; color: rgb(var(--c-fg-strong)); }
+.flash-row > a { margin-left: auto; }
+.flash-act { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
+.flash-act > input { flex: 1 1 14rem; width: auto; min-width: 0; }
+.flash-proofs { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.35rem 1rem; }
+.flash-proofs dt { font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); }
+.flash-proofs dd { font-size: 0.9333rem; line-height: 1.6; }
 
 /* 보드와 핀 연결표를 고칠 때 */
 .board-form { padding: 1.1rem 1.25rem 1.2rem; }
