@@ -1,5 +1,22 @@
 # RD-AX 개발 현황과 인수인계
 
+## Engine 4.18.0 · Platform 4.70.0 · 주간보고 양식 대조 · 금요일 취합 화면 · Claude Code · ba7d216(#155) 위 · claude/engine-4180-weekly-collect
+
+전 분야 통합 상세실행계획안의 WR-01. [ADR 071](adr/071-weekly-collect-board.md). 새 모듈 `core/weekly_collect.py`(양식 대조 · 가져오기 후보 · 칸 줄 수와 넘침 · 초안 뒤 바뀐 줄 · 시험 출력 · 취합 화면 자료),
+`core/weekly_evidence.py` 의 시험 대조 · 보드 기록 근거, `core/weekly_flow.py` 의 `setup_check` 대조 · `template_import` · 초안 줄 기록, `core/weekly_deck.py` 의 `box_styles`,
+`LabStore.results_by` · `FlashStore.jobs_by`, 주소 3개, 화면 `components/WeeklyCollectPanel.tsx` · `styles/weekly-collect.css`(관리 콘솔 「주간보고 취합」).
+
+자동: `tests/test_engine_4180_weekly_collect.py`(같음 · 비슷함 · 없음 · 등록 안 됨 · 한 머리 줄 한 과제 · 가져오기 후보 · 설정 점검 · 시험 출력의 원본 보존과 판본 미생성 ·
+제출본만 · 개인 초안 · 근거 ID · AI 문체 미노출 · 넘침 과제 · 초안 뒤 바뀐 줄 · 시험 통과 · 실패 · 미판정 · 비교용 · 팀장 전용 · 다른 사람 결과 · 같은 시료 재측정 ·
+작성기 완료 낮춤 · 보드 기록 검증 · 실물 동작 · 기록 대기 제외 · 팀장 전용 주소), `tests/test_platform_4700_weekly_collect.py`, 기존 주간보고 · 시험 대조 · 보드 기록 시험,
+`npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+화면 자료 `scripts/shots/fixtures/scenarios/admin.json` 의 `/api/admin/weekly/board` 는 실제 서버 코드의 답(합성 팀원 3명)이고 `npm run shots -- --only admin-weekly` 로 볼 수 있다.
+
+미검증: 실제 브라우저 화면(이 작업 환경에 Chromium 이 없다), 실제 등록 양식으로 시험 출력 · 초안을 PowerPoint 에서 연 모양과 줄 넘침, 실제 팀원 제출, 운영 서버.
+범위 밖: 시범 참여자에게만 여는 설정과 실제 전송 끈 시험 모드(10장 1절 5), 목 · 금 휴무 주의 예외 일정(10장 2절), 넘친 줄의 축약안 · 이어지는 쪽(10장 5절 6), 공동 담당 과제의 사람별 AX 과제 범위.
+사람이 할 일: 서버 PC 관리 콘솔 「주간보고 취합」에서 등록 양식 이름 · 올린 때가 최근 보고와 같은지 보고, 과제 하나로 [시험 출력] 해 PowerPoint 에서 자리를 확인한다.
+「양식에 없음」 · 「이름이 조금 다름」 과제를 정리하고 AX 과제를 잇는다. 다음 행동: 시범 2주(계획안 10장 6절).
+
 ## Platform 4.69.0 · 첫 화면 일정 판 · 축약 달력 · 너비별 코파일럿 단추 · Claude Code · a8b57a7(#154) 위 · claude/platform-4690-home-calendar
 
 전 분야 통합 상세실행계획안의 UX-01. [ADR 070](adr/070-width-contract-home-calendar.md). 새 화면 `components/HomeSchedule.tsx`(일정 판 · 축약 달력 · 고른 날 목록),

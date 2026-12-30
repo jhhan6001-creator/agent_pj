@@ -235,6 +235,35 @@ def fill_box(frame: Any, items: list[dict[str, Any]], key: str, empty: str = "(�
     return count
 
 
+def _style(p: Any) -> dict[str, Any]:
+    """문단 첫 글자 모양 (글꼴 · 크기 pt · 굵기 · 글머리 기호 여부). 정해지지 않은 값은 비운다."""
+    run = next(iter(p.runs), None)
+    font = run.font if run is not None else None
+    size = font.size.pt if font is not None and font.size is not None else None
+    return {"font": (font.name or "") if font is not None else "", "size_pt": size,
+            "bold": bool(font.bold) if font is not None and font.bold is not None else False,
+            "bullet": p._p.find(f"{A}pPr/{A}buChar") is not None, "text": p.text[:60]}
+
+
+def box_styles(path: Path) -> dict[str, Any]:
+    """Engine 4.18.0 시험 출력 점검: 칸마다 첫 머리 줄 · 첫 세부 줄의 모양과 줄 수. 표 방식이면 빈 값."""
+    prs = Presentation(str(path))
+    boxes = find_boxes(prs)
+    if boxes is None:
+        return {}
+    slide = prs.slides[boxes.slide - 1]
+    by_id = {sh.shape_id: sh for sh in slide.shapes}
+    out: dict[str, Any] = {}
+    for role, sid in (("result", boxes.result_id), ("plan", boxes.plan_id)):
+        if sid is None:
+            continue
+        paras = by_id[sid].text_frame.paragraphs
+        head = next((p for p in paras if _is_heading(p)), None)
+        detail = next((p for p in paras if DETAIL.match(p.text)), None)
+        out[role] = {"heading": _style(head) if head is not None else None,
+                     "detail": _style(detail) if detail is not None else None, "lines": len(paras)}
+    return out
+
 def analyze(path: Path) -> dict[str, Any]:
     """양식 점검: 찾은 실적 · 계획 자리, 자리 표시, 주의할 점. 파일을 바꾸지 않는다."""
     prs = Presentation(str(path))

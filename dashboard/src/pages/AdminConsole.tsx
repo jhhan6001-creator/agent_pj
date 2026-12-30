@@ -15,6 +15,7 @@ import MiniBars from "../components/MiniBars";
 import ReferenceVaultPanel from "../components/ReferenceVaultPanel";
 import StatStrip from "../components/StatStrip";
 import ToolchainPanel from "../components/ToolchainPanel";
+import WeeklyCollectPanel from "../components/WeeklyCollectPanel";
 import { Fold, SkeletonRows } from "../components/motion";
 import { SubNav } from "../components/SubNav";
 import { Card, Empty, Soft, Word } from "../components/ui";
@@ -29,7 +30,7 @@ import { ProjectThumb } from "../components/ProjectThumb";
 import { useAccount } from "../hooks/useAccount";
 import { ask } from "../lib/ask";
 
-type Section = "inbox" | "quality" | "monitor" | "providers" | "rag" | "cost" | "access" | "vault" | "toolchain";
+type Section = "inbox" | "quality" | "monitor" | "providers" | "rag" | "cost" | "access" | "weekly" | "vault" | "toolchain";
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 /** 코파일럿 제안 종류: core/proactive_engine.py · core/next_actions.py 가 붙이는 type 그대로 */
 const SUGGESTION_LABEL: Record<string, string> = {
@@ -58,6 +59,8 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects, in
     { id: "cost", label: "API 비용 · 토큰", show: can("view_api_costs") },
     { id: "providers", label: "AI 연결 현황", show: can("manage_users_permissions") },
     { id: "access", label: "팀원 · 권한 설정", show: can("manage_users_permissions") },
+    // Engine 4.18.0 (WR-01, ADR 071): 금요일 취합은 제출본만. 개인 초안은 서버가 보내지 않는다
+    { id: "weekly", label: "주간보고 취합", show: can("manage_users_permissions") },
     // 코어 PR 2: role === lead 와 manage_reference_vault 를 모두 만족할 때만 탭 자체를 렌더한다
     { id: "vault", label: "사내 기준 자료실", locked: true, show: me?.role === "lead" && can("manage_reference_vault") },
     // 코어 PR 3: 공학 툴체인 (팀장 전용, 서버도 role == lead 이중 확인)
@@ -91,6 +94,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects, in
         {cur === "providers" && <ProviderAdmin toast={toast} />}
         {cur === "vault" && <ReferenceVaultPanel toast={toast} />}
         {cur === "toolchain" && <ToolchainPanel toast={toast} />}
+        {cur === "weekly" && <WeeklyCollectPanel toast={toast} />}
         {cur === "access" && <AccessPanel projects={projects} toast={toast} reloadProjects={reloadProjects} testToggle={testToggle} />}
       </div>
     </div>

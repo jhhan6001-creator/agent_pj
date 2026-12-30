@@ -2672,8 +2672,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/api/admin/weekly/template", dependencies=[Depends(need("manage_users_permissions"))])
     async def weekly_template() -> dict[str, Any]:
-        return {"template": _template_public(engine.weekly.template()),
-                "headings": engine.weekly_flow.template_headings()}
+        plan = engine.weekly_flow.template_import()
+        return {"template": _template_public(engine.weekly.template()), "headings": plan["new"], "similar": plan["similar"]}
 
     @app.post("/api/admin/weekly/template", dependencies=[Depends(need("manage_users_permissions"))])
     async def upload_weekly_template(request: Request, file: UploadFile = File(...)) -> dict[str, Any]:
@@ -2690,11 +2690,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.post("/api/admin/weekly/items/from-template", dependencies=[Depends(need("manage_users_permissions"))])
     async def import_weekly_items(request: Request) -> dict[str, Any]:
         """양식의 과제 머리 줄(「기타」 제외)을 보고 과제로 넣는다. 이미 있는 이름은 건너뛴다."""
+        similar = engine.weekly_flow.template_import()["similar"]   # 4.18.0: 비슷한 이름은 넣지 않고 후보로만
         try:
             added = engine.weekly_flow.import_template_items(identity(need("manage_users_permissions")(request)))
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        return {"added": added, "items": engine.weekly.items(include_inactive=True)}
+        return {"added": added, "similar": similar, "items": engine.weekly.items(include_inactive=True)}
 
     @app.post("/api/admin/weekly/draft", dependencies=[Depends(need("manage_users_permissions"))])
     async def make_weekly_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -2707,6 +2708,38 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         return {k: draft[k] for k in ("week", "version", "filename", "created_at", "result")}
+
+    # ---------------------------------------------------------------- Engine 4.18.0 · 금요일 취합 화면 · 양식 시험 출력 (ADR 071)
+    @app.get("/api/admin/weekly/board", dependencies=[Depends(need("manage_users_permissions"))])
+    async def weekly_board(week: str = "") -> dict[str, Any]:
+        """팀장 웹 「주간보고 취합」: 준비 점검 · 양식 대조 · 제출 현황 · 제출본 취합 미리보기 · 초안 뒤 바뀐 줄. 개인 초안은 읽지 않는다."""
+        from .weekly_collect import board
+
+        return board(engine.weekly_flow, _report_week(week))
+
+    @app.post("/api/admin/weekly/template/trial", dependencies=[Depends(need("manage_users_permissions"))])
+    async def weekly_template_trial(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """원본 양식 복사본에 과제 하나만 시험 줄로 넣는다. 팀 초안 판본으로 남기지 않는다."""
+        from .weekly_collect import trial
+
+        try:
+            return trial(engine.weekly_flow, str(body.get("item_id") or ""), identity(need("manage_users_permissions")(request)))
+        except KeyError as exc:
+            raise HTTPException(404, "없는 보고 과제입니다.") from exc
+        except LookupError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (RuntimeError, ValueError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.get("/api/admin/weekly/template/trial", dependencies=[Depends(need("manage_users_permissions"))])
+    async def weekly_template_trial_file() -> FileResponse:
+        from .weekly_collect import trial_file, trial_info
+
+        path, info = trial_file(engine.weekly_flow), trial_info(engine.weekly_flow)
+        if path is None or info is None:
+            raise HTTPException(404, "시험 출력이 없습니다.")
+        return FileResponse(str(path), filename=info.get("filename") or "시험출력.pptx",
+                            media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation")
 
     @app.get("/api/admin/weekly/draft", dependencies=[Depends(need("manage_users_permissions"))])
     async def weekly_draft_file(week: str = "") -> FileResponse:
