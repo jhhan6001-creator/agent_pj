@@ -496,11 +496,13 @@ class Doctor:
         return "missing", "Cloudflared 서비스가 설치되지 않음"
 
     @staticmethod
-    def _http_status(url: str, timeout: float = 8.0, headers: Optional[dict] = None) -> tuple[int, str]:
+    def _http_status(
+        url: str, timeout: float = 8.0, headers: Optional[dict] = None, *, max_bytes: int = 300
+    ) -> tuple[int, str]:
         req = urllib.request.Request(url, headers={"User-Agent": "rd-ax-doctor", **(headers or {})})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
-                return r.status, r.read(300).decode("utf-8", "replace")
+                return r.status, r.read(max_bytes).decode("utf-8", "replace")
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read(300).decode("utf-8", "replace") if exc.fp else ""
         except Exception as exc:  # noqa: BLE001
@@ -535,8 +537,8 @@ class Doctor:
             self.add("대시보드 빌드본(dist)", FAIL, "dashboard/dist/index.html 없음",
                      "ZIP 을 새로 받으면 들어 있습니다. 직접 빌드: cd dashboard → npm install → npm run build")
         if health and dist.exists():
-            code, body = self._http_status(f"http://127.0.0.1:{port}/")
-            if code == 200 and "root" in body:
+            code, body = self._http_status(f"http://127.0.0.1:{port}/", max_bytes=64 * 1024)
+            if code == 200 and 'id="root"' in body:
                 self.add("대시보드 화면(8000)", OK, "index.html 응답")
             else:
                 self.add("대시보드 화면(8000)", WARN, f"HTTP {code}", "프로그램을 재시작하세요.")

@@ -84,14 +84,15 @@ def await_stop(port: int) -> None:
     raise RuntimeError("The existing dashboard did not stop within 100 seconds")
 
 
-def await_version(port: int, version: str) -> None:
+def await_version(port: int, version: str, target: str) -> None:
     until = time.monotonic() + 150
     while time.monotonic() < until:
         health = read_health(port)
-        if health.get("status") == "ok" and health.get("env") == "prod" and health.get("version") == version:
+        if (health.get("status") == "ok" and health.get("env") == "prod"
+                and health.get("version") == version and health.get("build") == target):
             return
         time.sleep(3)
-    raise RuntimeError(f"The dashboard did not report production version {version} within 150 seconds")
+    raise RuntimeError(f"The dashboard did not report production version {version} at revision {target[:12]} within 150 seconds")
 
 
 def deploy(check_only: bool = False) -> None:
@@ -138,7 +139,7 @@ def deploy(check_only: bool = False) -> None:
         run(sys.executable, "scripts/migrate_v092.py", timeout=180)
         version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
         run("schtasks.exe", "/Run", "/TN", CORE_TASK)
-        await_version(port, version)
+        await_version(port, version, target)
     except Exception:
         if active and not changed and run("git", "rev-parse", "HEAD") == previous and task()["state"] == "Ready":
             run("schtasks.exe", "/Run", "/TN", CORE_TASK)
