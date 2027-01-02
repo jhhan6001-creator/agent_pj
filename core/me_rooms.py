@@ -185,7 +185,7 @@ class RoomStore:
                 conn.execute(stmt)
             cols = {r[1] for r in conn.execute("PRAGMA table_info(me_rooms)").fetchall()}
             for col, ddl in (("model_route", "TEXT NOT NULL DEFAULT 'mine'"), ("team_consent_at", "TEXT NOT NULL DEFAULT ''")):
-                if col not in cols:  # 단위 06(ADR 084): 방마다 답을 보낼 경로와 팀 경로 동의 시각
+                if col not in cols:  # 단위 06(ADR 085): 방마다 답을 보낼 경로와 팀 경로 동의 시각
                     conn.execute(f"ALTER TABLE me_rooms ADD COLUMN {col} {ddl}")
 
     def _after_purge(self, owner: str, room_id: str) -> None:

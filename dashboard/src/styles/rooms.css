@@ -45,7 +45,7 @@
 .rooms-mem-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.375rem 0; border-bottom: 1px solid rgb(var(--c-line)); }
 .rooms-mem-row[data-off] > span:first-child { color: rgb(var(--c-fg-muted)); }
 .rooms-mem-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-/* 4.84.0 (단위 06): 붙인 자료 · 참조한 자료 · 경로 · 복구 */
+/* 4.85.0 (단위 06): 붙인 자료 · 참조한 자료 · 경로 · 복구 */
 .rooms-drop { position: relative; display: grid; gap: 0.5rem; }
 .rooms-drop[data-over] { outline: 2px dashed rgb(var(--c-line-strong)); outline-offset: 4px; border-radius: 0.5rem; }
 .rooms-drop-hint { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 600; color: rgb(var(--c-fg-strong)); background: rgb(var(--c-surface) / 0.85); pointer-events: none; }

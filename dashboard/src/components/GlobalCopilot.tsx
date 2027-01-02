@@ -1094,12 +1094,12 @@ export default function GlobalCopilot({
           aria-label="코파일럿에게 보낼 말"
         />
         {sending ? (
-          <button type="button" onClick={stop} className={`btn-icon-metal ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="응답 중지">
+          <button type="button" onClick={stop} className={`btn-icon-metal ${mobile ? "h-[44px] w-[44px]" : "h-9 w-9"}`} aria-label="응답 중지">
             <Square aria-hidden className="h-3.5 w-3.5 fill-current" />
           </button>
         ) : (
           <button type="button" disabled={uploading || !askText.trim()} onClick={() => void send()}
-            className={`optical-push flex shrink-0 items-center justify-center ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="보내기">
+            className={`optical-push flex shrink-0 items-center justify-center ${mobile ? "h-[44px] w-[44px]" : "h-9 w-9"}`} aria-label="보내기">
             <Send className="h-4 w-4" />
           </button>
         )}

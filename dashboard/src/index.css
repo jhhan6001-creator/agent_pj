@@ -651,7 +651,8 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
 .page-tab-bar { position: absolute; left: 0; bottom: 0; width: 100px; height: 2px; transform-origin: 0 0; border-radius: var(--radius-mark); background: rgb(var(--c-accent-line)); pointer-events: none; }
 .page-tab-bar[data-slide="true"] { transition: transform var(--dur-tab) var(--ease-in-out); }
 @media (forced-colors: active) { .page-tab-bar { background: Highlight; } }
-@media (max-width: 767px) { .page-tab { min-height: 44px; padding-block: 12px; } }
+/* 4.84.0 (ADR 084): 「회로」 · 「설계함」처럼 이름이 짧은 탭도 누르는 자리는 44px. 밑줄은 글자만큼이 아니라 탭만큼 그어진다 */
+@media (max-width: 767px) { .page-tab { flex: none; min-height: 44px; min-width: 44px; justify-content: center; padding-block: 12px; } }
 
 /* 4.29.0 변경 이력: 얼굴 자리(2.1333rem) 가운데를 지나는 세로선. 마지막 줄에서 끝난다 */
 .change-line > li:not(:last-child)::before { content: ""; position: absolute; left: 1.0333rem; top: 0; bottom: 0; width: 1px; background: rgb(var(--c-line)); }

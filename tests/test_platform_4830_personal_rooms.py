@@ -282,7 +282,7 @@ def test_api_general_question_answers_without_project_context(settings):
     engine = make_engine(settings)
     app = create_app(engine)
     with TestClient(app) as c:
-        calls = use_personal(engine, app)  # 4.84.0(단위 06): 개인방 기본 경로는 내 연결
+        calls = use_personal(engine, app)  # 4.85.0(단위 06): 개인방 기본 경로는 내 연결
         r = c.post("/api/me/rooms", json={"text": "에자일 뜻이 뭐야?"}, headers={**KIM_H, "X-Request-Id": "rq_agile_00001"}).json()
         rid, tid = r["room"]["room_id"], r["assistant"]["turn_id"]
         t = wait_done(c, rid, tid, KIM_H)
@@ -366,7 +366,7 @@ def test_api_no_model_keeps_question_with_recovery(settings):
         engine.llm = None
         r = c.post("/api/me/rooms", json={"text": "모델 없이"}, headers=KIM_H).json()
         t = wait_done(c, r["room"]["room_id"], r["assistant"]["turn_id"], KIM_H)
-        # 4.84.0(단위 06): 기본 경로는 내 연결. 연결이 없으면 팀 경로로 넘기지 않고 복구 행동을 남긴다
+        # 4.85.0(단위 06): 기본 경로는 내 연결. 연결이 없으면 팀 경로로 넘기지 않고 복구 행동을 남긴다
         assert t["status"] == "error" and t["reason"] in ("no_pc", "no_connect", "not_eligible") and "질문은 남아" in t["recovery"]
         assert not [x for x in (engine.llm.calls if engine.llm else []) if x.get("kind") == "stream"]
         room = c.get(f"/api/me/rooms/{r['room']['room_id']}", headers=KIM_H).json()

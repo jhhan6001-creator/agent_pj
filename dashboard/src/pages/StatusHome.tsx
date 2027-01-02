@@ -25,6 +25,7 @@ import {
   api, dayWord, fmtClock, fmtAgo, type AgentTelemetry, type BnList, type BusEvent, type ExecEvent, type PendingAction, type Project, type ProjectSegments, type Pulse8,
 } from "../api/client";
 import ActionRadarWidget from "../components/ActionRadarWidget";
+import CardBoundary from "../components/CardBoundary";
 import BottleneckModal from "../components/BottleneckModal";
 import AgentTelemetryPanel from "../components/AgentTelemetryPanel";
 import InspectorDrawer, { readInspect, writeInspect, type InspectKey } from "../components/InspectorDrawer";
@@ -38,6 +39,7 @@ import { Empty, PageHeader, Word, clean } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useProjects } from "../context/ProjectsContext";
 import { useIsMobile } from "../hooks/useIsMobile";
+import usePoll from "../hooks/usePoll";
 import MobileStatusHome, { type MobileHomeView } from "../components/MobileStatusHome";
 import { AnimatedNumber, SkeletonRows } from "../components/motion";
 import { StatusMark, TrackLabel } from "../components/Glyphs";
@@ -211,8 +213,13 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
     setLost(why);
     if (got.some((r) => r.status === "fulfilled")) setUpdatedAt(new Date());
   }, [can, mobile]);
-  useEffect(() => { void load(); }, [load, tick]);
-  useEffect(() => { const t = window.setInterval(load, 30000); return () => window.clearInterval(t); }, [load]);
+  // 4.84.0 (ADR 084): 팀 자료는 팀 화면이나 옆 창이 열려 있을 때만 읽는다. 내 업무 데스크는 자기 자료를 따로 읽는다
+  const onDesk = homeTab === "desk" && (!mobile || mobileView === "today");
+  const teamShown = !onDesk || !!inspect;
+  useEffect(() => { if (teamShown) void load(); }, [load, tick, teamShown]);
+  usePoll(load, 30000, teamShown);
+  const [deskAt, setDeskAt] = useState<Date | null>(null);
+  const deskRead = useCallback(() => setDeskAt(new Date()), []);
 
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
@@ -225,8 +232,10 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   // 4.14.0 10.2 「Announce … stale data」: 마지막 갱신이 90초 넘게 지나면 지연 칩
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNowMs(Date.now()), 30000); return () => window.clearInterval(t); }, []);
-  const staleMin = updatedAt && nowMs - updatedAt.getTime() > 90000 ? Math.max(2, Math.round((nowMs - updatedAt.getTime()) / 60000)) : 0;
-  const stamp = fmtClock(updatedAt, true);
+  const readAt = onDesk ? deskAt : updatedAt;
+  const staleMin = readAt && nowMs - readAt.getTime() > 90000 ? Math.max(2, Math.round((nowMs - readAt.getTime()) / 60000)) : 0;
+  const stamp = fmtClock(readAt, true);
+  const every = `${onDesk ? "1분" : "30초"}마다, 실행의 시작 · 끝과 승인 대기는 알림이 오면 바로 갱신`;
   const segOf = (pid: string) => segments.find((s) => s.project_id === pid);
   // 4.19.0: 진행 중 과제가 없는 새 사용자에게만 시작 안내를 위에 펼친다. 목록을 다 불러오기 전에는 판단하지 않는다
   const [layout] = useDeskLayout();
@@ -249,10 +258,10 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
   const modals = (
     <>
-      <InspectorDrawer inspect={inspect} onClose={() => setInspect(null)} projects={projects} segments={segments}
+      <CardBoundary name="옆 창" k={inspect ?? ""}><InspectorDrawer inspect={inspect} onClose={() => setInspect(null)} projects={projects} segments={segments}
         pending={pending} telemetry={telemetry} progress={progress} toast={toast} bottlenecks={bn} lost={lost}
         reload={() => Promise.all([reload(), load()])}
-        onOpen={(id) => { setInspect(null); onOpen(id); }} onPromote={(id) => setPromoteId(id)} />
+        onOpen={(id) => { setInspect(null); onOpen(id); }} onPromote={(id) => setPromoteId(id)} /></CardBoundary>
       {promoteId && <PromoteModal projectId={promoteId} onClose={() => setPromoteId("")} toast={toast}
         onDone={() => { reload(); load(); setInspect(null); }} />}
       {bnModal && <BottleneckModal projects={projects} toast={toast} onClose={() => setBnModal(false)}
@@ -299,7 +308,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           <h1 className="page-t"><Scramble text="현황 홈" onHover /></h1>
           {homeTabs}
           {staleMin >= 2 ? <span className="chip" data-tone="warn" role="status">갱신 지연 · {staleMin}분 전</span>
-            : <span className="text-t5 text-fg-muted" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp ? <Scramble text={stamp.slice(0, 5)} onMount={false} /> : "확인 중"}</time> 갱신</span>}
+            : <span className="text-t5 text-fg-muted" title={every}><time className="num">{stamp ? <Scramble text={stamp.slice(0, 5)} onMount={false} /> : "확인 중"}</time> 갱신</span>}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {can("report_bottlenecks") && <button className="btn-ghost" onClick={() => setBnModal(true)}><IconBottleneck className="h-4 w-4" />병목·지연 보고</button>}
             {can("create_ideas") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><IconIdea className="h-4 w-4" />새 아이디어방</button>}
@@ -308,7 +317,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         </header>
       ) : <PageHeader padded hideRule title="현황 홈"
         desc={<>과제 · 승인 · 병목 · AI 작업을 한눈에 봅니다.
-          <span className="ml-2 text-t5 text-fg-subtle" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp ?? "확인 중"}</time> 갱신</span></>}
+          <span className="ml-2 text-t5 text-fg-subtle" title={every}><time className="num">{stamp ?? "확인 중"}</time> 갱신</span></>}
         right={<>
           {can("report_bottlenecks") && (
             <button className="btn-ghost" onClick={() => setBnModal(true)}><IconBottleneck className="h-4 w-4" />병목·지연 보고</button>
@@ -326,16 +335,16 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
       {!next && homeTabs}
 
       {homeTab === "desk" ? (<>
-        <MorningDesk tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} />
+        <MorningDesk tick={tick} onRead={deskRead} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} />
         {next && !newcomer && <OnboardingCard collapsed onNewIdea={can("create_ideas") ? () => setNewIdea(true) : undefined} />}
       </>) : (<>
 
       {/* 1.16.0 첫 벤토 줄: 팀 전체 「지금 확인할 항목」 + 나에게 온 「오늘 할 일」(Engine 2.5) */}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <AttentionList items={attention} loaded={!!updatedAt} lost={missing(lost, ["pending", "bn"])} retry={load}
+        <CardBoundary name="지금 확인할 항목"><AttentionList items={attention} loaded={!!updatedAt} lost={missing(lost, ["pending", "bn"])} retry={load}
           onOpen={(id, tab) => { if (tab) requestProjectTab(id, tab); onOpen(id); }} onBottlenecks={() => setInspect("bottlenecks")}
-          criteria={`기준: 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} />
-        <DailyBriefingCard tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} onCaptured={() => { reload(); load(); }} />
+          criteria={`기준: 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} /></CardBoundary>
+        <CardBoundary name="오늘 할 일"><DailyBriefingCard tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} onCaptured={() => { reload(); load(); }} /></CardBoundary>
       </div>
 
       <StatStrip label="팀 현황 수치" items={[
@@ -450,20 +459,20 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
       <div className="grid gap-5 xl:grid-cols-2">
         <div className="panel overflow-hidden">
-          <AgentTelemetryPanel data={telemetry} lost={lost.runs} retry={load} onRow={() => setInspect("agent_runs")} />
+          <CardBoundary name="AI 분석 작업 현황"><AgentTelemetryPanel data={telemetry} lost={lost.runs} retry={load} onRow={() => setInspect("agent_runs")} /></CardBoundary>
         </div>
         <div className="panel overflow-hidden">
-          {can("view_team_pulse") ? <TeamPulseMatrix pulse={pulse} lost={lost.pulse} retry={load} onMember={(m) => setInspect(`member:${m.key}`)} />
+          {can("view_team_pulse") ? <CardBoundary name="팀원 활동"><TeamPulseMatrix pulse={pulse} lost={lost.pulse} retry={load} onMember={(m) => setInspect(`member:${m.key}`)} /></CardBoundary>
             : <Empty art="locked">팀원 활동 보기 권한이 없습니다. 팀장에게 요청하세요.</Empty>}
         </div>
       </div>
 
       <div className="panel overflow-hidden">
-        <LiveOffice execs={execs} projects={projects} tick={tick} onOpen={onOpen} toast={toast} />
+        <CardBoundary name="에이전트 라이브 오피스"><LiveOffice execs={execs} projects={projects} tick={tick} onOpen={onOpen} toast={toast} /></CardBoundary>
       </div>
 
       {can("view_milestones_meetings") && (
-        <ActionRadarWidget projects={projects} tick={tick} toast={toast} />
+        <CardBoundary name="할 일 레이더"><ActionRadarWidget projects={projects} tick={tick} toast={toast} /></CardBoundary>
       )}
 
       {can("run_commands") && (

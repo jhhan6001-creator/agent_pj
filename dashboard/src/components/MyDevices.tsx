@@ -3,7 +3,7 @@
 //  - 대기열: 모든 내 기기가 꺼져 있으면 요청을 보관했다가 기기가 켜지면 처리한다(서버 메모리, 기본 30분).
 //  - 팀 엔진 수동 실행: 본인이 직접 누를 때만 30분 동안 팀 비용으로 돈다. 팀원별 하루 횟수 한도.
 //  - 본인 기기끼리만: 다른 사람의 기기 · 계정으로는 보내지 않는다(서버가 판정).
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { IconDevice, IconTeam } from "./icons/AxIcons";
 import { Fold } from "./motion";
@@ -13,6 +13,7 @@ import { LoadFail } from "./LoadState";
 import { Dots, Word } from "./ui";
 import { api, fmtClock, AUTO_ROUTE, fmtAgo, type ConnectStatus } from "../api/client";
 import useLoad from "../hooks/useLoad";
+import usePoll from "../hooks/usePoll";
 import { ask } from "../lib/ask";
 
 type Device = ConnectStatus["devices"][number];
@@ -37,7 +38,7 @@ export function MyDevicesPanel({ data, mobile, busy, change, toast, add, detail,
   const next = nextDevice(data);
   const { data: queue, lost, load } = useLoad(() => api.connectQueue());
   const [acting, setActing] = useState("");
-  useEffect(() => { const t = window.setInterval(load, 5000); return () => window.clearInterval(t); }, [load]);
+  usePoll(load, 5000);
 
   const toggleAuto = (on: boolean) => {
     if (on) { change(async () => { await api.routeConnect(AUTO_ROUTE); toast("이제 켜져 있는 내 기기가 요청을 처리합니다.", "ok"); }); return; }

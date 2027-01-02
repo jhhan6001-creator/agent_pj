@@ -50,6 +50,8 @@ def test_required_fields_are_really_in_the_answers(client):
         author=Actor(id="hw_eng", name="HW Eng", role="ai_agent", is_human=False), author_model="mock:m",
         summary=SummaryCard(headline="합성 회로", key_findings=["합성"])))
     base = client.post(f"/api/projects/{pid}/baselines", headers=head, json={"board": "합성 보드", "board_rev": "A판"}).json()["baseline"]["id"]
+    # 펌웨어 만들기는 보드를 먼저 정해야 답한다
+    client.put(f"/api/projects/{pid}/fw/boards", headers=head, json={"board": "합성 보드", "mcu_part": "GD32F310C8T6", "bindings": []}).raise_for_status()
     member = client.engine.ops.team_pulse()["members"][0]["key"]
     calls = re.findall(r'\bload<.*?>\(\s*(`[^`]*`|"[^"]*")((?:,\s*"\w+")*)', read("api/client.ts"))
     assert len(calls) >= 55
@@ -61,6 +63,7 @@ def test_required_fields_are_really_in_the_answers(client):
         path = path.replace("/baselines/${enc(id)}", f"/baselines/{base}")
         path = path.replace("?${p}", "").replace("?${p.toString()}", "").replace("${days}", "7").replace("${hours}", "24").replace("${limit}", "20")
         path = re.sub(r"\$\{(sync|includeDone|probe [^}]*)\}", "false", path)
+        path = path.replace("?board=${enc(board)}", "?board=%ED%95%A9%EC%84%B1%20%EB%B3%B4%EB%93%9C")
         path = re.sub(r"=\$\{[^}]*\}", "=", path)  # 거르기 값은 비운다
         if "${" in path:
             skipped.append(path)
@@ -73,8 +76,8 @@ def test_required_fields_are_really_in_the_answers(client):
             assert not missing, f"{path}: {missing}"
         else:
             assert isinstance(answer, list), path
-    # 문서 조각 · 설계함 한 쌍 · 확정한 계획 판본: 자료를 만들어야 부를 수 있다(각 기능 시험이 본다)
-    assert len(skipped) == 3, skipped
+    # 문서 조각 · 설계함 한 쌍 · 도면 레이어 역할 · 확정한 계획 판본: 자료를 만들어야 부를 수 있다(각 기능 시험이 본다)
+    assert len(skipped) == 4, skipped
 
 
 @pytest.fixture
