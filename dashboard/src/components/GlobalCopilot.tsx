@@ -11,6 +11,9 @@ import HideMenu from "./assistant/HideMenu";
 //  · 화면 · 탭이 바뀌면 결정론 목록(L2)을 즉시 보여 주고, 개인 PC 경량 추론(L3)이 끝나 WS 로 오면 같은 화면일 때만 제자리 승격한다
 //  · 확신도 0.75 이상이고 입력 중이 아닐 때만 말풍선 + [바로 실행] (7초 뒤 사라짐, 포커스를 가져가지 않음). 0.5~0.75 는 배지만
 //  · 드로어 상단 「📌 내 관심·지시사항」에서 상시 지시를 추가 · 끄기 · 삭제한다. 내부 계산 값은 화면에 쓰지 않는다 (한국어 배지만)
+// Platform 4.80.0 (5.0 작업 단위 11, ADR 080) 오른쪽 자리의 두 갈래: 「AX 코파일럿」 · 「내 작업 · 내 답 필요 N」
+//  · 갈래를 바꿔도 대화 · 초안은 그대로다(대화 부분을 숨길 뿐 지우지 않는다). 패널을 닫아도 접힌 단추 옆에 「내 작업」이 남는다
+//  · 작업이 끝나도 패널을 스스로 열지 않는다(8.3). 대화 안의 작업 줄도 작업함과 같은 말(jobWord)을 쓴다
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArrowDown, Check, PanelRightClose, PanelRightOpen, Send, Square, Trash2 } from "lucide-react";
@@ -45,6 +48,11 @@ import { openMobileAiComposer } from "./MobileAiCommandSheet";
 import { markAccepted, resultLine } from "../lib/aiActivity";
 import { GENERAL, useConversations } from "../hooks/useConversations";
 import { useFollowTail } from "../hooks/useFollowTail";
+import MyWorkPanel from "./MyWorkPanel";
+import { SegTabs } from "./SegTabs";
+import { useUiPrefs } from "../hooks/useUiPrefs";
+import { groupMyWork, jobWord, workBadge } from "../lib/myWork";
+import { setPanelTab, usePanelTab } from "../lib/copilotBus";
 import { chatToFront, currentProjectView, flashHighlight, onCopilotAsk, onOpenCopilot, onProactiveUpdate, openAiConnection, publishCopilotStatus, requestProjectTab, useRightSlot, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
 import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry";
 import { ask, askEither, askValue } from "../lib/ask";
@@ -142,6 +150,13 @@ export default function GlobalCopilot({
   const canRun = can("run_commands");
 
   const [open, setOpen] = useState(false);
+  // 4.80.0: 오른쪽 자리의 갈래(대화 · 내 작업)와 그 건수. 건수는 닫혀 있을 때도 접힌 단추 옆에 보인다
+  const tab = usePanelTab();
+  const myJobs = useBgJobs();
+  const work = groupMyWork(myJobs).counts;
+  const workWord = workBadge(work);
+  const { prefs: uiPrefs } = useUiPrefs();
+  const sceneShown = route.page === "office" || (route.page === "home" && !mobile && !uiPrefs.office_collapsed);
   // 4.13.0 M-04: 단축키로 열면 즉시(움직임 없음), 버튼 · 말풍선으로 열면 버튼 쪽에서 커진다
   const [openedBy, setOpenedBy] = useState<"key" | "click">("key");
   const [docked, setDocked] = useState(() => { try { return localStorage.getItem(DOCK_KEY) === "1"; } catch { return false; } });
@@ -282,7 +297,7 @@ export default function GlobalCopilot({
         if (other) return;
         setTeaser(false);
         // 이미 열려 있으면 초안과 선택 범위를 그대로 두고 초점만 옮긴다
-        flushSync(() => { chatToFront(); if (!openRef.current) { setOpenedBy("key"); setOpen(true); } });
+        flushSync(() => { chatToFront(); setPanelTab("chat"); if (!openRef.current) { setOpenedBy("key"); setOpen(true); } });
         inputRef.current?.focus({ preventScroll: true });
       }
     };
@@ -630,6 +645,7 @@ export default function GlobalCopilot({
   useEffect(() => onCopilotAsk((d) => {
     setTeaser(false);
     chatToFront();
+    setPanelTab("chat"); // 문장을 넘겨받으면 대화 갈래로
     if (!openRef.current) setOpenedBy("click");
     setOpen(true);
     if (d.send && !sendingRef.current) { void sendRef.current(d.prompt); return; }
@@ -825,7 +841,10 @@ export default function GlobalCopilot({
           )}
           <CloseButton onClick={() => setOpen(false)} label="코파일럿 닫기" title="닫기 (Esc)" className="" />
         </div>
-        <div className="cop-sub">
+        <SegTabs label="오른쪽 패널" size="sm" grow value={tab} onChange={setPanelTab} className="mt-1.5"
+          items={[{ id: "chat", label: "AX 코파일럿" },
+            { id: "work", label: "내 작업", badge: workWord ? <span className="num text-fg-muted" aria-label={workWord}>{workWord}</span> : undefined }]} />
+        <div className={`cop-sub ${tab === "work" ? "hidden" : ""}`}>
           <span title={mobile ? "현재 화면을 보고 답합니다" : "현재 화면을 보고 답합니다 · Ctrl/⌘+K"}>{context}</span>
           {/* 4.2.0 상시 관심 지시. 설정에 가까운 일이라 대화 안이 아니라 머리에서 펼친다 (켜진 건수만) */}
           <button type="button" className="btn-quiet" onClick={() => setDirOpen((v) => !v)} aria-expanded={dirOpen} aria-controls="cop-directives">
@@ -835,6 +854,13 @@ export default function GlobalCopilot({
           )}
         </div>
       </div>
+      {tab === "work" && (
+        <MyWorkPanel projectId={projectId} nameOf={(pid) => nameOf(pid)} onOpen={onOpenProject} onOffice={() => { onGo({ page: "office" }); if (mobile || drawer) setOpen(false); }}
+          sceneShown={sceneShown} mobile={mobile} toast={toast} afterOpen={mobile || drawer ? () => setOpen(false) : undefined}
+          bounded={!mobile && !isDocked && !drawer} />
+      )}
+      {/* 4.80.0: 「내 작업」을 보는 동안에도 대화 · 초안 · 스크롤은 그대로 둔다(숨기기만) */}
+      <div className={tab === "work" ? "hidden" : "contents"}>
       <Fold open={dirOpen} id="cop-directives" lazy>
         <div className="cop-dirs" data-copilot-directives>
           <p>「방수 칫솔 기구 건 우선 알려줘」처럼 적어 두면 관련 제안을 먼저 보여 드립니다. 대화에서 「앞으로 ~ 알려줘」라고 말해도 됩니다.</p>
@@ -1079,6 +1105,7 @@ export default function GlobalCopilot({
         )}
       </div>
       </div>
+      </div>
     </div>
   );
 
@@ -1105,7 +1132,15 @@ export default function GlobalCopilot({
                 <CloseButton onClick={hideTeaser} label="말풍선 닫기" className="" />
               </div>
             )}
-            <button type="button" ref={launchRef} data-copilot-open data-attention={needsAttention || undefined} data-compact={compact || undefined} onPointerMove={eyeFollow} onPointerLeave={eyeRest} onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) chatToFront(); else { chatToFront(); setOpen((v) => !v); } }}
+            {/* 4.80.0: 패널을 닫아도 「내 작업」 진입점이 남는다. 볼 것이 있을 때만(내 답 필요 · 진행 중 · 새 결과) */}
+            {workWord && !(open && tab === "work" && !yielded) && (
+              <button type="button" data-my-work-open onClick={() => { hideTeaser(); setPanelTab("work"); chatToFront(); setOpenedBy("click"); setOpen(true); }}
+                aria-label={named("내 작업 열기", workWord)}
+                className="glass press flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-t5 font-semibold text-fg-strong">
+                내 작업<span className={`num ${work.needMe ? "text-accent" : "text-fg-muted"}`}>{workWord}</span>
+              </button>
+            )}
+            <button type="button" ref={launchRef} data-copilot-open data-attention={needsAttention || undefined} data-compact={compact || undefined} onPointerMove={eyeFollow} onPointerLeave={eyeRest} onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) { chatToFront(); setPanelTab("chat"); } else if (open && tab === "work") setPanelTab("chat"); else { chatToFront(); setPanelTab("chat"); setOpen((v) => !v); } }}
               aria-label={named("AX 코파일럿 열기 (Ctrl/⌘+K)", badgeCount > 0 && `제안 ${badgeCount}건`, answers > 0 && `새 답변 ${answers}건`)} aria-expanded={open && !yielded}
               className="glass optical-orb copilot-launch press group relative flex items-center justify-center gap-2 rounded-full border border-line px-3 text-accent-strong xl:px-4">
               {/* 4.50.0: 마우스를 올리면 조리개가 손끝 쪽으로 최대 3px 다가간다(장식. 정밀 포인터에서만, 움직임 줄이기면 그대로) */}
@@ -1131,7 +1166,7 @@ function JobRow({ j, onOpen }: { j: CopilotJob; onOpen?: () => void }) {
     <button type="button" className="cop-job" disabled={!onOpen} onClick={onOpen}>
       {st === "done" ? <ResultArt art={artOfKind(live?.kind)} arrive={justArrived(j.job_id)} className="fx-row" /> : <EngineGlyph size={28} />}
       <span><b>{j.title}</b>{live?.message && st !== "running" && <small>{resultLine(live)}</small>}</span>
-      {st === "running" ? <Word tone="run" shape="run">진행 중</Word> : st === "failed" ? <Word tone="danger" shape="stop">실패</Word> : <Word tone="accent" shape="ok">끝남</Word>}
+      {live ? (() => { const w = jobWord(live); return <Word tone={w.tone} shape={w.shape}>{w.text}</Word>; })() : <Word tone="run" shape="run">진행 중</Word>}
       {onOpen && <IconNext className="h-4 w-4" />}
       {st === "running" && <span className="light-sweep absolute inset-x-0 bottom-0" data-source={live?.source === "personal" ? "personal" : "engine"} data-state="run" aria-hidden />}
     </button>

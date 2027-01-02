@@ -9,7 +9,9 @@ import CardBoundary from "./components/CardBoundary";
 import { useTeamNowFeed } from "./lib/teamNow";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { useSessionExpired } from "./lib/apiClient";
-import { feedBgJob } from "./lib/bgJobs";
+import { feedBgJob, setBgJobs } from "./lib/bgJobs";
+import { clearExecs, feedExec } from "./lib/liveExecs";
+import { reloadMyJobs } from "./lib/myWork";
 import { emitProactiveUpdate } from "./lib/copilotBus";
 import { api, useEventStream, type BusEvent, type ExecEvent, type Health, type Project } from "./api/client";
 import AppShell, { hashToRoute, routeToHash, type Route } from "./layouts/AppShell";
@@ -171,7 +173,7 @@ export default function App() {
       return;
     }
     if (e.type === "permissions") reloadAuth();
-    if (e.type === "execution") setExecs((x) => [...x.slice(-199), e as unknown as ExecEvent]);
+    if (e.type === "execution") { setExecs((x) => [...x.slice(-199), e as unknown as ExecEvent]); feedExec(e as unknown as ExecEvent); }
     if (e.type === "progress" || e.type === "result" || e.type === "audit" || e.type === "bottleneck") {
       setProgress((p) => [...p.slice(-199), { ...e, created_at: e.created_at || new Date().toISOString() }]);
     }
@@ -202,12 +204,14 @@ export default function App() {
   }, () => {
     api.health().then(setHealth).catch(() => undefined);
     bump();
+    void reloadMyJobs(); // 4.80.0: 끊긴 동안 끝난 작업도 어느 화면에서든 작업함 · 오른쪽 「내 작업」에 보인다
   });
 
   // v0.91: 폰 화면을 다시 켜거나 다른 앱에서 돌아오면 과제 · AI 작업 · 병목을 소리 없이 다시 불러온다 (세션 만료도 여기서 감지)
   useMobileReconnect(() => {
     api.health().then(setHealth).catch(() => undefined);
     bump();
+    void reloadMyJobs();
     finishStuckAnimations();
   });
 
@@ -259,6 +263,9 @@ export default function App() {
       || (route.page === "calendar" && !can("view_milestones_meetings"))) go({ page: "home" }, true);
   }, [me, route, isLead, can, go, isMobile]);
   useEffect(() => { if (me) { loadProjects(); setTick((t) => t + 1); } }, [me?.role, me?.preview, me?.permissions, loadProjects]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 4.80.0 (5.0 작업 단위 11, ADR 080): 작업함은 홈에서만 읽지 않는다. 계정이 정해지면 어느 화면에서 시작해도 읽는다
+  //  계정이 바뀌면 앞 사람의 작업 줄을 먼저 비운다(ADR 078 · 같은 PC 사용자 전환)
+  useEffect(() => { setBgJobs([]); clearExecs(); if (me?.active) void reloadMyJobs(); }, [me?.email, me?.active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useTeamNowFeed(route.page === "project" ? route.id : "", !!me?.active); // 4.29.0 지금 누가 접속해 무엇을 보는지
 

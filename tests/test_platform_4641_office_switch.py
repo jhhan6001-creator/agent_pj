@@ -13,7 +13,7 @@ def test_choice_is_saved_per_person(tmp_path: Path):
     assert store.get("A@x.kr")["office_lights_off"] is True and store.get("b@x.kr")["office_lights_off"] is False
     assert clean_prefs({"office_lights_off": "yes"})["office_lights_off"] is False
     assert clean_prefs({"preset": "minimal"})["office_lights_off"] is False  # 예전에 저장한 설정
-    assert "putUiPrefs({ preset, office_collapsed, office_lights_off, agents })" in read("hooks/useUiPrefs.ts")
+    assert "putUiPrefs({ preset, office_collapsed, office_lights_off, panel_office_open, agents })" in read("hooks/useUiPrefs.ts")
 
 
 @needs_node

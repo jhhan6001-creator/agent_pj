@@ -111,11 +111,12 @@ def test_every_project_tab_and_desk_card_has_its_own_boundary():
     client = read("api/client.ts")
     assert 'load<WeeklyDraftView>("/api/weekly/me/draft", "items")' in client
     assert 'parts/cases`, "cases", "can")' in client
+    assert '/api/me/jobs?limit=${limit}`, "jobs")' in client  # 답이 비어도 보던 작업 목록을 지우지 않는다
 
 
 def test_capture_rig_answers_the_missing_addresses():
     routes = json.loads((DASH / "scripts/shots/fixtures/core.json").read_text(encoding="utf-8"))["routes"]
-    for url in ("/api/weekly/me/draft", "/api/projects/P-SYN-001/parts/cases"):
+    for url in ("/api/weekly/me/draft", "/api/projects/P-SYN-001/parts/cases", "/api/me/jobs"):
         assert any(re.search(r["path"], url) and r.get("method", "GET") == "GET" for r in routes), url
 
 

@@ -16,7 +16,7 @@ import usePoll from "../hooks/usePoll";
 import { api, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
 import CollabCard from "./CollabCard";
 import { askCopilot, flashHighlight, openCopilot, requestProjectTab, useCopilotStatus } from "../lib/copilotBus";
-import { setBgJobs, useBgJobs } from "../lib/bgJobs";
+import { mergeBgJobs, useBgJobs } from "../lib/bgJobs";
 import BackgroundJobTray from "./BackgroundJobTray";
 import { BorderBeam, OpticalAperture, SpotlightCard } from "./fx";
 import { Disclosure } from "./motion";
@@ -59,7 +59,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   const read = useRef(onRead); read.current = onRead;
   const load = useCallback(() => api.morningDesk()
-    .then((d) => { setDesk(d); setErr(null); setBgJobs(d.jobs); read.current?.(); })
+    .then((d) => { setDesk(d); setErr(null); mergeBgJobs(d.jobs); read.current?.(); })
     .catch((e) => setErr({ text: e.message || "잠시 뒤 다시 불러와 주세요.", denied: e?.status === 403 })), []);
   useEffect(() => { void load(); }, [load, tick]);
   usePoll(load, 60000);
@@ -312,7 +312,8 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   const tray = (
     <div className="relative overflow-hidden rounded-2xl" data-desk="jobs-wrap">
-      <CardBoundary name="AI 작업함"><BackgroundJobTray onOpen={onOpen} /></CardBoundary>
+      {/* 4.80.0 (19.4): PC 는 전체 목록을 오른쪽 「내 작업」이 맡고, 홈은 먼저 볼 한 줄과 바로가기만 */}
+      <CardBoundary name="AI 작업함"><BackgroundJobTray onOpen={onOpen} brief={!mobile} /></CardBoundary>
       {jobsRunning > 0 && <BorderBeam />}
     </div>
   );

@@ -1,10 +1,10 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.82.0 · 웹 화면 반응성 · Claude Code · fe8f0dc(#167) 위 · claude/project-thread-j8e4f5
+## Platform 4.82.0 · 웹 화면 반응성 · Claude Code · 636dd0a(#170) 위 · claude/project-thread-j8e4f5
 
 [ADR 083](adr/083-web-responsiveness.md). 대시보드만 바꿨다. 새 파일 `lib/pageFiles.ts`(미리 받기) · `hooks/usePoll.ts`(정기 조회) · `components/CardBoundary.tsx`(칸 오류).
 바꾼 곳 `App.tsx`(알림에 따른 다시 읽기), `lib/mobileToday.ts`(`refreshScope` · `listMark`), `pages/StatusHome.tsx`(팀 자료는 팀 화면에서만), `MorningDesk` · `ProjectWorkspace` · `PartsAdvisor`(칸 감싸기), 정기 조회 여덟 곳, 단추 크기 CSS.
-4.81.0 · ADR 081 은 #169 와 #170, ADR 082 는 #168 이 쓴다. 버전 파일 · 이력 · `dashboard/dist` 가 겹치므로 나중에 병합하는 쪽이 main 을 받아 다시 빌드한다.
+4.81.0 · ADR 081 은 #170 이 썼다. 열려 있는 #169 도 같은 번호라 다시 매겨야 하고, ADR 082 는 #168 이 쓴다. 버전 파일 · 이력 · `dashboard/dist` 가 겹치므로 나중에 병합하는 쪽이 main 을 받아 다시 빌드한다.
 
 새 화면을 만들 때: 정기 조회는 `usePoll`, 과제 탭과 첫 화면의 칸은 `CardBoundary` 로 감싼다. 첫 화면에 필요 없는 페이지는 `lib/pageFiles.ts` 의 `lazy` 로 만들고 `App.tsx` 의 `FILES` 에 넣는다.
 
@@ -14,6 +14,24 @@
 미검증: 회사 PC 와 실제 휴대폰의 체감, 실제 운영 자료와 통신, 운영 서버.
 범위 밖: 보던 값을 먼저 보여 주는 저장, 알림별로 바뀐 자료만 받기.
 다음 행동: 배포 뒤 회사 PC 에서 새로 고친 다음 일정 · 긴급 · 과제를 처음 눌러 보고, AI 실행 중 팀 현황의 시작 · 끝 표시가 바로 바뀌는지 본다.
+
+## Platform 4.81.0 · 오른쪽 「내 작업」 패널과 축소 오피스 · Claude Code · fe8f0dc(#167) 위 · claude/platform-11-task-panel
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 11(+ U04 · U05 나머지, 27.4 C 위임 범위의 보관 · 중지 · 1회 보완 · 영향 단계 무효화). [ADR 081](adr/081-task-panel-and-mini-office.md).
+2차 병렬(03 · 05 · 09 · 11). 02(#167)가 4.80.0 · ADR 080 으로 먼저 병합되어 그 위로 옮기고 dist 를 다시 빌드했다.
+서버: `BackgroundJobs` 의 `scope` · `stop` · `supplement` · `invalidate_steps` · `basis_changed`, `job_refs` 세 열(이전 보관소는 시작 때 열 추가), `POST /api/me/jobs/{id}/stop`,
+지시 · 코파일럿 위임의 범위(자리 · 대상 · 멈추는 조건), `ui-prefs.panel_office_open`.
+화면: `lib/myWork.ts`(묶음 · 말 · 범위 줄 · 다시 읽기) · `lib/liveExecs.ts` · `components/MyWorkPanel.tsx` · `components/MiniOffice.tsx`, 코파일럿 머리 갈래와 접힌 단추,
+App 의 작업함 다시 읽기(계정 · 재연결 · 휴대폰 복귀) · 계정 전환 때 비우기, PC 홈 작업함 한 줄(brief), 데스크 작업은 합치기(mergeBgJobs).
+
+자동: `tests/test_platform_task_panel_11.py` 12건(범위 정리 · C 는 빈 칸이면 거절 · 재시작 뒤 범위 · 4.79.0 보관소 열 추가 · 본인만 중지 · 중지 뒤 늦은 결과 무시 · 보완 한 번 ·
+기준 변경은 적은 단계만, 결과 유지 · 중단 작업은 그대로 · 권한 회수 과제 숨김 · 중지 주소: 남 · 못 멈춤 409 · 멈춘 뒤 중단 · 늦은 결과 · 없는 작업 · 코파일럿 위임의 자리 ·
+축소 오피스 처음 접힘 · 화면 묶음 · 말 · 범위 카드 · 움직이는 에이전트 고르기 · 접힌 줄 · 연결 확인), `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`.
+전체 pytest 는 `watchdog`(worker/requirements.txt, 이 작업에서 설치 허락 범위 밖)이 필요한 20개 파일을 빼고 돌렸다. 결과는 PR 본문에 적는다.
+
+미검증: 실제 브라우저의 고정 · 서랍 · 카드 · 휴대폰 시트에서 갈래 전환과 초점 이동, 작업 중지 단추로 실제 엔진 실행이 멈추는지(가상 엔진만 확인), 축소 오피스 얼굴 그림의 실제 표시, 운영 서버.
+범위 밖: 자율 작업(C) 실행기와 실제 판 변경 감지 연결(작업 단위 10), 반복 예정 작업 묶음(15), 「내일 다시」 기준 통일(U04 의 휴대폰 미루기), 왼쪽 메뉴 · AppShell 변경.
+다음 행동: 배포 뒤 과제에 지시를 보내고 다른 화면으로 옮겨 오른쪽 「내 작업」에 진행 중 한 줄이 남는지, 패널을 닫았다 열어도 같은지, 「작업 중지」를 두 번 눌러 실행 이력에 중단이 남는지 본다.
 
 ## Platform 4.80.0 · 공통 과제 현황 조회 · Claude Code · b0fb101(#166) 위 · claude/platform-project-status
 

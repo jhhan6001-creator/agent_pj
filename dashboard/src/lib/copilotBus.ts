@@ -163,3 +163,25 @@ export const chatToFront = () => { if (slot.front !== "chat") setSlot({ ...slot,
 export function useRightSlot(): RightSlot {
   return useSyncExternalStore((f) => { slotSubs.add(f); return () => { slotSubs.delete(f); }; }, () => slot);
 }
+
+// ---------------------------------------------------------------- 4.80.0 오른쪽 패널의 두 갈래 (5.0 작업 단위 11, ADR 080)
+//  · 「AX 코파일럿」과 「내 작업」이 한 자리를 나눠 쓴다. 고른 갈래는 이 탭에만 남는다(계정을 바꾸면 rdax.* 탭 저장값이 지워진다)
+//  · 갈래를 바꾸거나 패널을 닫아도 대화 · 작업은 그대로다. 작업을 멈추는 것은 「작업 중지」뿐이다
+export type PanelTab = "chat" | "work";
+const TAB_KEY = "rdax.panelTab";
+let panelTab: PanelTab = (() => { try { return sessionStorage.getItem(TAB_KEY) === "work" ? "work" : "chat"; } catch { return "chat"; } })();
+const tabSubs = new Set<() => void>();
+export function setPanelTab(t: PanelTab): void {
+  if (t === panelTab) return;
+  panelTab = t;
+  try { sessionStorage.setItem(TAB_KEY, t); } catch { /* ignore */ }
+  tabSubs.forEach((f) => f());
+}
+export function usePanelTab(): PanelTab {
+  return useSyncExternalStore((f) => { tabSubs.add(f); return () => { tabSubs.delete(f); }; }, () => panelTab, () => "chat" as PanelTab);
+}
+/** 오른쪽 패널을 「내 작업」으로 연다(홈 작업함 · 접힌 단추) */
+export function openMyWork(): void {
+  setPanelTab("work");
+  openCopilot();
+}
