@@ -268,3 +268,24 @@ def test_store_requires_idea_table_columns(tmp_path):
     ShareStore(db, tmp_path / "stage")
     cols = {r[1] for r in sqlite3.connect(db).execute("PRAGMA table_info(idea_notes)")}
     assert {"snapshot_id", "parent_note_id", "withdrawn_at"} <= cols
+
+
+def test_only_live_idea_rooms_receive(world):
+    c, p1, engine = world["c"], world["p1"], world["engine"]
+    with sqlite3.connect(engine.settings.db_path) as db:
+        db.execute("UPDATE projects SET lifecycle_stage='ACTIVE' WHERE project_id=?", (p1,))
+    r = c.post("/api/me/handoffs/preview", json=body(world), headers=KIM_H)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "not_idea_room"
+
+
+def test_screens_offer_share_and_show_snapshot_marks():
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "dashboard" / "src"
+    page = (src / "pages" / "MyRoomsPage.tsx").read_text(encoding="utf-8")
+    sheet = (src / "components" / "ShareSheet.tsx").read_text(encoding="utf-8")
+    idea = (src / "components" / "IdeaRoomPanel.tsx").read_text(encoding="utf-8")
+    assert "팀에 제안" in page and "ShareSheet" in page and "meShare.withdraw" in page
+    assert "받는 화면 미리보기" in sheet and "가릴 곳" in sheet and "팀 학습 자료로 써도 됩니다(기본 꺼짐)" in sheet
+    assert "localStorage" not in sheet  # 사본 · 고른 문장을 브라우저에 두지 않는다
+    assert "제안자가 제공한 발췌본" in idea and "제안자가 철회" in idea

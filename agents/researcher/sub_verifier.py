@@ -5,7 +5,7 @@
 2. 수치 대조: 요약 수치(quantitative_data)의 숫자가 원문 발췌에 실제로 있는지 확인. 없으면 등급 한 단계 강등.
 3. 등급 태깅:
    - A: 동료심사 논문(PMID/DOI/학술 도메인), 제조사 공식 데이터시트, 공식 규제 문서
-   - B: 등록/공개 특허, 제조사 App Note, 사내 검증 리포트(지식창고)
+   - B: 심사 전 논문(arXiv 등), 초록 없이 제목만 확인한 논문, FDA 이상사례 신고 건수, 등록/공개 특허, 제조사 App Note, 사내 검증 리포트(지식창고)
    - C: 일반 웹기사, 2차 인용, 추정치 (리뷰어 주의)
 """
 from __future__ import annotations
@@ -27,6 +27,8 @@ def _numbers(text: str) -> set[str]:
 
 def base_grade(src: Source) -> str:
     title = (src.title + " " + src.ref).lower()
+    if src.capped:
+        return "B"
     if src.source_type == "paper":
         return "A"
     if src.source_type == "datasheet":
@@ -78,7 +80,7 @@ def verify(claims: list[tuple[str, Any]], pool: list[Source]) -> list[dict[str, 
             rows.append(row)
             continue
         grade = base_grade(src)
-        notes = []
+        notes = [src.note] if src.note else []
         nums = _numbers(c.quantitative_data)
         if nums:
             have = _numbers((c.source_excerpt or "") + " " + src.excerpt + " " + src.title)
