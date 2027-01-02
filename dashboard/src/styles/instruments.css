@@ -1471,6 +1471,12 @@ small[data-tuck] { display: none; }
 .goal-clash { display: grid; gap: 0.6rem; padding: 0.8rem 1rem; border: 1px solid rgb(var(--c-warn-icon) / 0.5); border-radius: var(--radius-control); background-color: rgb(var(--c-warn-tint)); font-size: 0.9333rem; }
 .goal-clash > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; }
 .goal-clash .facts { flex: 1 1 20rem; }
+/* 4.86.0 동시 수정 세 값(ADR 086): 헌장 · 기획 문단 · 기준판 작업안이 같은 판을 쓴다 */
+.edit-clash { grid-column: 1 / -1; display: grid; gap: 0.6rem; padding: 0.8rem 1rem; border: 1px solid rgb(var(--c-warn-icon) / 0.5); border-radius: var(--radius-control); background-color: rgb(var(--c-warn-tint)); font-size: 0.9333rem; }
+.edit-clash-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; }
+.edit-clash-name { flex: 1 0 100%; font-weight: 600; }
+.edit-clash .facts { flex: 1 1 22rem; }
+.edit-draft-note { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; font-size: 0.9333rem; color: rgb(var(--c-fg-secondary)); }
 @container goal (max-width: 30rem) {
   .goal-kpis > div { grid-template-columns: minmax(0, 1fr) 5.5rem auto; gap: 0.35rem; margin-bottom: 0.9rem; }
   .goal-kpis > div > :first-child { grid-column: 1 / -1; }

@@ -177,6 +177,26 @@ class PlanConflict(Exception):
         self.current = current or {}
 
 
+class PlanEditConflict(PlanConflict):
+    """4.86.0 (ADR 086): 문단(칸) 단위 세 값 대조의 충돌. code: edit_conflict · target_gone. conflicts 는 세 값 목록."""
+
+    def __init__(self, code: str, message: str, conflicts: Optional[list[dict[str, Any]]] = None,
+                 current: Optional[dict[str, Any]] = None):
+        super().__init__(message, current)
+        self.code = code
+        self.conflicts = conflicts or []
+
+
+class _Stale(Exception):
+    """읽은 뒤 저장하기 전에 다른 저장이 끼어들었다. 다시 읽고 다시 대조한다."""
+
+
+STAGE_LABELS = {"title": "단계 이름", "goal": "목표", "stage_deliverable": "산출물", "handoff_criteria": "완료 기준",
+                "owner_discipline": "담당 직군", "owner_email": "담당자", "due_date": "마감"}
+HEADER_LABELS = {"deliverable_kind": "산출물 구분", "final_deliverable": "최종 산출물", "definition_of_done": "완료 기준",
+                 "summary": "계획 요약"}
+
+
 class PlanAIUnavailable(RuntimeError):
     """AI 재정리를 지금 쓸 수 없음 (503)."""
 
@@ -365,9 +385,14 @@ class PlanStore:
         return dict(row) if row else None
 
     @retry_locked
-    def _tx(self, statements: list[tuple[str, Any]], *changes: Target) -> None:
-        """여러 문장을 한 트랜잭션으로 (계획 헤더 · 단계 · 판본이 서로 어긋나지 않게). changes: 변경 이력에 남길 행."""
+    def _tx(self, statements: list[tuple[str, Any]], *changes: Target, guard: Optional[dict[str, Any]] = None) -> None:
+        """여러 문장을 한 트랜잭션으로 (계획 헤더 · 단계 · 판본이 서로 어긋나지 않게). changes: 변경 이력에 남길 행.
+        guard: 4.86.0 저장 시점 판 조건. 읽어 둔 계획이 저장하는 순간에도 그대로일 때만 쓴다(아니면 _Stale, 모두 되돌림)."""
         with self._lock, self._conn, tracking(self._conn, *changes):
+            if guard is not None and self._conn.execute(
+                    "UPDATE project_plans SET updated_at = updated_at WHERE plan_id = ? AND updated_at = ?",
+                    (guard["plan_id"], guard["updated_at"])).rowcount == 0:
+                raise _Stale()
             for sql, args in statements:
                 self._conn.execute(sql, args if isinstance(args, dict) else tuple(args))
 
@@ -532,30 +557,66 @@ class PlanStore:
         return self.get(project_id)  # type: ignore[return-value]
 
     # ------------------------------------------------------------ 헤더 · 단계 편집 (구조 변경)
-    def update_header(self, project_id: str, fields: dict[str, Any], *, base: Optional[str] = None) -> dict[str, Any]:
-        h = self.require(project_id)
-        self._check_base(h, base)
-        sets: dict[str, Any] = {}
-        if "deliverable_kind" in fields:
-            if fields["deliverable_kind"] not in KINDS:
-                raise PlanError("최종 산출물 구분은 유형(tangible) 또는 무형(intangible)이어야 합니다.")
-            sets["deliverable_kind"] = fields["deliverable_kind"]
-        for key in ("final_deliverable", "definition_of_done", "summary"):
-            if key in fields:
-                sets[key] = _clip(fields[key], key)
-        if not sets:
-            return self.get(project_id)  # type: ignore[return-value]
-        stamp = now_iso()
-        stmts = self._structural(h, stamp)
-        stmts.append((f"UPDATE project_plans SET {', '.join(f'{k} = ?' for k in sets)} WHERE plan_id = ?",
-                      (*sets.values(), h["plan_id"])))
-        self._tx(stmts, PLAN.at(h["plan_id"]))
-        return self.get(project_id)  # type: ignore[return-value]
+    def _clean_base(self, raw: Optional[dict[str, Any]], keys: Iterable[str]) -> dict[str, Any]:
+        """편집 시작 값도 저장 형식으로 맞춰 대조한다(빈칸 · 길이 · 날짜 표기). 형식이 틀린 값은 글자 그대로 둔다."""
+        out: dict[str, Any] = {}
+        for k in keys:
+            if raw is None or k not in raw:
+                continue
+            try:
+                out[k] = (clean_stage_fields({k: raw[k]}, partial=True).get(k, raw[k]) if k in _STRUCT_FIELDS
+                          else _clip(raw[k], k) if k != "deliverable_kind" else raw[k])
+            except PlanError:
+                out[k] = raw[k]
+        return out
+
+    def _merged(self, base_values: dict[str, Any], current: dict[str, Any], mine: dict[str, Any],
+                labels: dict[str, str]) -> dict[str, Any]:
+        from .edit_conflict import merge
+
+        m = merge(self._clean_base(base_values, mine), current, mine, labels=labels)
+        if m.conflicts:
+            raise PlanEditConflict("edit_conflict", "다른 사람이 같은 문단을 먼저 고쳤습니다. 세 값을 비교해 주세요.", m.conflicts,
+                                   None)
+        return m.apply
+
+    def update_header(self, project_id: str, fields: dict[str, Any], *, base: Optional[str] = None,
+                      base_values: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """4.86.0: base_values(편집을 시작할 때 읽은 칸 값)가 오면 문단 단위로 대조한다. 다른 사람이 다른 문단 · 단계를
+        고쳤어도 내 문단은 반영되고, 같은 문단을 다르게 고쳤으면 세 값을 돌려준다(PlanEditConflict)."""
+        if "deliverable_kind" in fields and fields["deliverable_kind"] not in KINDS:
+            raise PlanError("최종 산출물 구분은 유형(tangible) 또는 무형(intangible)이어야 합니다.")
+        want: dict[str, Any] = {k: fields[k] for k in ("deliverable_kind",) if k in fields}
+        want.update({k: _clip(fields[k], k) for k in ("final_deliverable", "definition_of_done", "summary") if k in fields})
+        for _ in range(3):
+            with self._lock:
+                h = self.require(project_id)
+                if base_values is None:
+                    self._check_base(h, base)
+                    sets = {k: v for k, v in want.items() if h.get(k) != v}
+                else:
+                    try:
+                        sets = self._merged(base_values, h, want, HEADER_LABELS)
+                    except PlanEditConflict as exc:
+                        exc.current = self.get(project_id) or {}
+                        raise
+                if not sets:
+                    return self.get(project_id)  # type: ignore[return-value]
+                stamp = now_iso()
+                stmts = self._structural(h, stamp)
+                stmts.append((f"UPDATE project_plans SET {', '.join(f'{k} = ?' for k in sets)} WHERE plan_id = ?",
+                              (*sets.values(), h["plan_id"])))
+                try:
+                    self._tx(stmts, PLAN.at(h["plan_id"]), guard=h)
+                except _Stale:
+                    continue
+                return self.get(project_id)  # type: ignore[return-value]
+        raise PlanConflict("저장하는 사이 계획이 계속 바뀌었습니다. 잠시 뒤 다시 저장해 주세요.", self.get(project_id))
 
     def add_stage(self, project_id: str, fields: dict[str, Any], *, after_seq: Optional[int] = None,
                   base: Optional[str] = None) -> dict[str, Any]:
         h = self.require(project_id)
-        self._check_base(h, base)
+        # 4.86.0 (ADR 086): 단계 더하기는 남의 기록을 덮지 않으므로 판이 달라도 받는다(의견 · 답글 추가와 같다). base 는 받기만 한다
         cur = self.stages(h["plan_id"])
         if len(cur) >= MAX_STAGES:
             raise PlanError(f"단계는 최대 {MAX_STAGES}개까지입니다.")
@@ -571,20 +632,40 @@ class PlanStore:
         return self.get(project_id)  # type: ignore[return-value]
 
     def update_stage(self, project_id: str, stage_id: str, fields: dict[str, Any], *,
-                     base: Optional[str] = None) -> dict[str, Any]:
-        h = self.require(project_id)
-        self._check_base(h, base)
-        cur = self.stage(project_id, stage_id)
+                     base: Optional[str] = None, base_values: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """4.86.0: base_values 가 오면 단계 안의 칸(목표 · 산출물 · 담당 …) 단위로 대조한다. 다른 사람이 그 단계를 지웠으면
+        자동으로 되살리지 않는다(target_gone). 옮긴 단계는 번호로 찾으므로 그대로 반영된다."""
         f = {k: v for k, v in clean_stage_fields(fields, partial=True).items() if k in _STRUCT_FIELDS}
-        changed = {k: v for k, v in f.items() if cur.get(k) != v}
-        if not changed:
-            return self.get(project_id)  # type: ignore[return-value]
-        stamp = now_iso()
-        stmts = self._structural(h, stamp)
-        stmts.append((f"UPDATE project_plan_stages SET {', '.join(f'{k} = ?' for k in changed)}, updated_at = ? "
-                      "WHERE stage_id = ?", (*changed.values(), stamp, stage_id)))
-        self._tx(stmts, PLAN.at(h["plan_id"]), STAGE.at(stage_id))
-        return self.get(project_id)  # type: ignore[return-value]
+        for _ in range(3):
+            with self._lock:
+                h = self.require(project_id)
+                try:
+                    cur = self.stage(project_id, stage_id)
+                except PlanNotFound:
+                    if base_values is None:
+                        raise
+                    raise PlanEditConflict("target_gone", "고치던 단계를 다른 사람이 지웠습니다.", [], self.get(project_id))
+                if base_values is None:
+                    self._check_base(h, base)
+                    changed = {k: v for k, v in f.items() if cur.get(k) != v}
+                else:
+                    try:
+                        changed = self._merged(base_values, cur, f, STAGE_LABELS)
+                    except PlanEditConflict as exc:
+                        exc.current = self.get(project_id) or {}
+                        raise
+                if not changed:
+                    return self.get(project_id)  # type: ignore[return-value]
+                stamp = now_iso()
+                stmts = self._structural(h, stamp)
+                stmts.append((f"UPDATE project_plan_stages SET {', '.join(f'{k} = ?' for k in changed)}, updated_at = ? "
+                              "WHERE stage_id = ?", (*changed.values(), stamp, stage_id)))
+                try:
+                    self._tx(stmts, PLAN.at(h["plan_id"]), STAGE.at(stage_id), guard=h)
+                except _Stale:
+                    continue
+                return self.get(project_id)  # type: ignore[return-value]
+        raise PlanConflict("저장하는 사이 계획이 계속 바뀌었습니다. 잠시 뒤 다시 저장해 주세요.", self.get(project_id))
 
     def delete_stage(self, project_id: str, stage_id: str, *, base: Optional[str] = None) -> tuple[dict[str, Any], str]:
         """(계획, 끊어진 마일스톤 id). 끊어진 마일스톤은 호출부가 정리한다."""
