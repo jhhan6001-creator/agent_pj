@@ -28,7 +28,7 @@ const LiveOfficePage = lazy(() => import("./pages/LiveOfficePage"));
 const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const HistoryPage = lazy(() => import("./pages/HistoryPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
-/** 4.82.0 (ADR 083): 메뉴에 손이 닿으면 받을 파일 */
+/** 4.83.0 (ADR 083): 메뉴에 손이 닿으면 받을 파일 */
 const FILES: Partial<Record<Route["page"], { preload: () => Promise<void> }>> = {
   project: ProjectWorkspace, calendar: ScheduleCalendarPage, urgent: UrgentTasksPage, research: ResearchDbPage, models: MyAiConnectionPage,
   settings: MySettingsPage, history: HistoryPage, office: LiveOfficePage, improve: PipelineImprovePage,
@@ -120,7 +120,7 @@ export default function App() {
   }, []);
 
   const bump = useCallback(() => {
-    if (document.hidden) { missed.current = true; return; } // 4.82.0: 안 보는 탭은 다시 볼 때 한 번만 읽는다
+    if (document.hidden) { missed.current = true; return; } // 4.83.0: 안 보는 탭은 다시 볼 때 한 번만 읽는다
     window.clearTimeout(refreshTimer.current);
     refreshTimer.current = window.setTimeout(() => {
       setTick((t) => t + 1);
@@ -221,7 +221,7 @@ export default function App() {
   }, [loadProjects]);
   usePoll(refreshList, connected ? LIST_POLL_MS.live : LIST_POLL_MS.lost);
 
-  // 4.82.0 (ADR 083): 첫 목록이 뜬 뒤 자주 가는 화면부터 한가할 때 받아 둔다. 크고 드문 화면(기준 관리 · 라이브 오피스)은 손이 닿을 때만
+  // 4.83.0 (ADR 083): 첫 목록이 뜬 뒤 자주 가는 화면부터 한가할 때 받아 둔다. 크고 드문 화면(기준 관리 · 라이브 오피스)은 손이 닿을 때만
   useEffect(() => warmOnIntent((hash) => FILES[hashToRoute(hash).page]), []);
   useEffect(() => {
     if (!list.ready) return;

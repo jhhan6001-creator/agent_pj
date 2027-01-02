@@ -1,19 +1,33 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.82.0 · 웹 화면 반응성 · Claude Code · 636dd0a(#170) 위 · claude/project-thread-j8e4f5
+## Platform 4.83.0 · 웹 화면 반응성 · Claude Code · 6571187(#173) 위 · claude/project-thread-j8e4f5
 
 [ADR 083](adr/083-web-responsiveness.md). 대시보드만 바꿨다. 새 파일 `lib/pageFiles.ts`(미리 받기) · `hooks/usePoll.ts`(정기 조회) · `components/CardBoundary.tsx`(칸 오류).
 바꾼 곳 `App.tsx`(알림에 따른 다시 읽기), `lib/mobileToday.ts`(`refreshScope` · `listMark`), `pages/StatusHome.tsx`(팀 자료는 팀 화면에서만), `MorningDesk` · `ProjectWorkspace` · `PartsAdvisor`(칸 감싸기), 정기 조회 여덟 곳, 단추 크기 CSS.
-4.81.0 · ADR 081 은 #170 이 썼다. 열려 있는 #169 도 같은 번호라 다시 매겨야 하고, ADR 082 는 #168 이 쓴다. 버전 파일 · 이력 · `dashboard/dist` 가 겹치므로 나중에 병합하는 쪽이 main 을 받아 다시 빌드한다.
+열려 있는 #168 · #169 · #172 · #174 는 번호(4.81.0 · 4.82.0, ADR 081 · 082)가 이미 쓰여 다시 매겨야 한다. 버전 파일 · 이력 · `dashboard/dist` 가 겹치므로 나중에 병합하는 쪽이 main 을 받아 다시 빌드한다.
 
 새 화면을 만들 때: 정기 조회는 `usePoll`, 과제 탭과 첫 화면의 칸은 `CardBoundary` 로 감싼다. 첫 화면에 필요 없는 페이지는 `lib/pageFiles.ts` 의 `lazy` 로 만들고 `App.tsx` 의 `FILES` 에 넣는다.
 
-자동: `tests/test_platform_4820_responsiveness.py`, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+자동: `tests/test_platform_4830_responsiveness.py`, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
 합성 자료와 실제 Chromium 으로 첫 진입 시간 전후 3회, 1분 요청 수 전후, 숨긴 탭 28초 동안 요청 0건과 돌아온 뒤 한 번 읽기, 망가진 답을 넣었을 때 그 칸만 안내로 바뀌는 것, 휴대폰 390px 아홉 화면에서 실제로 눌리는 크기를 확인했다.
 
 미검증: 회사 PC 와 실제 휴대폰의 체감, 실제 운영 자료와 통신, 운영 서버.
 범위 밖: 보던 값을 먼저 보여 주는 저장, 알림별로 바뀐 자료만 받기.
 다음 행동: 배포 뒤 회사 PC 에서 새로 고친 다음 일정 · 긴급 · 과제를 처음 눌러 보고, AI 실행 중 팀 현황의 시작 · 끝 표시가 바로 바뀌는지 본다.
+
+## Platform 4.82.0 · Slack 조회 분기와 과제 이름 찾기 · Claude Code · 636dd0a(#170) 위 · claude/slack-lookup-03-main
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 03, 통합개발기준 단위 03 행 · S12 반영. [ADR 082](adr/082-slack-lookup-branch.md). 2차(03 · 05 · 09 · 11) 병렬이다. 번호는 main(4.81.0 · ADR 081) 다음을 잡았다.
+새 모듈 `core/project_lookup.py`(규칙 분류 · 볼 수 있는 과제 안의 코드 · 이름 해석 · 직전 대상), `adapters/slack_lookup.py`(본인 응답 · 후보 단추).
+공유 파일은 작게 바꿨다: `adapters/slack_app.py`(멘션 분기 · 명령 판정 · 단추 등록), `adapters/slack_assistant.py`(DM 분기). 화면 소스 변경 없음.
+
+자동: `tests/test_platform_4820_slack_lookup.py`(조회 · 비조회 분류표 · 코드 찾기 · 링크 없는 과제명 질문에 새 방 없음과 엔진 미호출 · 채널 게시 없음과 본인 응답 ·
+공통 현황과 같은 미해결 건수 · 목록과 내 담당 · 동명 후보와 비공개 제외 · 남의 후보 고르기 거절 · 고른 과제로 이어 묻기 · 팀장만 비공개 후보 · 없음과 볼 수 없음의 같은 문장 ·
+스레드 후속 질문 · 이름과 스레드가 다를 때 확인 · 연결 없는 Slack 사용자 · 아이디어 멘션은 기존처럼 방 생성 · DM 응답 · 직전 대상의 사용자 · 위치 분리). 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 Slack 워크스페이스에서의 본인 전용 응답 · 단추 표시, 실제 팀원 질문 문장에서의 분류 적중, 운영 서버.
+범위 밖: 승인된 채널의 제한 공개 설정, 과제 별칭, 「지난주보다 달라진 건」 변경 비교, Slack 에서의 병목 해소 · 승인 동기화(단위 16), 멘션 없는 일반 글의 분기.
+다음 행동: 배포 뒤 주 채널에서 링크 없이 과제명으로 물어 새 스레드 과제가 생기지 않는지, 같은 계정으로 대시보드와 미해결 건수가 같은지 본다.
 
 ## Platform 4.81.0 · 오른쪽 「내 작업」 패널과 축소 오피스 · Claude Code · fe8f0dc(#167) 위 · claude/platform-11-task-panel
 

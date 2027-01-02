@@ -1,4 +1,4 @@
-"""Platform 4.82.0: 화면 파일 미리 받기 · 칸 오류 · 필요한 자료만 다시 읽기 · 휴대폰 단추 (ADR 083). 자료는 합성이다."""
+"""Platform 4.83.0: 화면 파일 미리 받기 · 칸 오류 · 필요한 자료만 다시 읽기 · 휴대폰 단추 (ADR 083). 자료는 합성이다."""
 from __future__ import annotations
 
 import json
@@ -126,9 +126,9 @@ def test_short_tabs_and_switches_are_44px_wide_on_phones():
     assert "min-height: 2.75rem;" not in read("styles/home-cal.css")  # 바탕 글자 15px 에서 41px 이다
 
 
-def test_versions_4820():
+def test_versions_4830():
     v = tomllib.loads((ROOT / "core/versions.toml").read_text(encoding="utf-8"))["platform"]
-    assert tuple(map(int, v.split("."))) >= (4, 82, 0)
+    assert tuple(map(int, v.split("."))) >= (4, 83, 0)
     lock = json.loads((DASH / "package-lock.json").read_text(encoding="utf-8"))
     assert json.loads((DASH / "package.json").read_text(encoding="utf-8"))["version"] == v == lock["version"] == lock["packages"][""]["version"]
-    assert "## 4.82.0" in (ROOT / "docs/CHANGELOG_PLATFORM.md").read_text(encoding="utf-8")
+    assert "## 4.83.0" in (ROOT / "docs/CHANGELOG_PLATFORM.md").read_text(encoding="utf-8")

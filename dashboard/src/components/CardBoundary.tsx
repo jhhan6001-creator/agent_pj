@@ -1,4 +1,4 @@
-// Platform 4.82.0 · 칸 오류 (ADR 083): 칸 하나를 그리다 난 오류를 그 칸에서 멈춘다. 같은 화면의 다른 칸은 그대로 쓴다.
+// Platform 4.83.0 · 칸 오류 (ADR 083): 칸 하나를 그리다 난 오류를 그 칸에서 멈춘다. 같은 화면의 다른 칸은 그대로 쓴다.
 //  화면 전체의 오류는 PageBoundary 가 받는다. 이 안내는 칸이 빠진 자리에 서는 한 줄이다
 //  k 가 바뀌면(다른 과제 · 다른 탭) 저절로 풀린다. quiet 는 안내를 세울 자리가 없는 곳(떠 있는 비서)에 쓴다
 import { Component, type ErrorInfo, type ReactNode } from "react";
