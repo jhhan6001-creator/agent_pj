@@ -1,0 +1,17 @@
+/* Engine 4.22.0 · 구매 품의 (ADR 076). 표 · 판정 낱말 · 사실 목록은 시험 대조 · 과제 기준의 모양을 그대로 쓰고, 여기에는 여백 · 입력 칸 · 보류 글만 둔다 */
+.pur-pad { padding: 0.5rem 1.25rem 0.75rem; }
+.pur-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; padding: 0.75rem 1.25rem; }
+.pur-form .wide { grid-column: 1 / -1; }
+.pur-table td > small, .pur-facts dd > small { display: block; font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); word-break: keep-all; }
+.pur-table td > b { font-weight: 600; }
+.pur-pick { min-width: 12rem; }
+.pur-facts { padding: 0.5rem 1.25rem 0.75rem; }
+.pur-facts > div { grid-template-columns: 8rem minmax(0, 1fr); }
+.pur-hold { color: rgb(var(--c-warn-fg, var(--c-fg-secondary))); }
+.pur-body { margin: 0; padding: 0.75rem 1.25rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; color: rgb(var(--c-fg-strong)); border-top: 1px solid rgb(var(--c-line)); }
+.pur-cases { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0 1.25rem 1rem; }
+@media (max-width: 767.98px) {
+  .pur-pad, .pur-form, .pur-facts, .pur-body, .pur-cases { padding-inline: 1rem; }
+  .pur-form { grid-template-columns: minmax(0, 1fr); }
+  .pur-facts > div { grid-template-columns: minmax(0, 1fr); }
+}

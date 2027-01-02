@@ -1,6 +1,7 @@
 // REST & WebSocket 클라이언트 (rd-ax-core FastAPI Control Plane)
 import { useEffect, useRef, useState } from "react";
 import { checkSession, onFetchFailure } from "../lib/apiClient";
+import type { EcountPreview, EcountState, PurchaseFull, PurchaseGrade, PurchaseHome } from "../lib/purchase";
 
 // v0.5: 접속 주소(http://localhost:8000 또는 https://rd-ax.도메인)를 자동 감지 → 외부에서는 wss:// 사용
 const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -1744,6 +1745,40 @@ export const api = {
     req<LabResult>("POST", `/api/projects/${enc(projectId)}/lab/plans/${enc(planId)}/runs`, body),
   labResult: (projectId: string, id: string) => req<LabResult>("GET", `/api/projects/${enc(projectId)}/lab/results/${enc(id)}`), // 목록의 줄이 먼저 보이고, 답이 없으면 줄의 값만 쓴다
   labFileUrl: (projectId: string, id: string, which: LabFile) => `${API_BASE_URL}/api/projects/${enc(projectId)}/lab/results/${enc(id)}/files/${which}`,
+  // Engine 4.22.0 · 구매 품의 · ERP 대응표 · 이카운트 (ERP-01, ADR 076)
+  purchaseHome: (projectId: string) => load<PurchaseHome>(`/api/projects/${enc(projectId)}/purchase`, "cases", "boards", "access"),
+  purchaseCase: (projectId: string, id: string) => req<PurchaseFull>("GET", `/api/projects/${enc(projectId)}/purchase/${enc(id)}`),
+  openPurchase: (projectId: string, body: { board: string; builds: number; purpose?: string; needed_by?: string; title?: string }) =>
+    req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase`, body),
+  editPurchase: (projectId: string, id: string, version: number, set: Record<string, unknown>) =>
+    req<PurchaseFull>("PATCH", `/api/projects/${enc(projectId)}/purchase/${enc(id)}`, { expected_version: version, set }),
+  purchaseTable: (projectId: string, id: string, kind: string, version: number, file: File, opts: { as_of?: string; header?: Record<string, unknown> } = {}) =>
+    sendFile<PurchaseFull & { ignored: string[] }>(`/api/projects/${enc(projectId)}/purchase/${enc(id)}/tables/${enc(kind)}?expected_version=${version}`
+      + (opts.as_of ? `&as_of=${enc(opts.as_of)}` : "") + (opts.header ? `&header=${enc(JSON.stringify(opts.header))}` : ""), file, file.name),
+  purchaseRows: (projectId: string, id: string, kind: string, version: number, rows: Record<string, string>[], header?: Record<string, unknown>) =>
+    req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/rows/${enc(kind)}`, { expected_version: version, rows, header }),
+  savePurchaseDraft: (projectId: string, id: string, version: number, print: string) =>
+    req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/draft`, { expected_version: version, print }),
+  linkPurchaseNumber: (projectId: string, id: string, version: number, number: string) =>
+    req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/external`, { expected_version: version, number }),
+  purchaseExportUrl: (projectId: string, id: string, fmt: "csv" | "md" | "json") => `${API_BASE_URL}/api/projects/${enc(projectId)}/purchase/${enc(id)}/export?fmt=${fmt}`,
+  erpMap: () => load<{ tables: { kind: string; label: string; version: number; rows: Record<string, string>[]; more: number; file_name: string; set_by: string; set_at: string }[]; grade: PurchaseGrade; access: { manage: boolean } }>("/api/erp/map", "tables"),
+  putErpMap: (kind: string, version: number, file: File, apply: boolean) =>
+    sendFile<{ count?: number; rows: number | Record<string, string>[]; version?: number }>(`/api/erp/map/${enc(kind)}?apply=${apply}&expected_version=${version}`, file, file.name),
+  ecountState: () => req<EcountState>("GET", "/api/erp/ecount"),
+  ecountCheck: () => req<EcountState>("POST", "/api/erp/ecount/check"),
+  ecountSync: (projectId: string, id: string, version: number) =>
+    req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/ecount/sync`, { expected_version: version }),
+  ecountItems: (projectId: string, id: string) =>
+    req<{ lines: { key: string; name: string; mpn: string; candidates: { erp_code: string; erp_name: string; spec: string; unit: string }[] }[]; count: number }>("GET", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/ecount/items`),
+  linkErpItems: (version: number, links: { mpn: string; manufacturer: string; erp_code: string }[]) =>
+    req<{ version: number; rows: number }>("POST", "/api/erp/map/item/link", { expected_version: version, links }),
+  ecountPreview: (projectId: string, id: string, ioDate: string) =>
+    req<EcountPreview>("GET", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/ecount/purchase?io_date=${enc(ioDate)}`),
+  ecountRegister: (projectId: string, id: string, print: string, ioDate: string) =>
+    req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/ecount/purchase`, { print, io_date: ioDate }),
+  ecountResolve: (projectId: string, id: string, job: string, registered: boolean, slipNo: string) =>
+    req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/ecount/jobs/${enc(job)}/resolve`, { registered, slip_no: slipNo }),
   // Engine 4.17.0: AI 요청 관측
   aiObserve: (projectId: string) => load<AiObserveHome>(`/api/projects/${enc(projectId)}/ai-observe`, "cases", "recent", "routes", "access"),
   runAiCompare: (projectId: string, message: string, label = "") => req<AiRequest>("POST", `/api/projects/${enc(projectId)}/ai-observe/runs`, { message, label }),

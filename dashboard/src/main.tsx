@@ -19,6 +19,7 @@ import "./styles/weekly-collect.css"; // Engine 4.18.0 주간보고 취합(ADR 0
 import "./styles/fw-make.css"; // Engine 4.20.0 펌웨어 만들기(ADR 073)
 import "./styles/assistant.css"; // Platform 4.71.0 개인 비서 일정(ADR 072)
 import "./styles/ai-observe.css";
+import "./styles/purchase.css"; // Engine 4.22.0 구매 품의(ADR 076)
 import "./styles/home-cal.css"; // 4.69.0 첫 화면 일정 · 축약 달력(ADR 070) // Engine 4.17.0 AI 관측(ADR 069)
 import "./styles/ai-fx.css"; // 4.59.0 AI 동작 이펙트(ADR 061)
 import "./styles/motion-response.css"; // 4.30.0 광점 하나: 아이콘 · 단추 · 자리 바꿈 반응(ADR 050). 늘 맨 뒤

@@ -22,7 +22,9 @@
     "report_bottlenecks": true,
     "edit_project_plans": true,
     "create_ideas": true,
-    "manage_reference_vault": true
+    "manage_reference_vault": true,
+    "manage_erp_mapping": true,
+    "register_erp_entries": true
   },
   "member": {
     "view_all_projects": true,
@@ -47,6 +49,8 @@
     "report_bottlenecks": true,
     "edit_project_plans": true,
     "create_ideas": true,
-    "manage_reference_vault": false
+    "manage_reference_vault": false,
+    "manage_erp_mapping": false,
+    "register_erp_entries": false
   }
 }

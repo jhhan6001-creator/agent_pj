@@ -16,6 +16,7 @@ import { SchematicViewer } from "../components/ecad/SchematicViewer";
 import BaselinePanel from "../components/BaselinePanel";
 import LabPanel from "../components/LabPanel";
 import AiObservePanel from "../components/AiObservePanel";
+import PurchasePanel from "../components/PurchasePanel";
 import DesignBox from "../components/DesignBox";
 import FwBuildPanel from "../components/FwBuildPanel";
 import PartsAdvisor from "../components/PartsAdvisor";
@@ -52,8 +53,8 @@ import { ViewersNow, LastEdited } from "../components/ProjectPeople";
 import { useSwipeTabs } from "../hooks/useSwipeTabs";
 import { ThumbButton } from "../components/ProjectThumb";
 
-type Sub = "brief" | "plan" | "spec" | "base" | "ecad" | "design" | "fw" | "lab" | "aio" | "files" | "flow" | "history";
-const SUBS: Sub[] = ["brief", "plan", "spec", "base", "ecad", "design", "fw", "lab", "aio", "files", "flow", "history"];
+type Sub = "brief" | "plan" | "spec" | "base" | "ecad" | "design" | "fw" | "lab" | "aio" | "buy" | "files" | "flow" | "history";
+const SUBS: Sub[] = ["brief", "plan", "spec", "base", "ecad", "design", "fw", "lab", "aio", "buy", "files", "flow", "history"];
 const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
@@ -189,6 +190,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "fw", label: "펌웨어 빌드", show: can("view_artifacts") && !incubating, hint: "소스 판본을 검증 빌드하는 곳", tool: true },
     { id: "lab", label: "시험 대조", show: can("view_artifacts") && !incubating, hint: "계측 파일을 기준 · 단위 · 시간축과 대조하는 곳", tool: true },
     { id: "aio", label: "AI 관측", show: can("view_artifacts"), hint: "같은 입력의 답변 · 처리 시간 · 호출을 비교하는 곳", tool: true },
+    { id: "buy", label: "구매 품의", show: can("view_artifacts") && !incubating, hint: "승인 BOM · 재고 · 견적으로 부족분 품의 초안을 만들고 이카운트와 잇는 곳", tool: true },
     { id: "history", label: "변경 이력", show: true, tool: true },
   ];
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
@@ -483,6 +485,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "base" && <BaselinePanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "lab" && <LabPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "aio" && <AiObservePanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
+      {curSub === "buy" && <PurchasePanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "ecad" && <PartsAdvisor key={`parts-${projectId}`} projectId={projectId} toast={toast} />}
       {curSub === "fw" && <FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}

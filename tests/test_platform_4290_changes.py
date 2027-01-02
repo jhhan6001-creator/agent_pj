@@ -561,7 +561,7 @@ NOT_RECORDED = {
     "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
                             "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview lab_preview "
-                            "schedule_read schedule_find schedule_preview",
+                            "schedule_read schedule_find schedule_preview ecount_check",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue flash_pending flash_file flash_engine_file""",
@@ -583,6 +583,9 @@ NOT_RECORDED = {
     "내 비서 카드 · 제안 숨김 · 습관 답 · 기억 지우기 (본인만 보는 값)": "assistant_prefs assistant_hide assistant_unhide assistant_offer assistant_forget",
     "비서 일정 저장 · 변경 · 취소 (만든 사람 · 시각 · 취소한 사람을 일정 기록에 남기고 감사 기록에도 남김. 취소해도 지우지 않음)":
         "schedule_create schedule_move schedule_cancel",
+    "구매 건 · ERP 대응표 · 이카운트 등록 (건 · 표마다 판 번호 · 고친 사람 · 시각, 등록은 작업 기록에 보낸 사람 · 결과를 남기고 감사 기록에도 남김)":
+        "erp_map_put erp_item_link purchase_open purchase_edit purchase_table purchase_rows purchase_draft purchase_external "
+        "ecount_sync ecount_purchase ecount_job_resolve",
 }
 
 
