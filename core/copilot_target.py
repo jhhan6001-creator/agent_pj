@@ -79,7 +79,7 @@ def _read(engine: Any, pid: str, kind: str, oid: str, ctx: Any = None) -> Option
         svc = getattr(engine, "planar", None)
         lead_ok = bool(ctx is not None and ctx.can("view_lead_only_artifacts"))
         return svc.target_text(pid, oid, lead_ok=lead_ok) if svc is not None else None
-    if kind == "fw_hex":  # Engine 4.31.0 (단위 18): 펌웨어 근거 사슬을 다시 읽는다. 팀장 전용 시험은 볼 수 있는 사람만
+    if kind == "fw_hex":  # Engine 4.34.0 (단위 18): 펌웨어 근거 사슬을 다시 읽는다. 팀장 전용 시험은 볼 수 있는 사람만
         reader = getattr(engine, "fw_chain", None)
         if reader is None:
             return None

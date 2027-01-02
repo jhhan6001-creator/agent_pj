@@ -17,6 +17,8 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import usePoll from "../hooks/usePoll";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import { AccountCard, AccountNotice } from "../components/AccountCard";
+import RolloutNotice from "../components/RolloutNotice";
+import { useRollout } from "../lib/rollout";
 import { Word, type WordTone } from "../components/ui";
 import { ProjectFace } from "../components/ProjectThumb";
 import MobileAppShell from "./MobileAppShell";
@@ -143,8 +145,9 @@ export default function AppShell(props: ShellProps) {
   return mobile ? <MobileAppShell {...props} /> : <DesktopShell {...props} />;
 }
 
-function DesktopShell({ route, go, projects, connected, health, children }: ShellProps) {
+function DesktopShell({ route, go, projects, connected, health, children, toast }: ShellProps) {
   const { me, can } = useAuth();
+  const rollout = useRollout(); // 4.93.0: 이전 화면이면 5.0 메뉴를 숨긴다(자료는 그대로, 안내 띠에서 연다)
   const isLead = can("manage_rules") || can("manage_users_permissions");
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const incubating = projects.filter((p) => p.lifecycle_stage === "IDEA"); // v0.8 아이디어방
@@ -165,11 +168,11 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     { r: { page: "calendar" }, label: "일정 및 달력", icon: IconCalendar, show: can("view_milestones_meetings") },
     { r: { page: "research" }, label: "리서치 · 근거 DB", icon: IconResearch, show: can("view_artifacts") },
     { r: { page: "history" }, label: "변경 이력", icon: IconHistory, show: can("view_team_pulse") },
-    { r: { page: "lead" }, label: "팀 운영", icon: IconTeam, show: canLeadDesk(me, can) },
+    { r: { page: "lead" }, label: "팀 운영", icon: IconTeam, show: canLeadDesk(me, can) && !rollout.classic },
     { r: { page: "improve" }, label: "지식·기준 관리", icon: OpticalDial, show: isLead, lock: true },
   ];
   const personal: Item[] = [
-    { r: { page: "rooms" }, label: "나의 워크스페이스", icon: IconDigest, show: true },
+    { r: { page: "rooms" }, label: "나의 워크스페이스", icon: IconDigest, show: !rollout.classic },
     { r: { page: "models" }, label: "내 AI 연결", icon: IconConnect, show: can("use_personal_llm") },
     { r: { page: "settings" }, label: "내 설정 · 메일", icon: IconSettings, show: true },
   ];
@@ -247,6 +250,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
       <main className="min-w-0 flex-1 pb-32">{/* 아래 여백: 오른쪽 아래 AI 단추(바닥에서 최대 40px + 높이 60px)가 마지막 줄의 단추를 가리지 않게 (4.49.0: 96 → 128px) */}
         <SessionExpiredBanner />
         <AccountNotice />
+        <RolloutNotice go={go} toast={toast} />
         {me?.preview && (
           <div className="border-b border-line bg-surface px-8 py-2 text-xs text-fg-muted">
             팀원 권한 화면을 미리 보는 중입니다. 숨겨진 메뉴와 버튼은 실제 팀원 화면과 같습니다.

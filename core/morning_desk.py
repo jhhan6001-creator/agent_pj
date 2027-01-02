@@ -36,6 +36,24 @@ _RESEARCH_WORDS = ("조사", "검토", "분석", "선정", "비교", "탐색", "
 _MAIL_WORDS = ("협력사", "외부", "업체", "고객", "메일", "발주", "견적", "회신", "구매", "의뢰")
 
 
+def _weekly_done(engine: Any, email: str) -> bool:
+    """이번 주 보고를 이미 냈거나 확정됐으면 「주간 보고서 초안」 제안을 닫는다(5.0 단위 15, S07: 접수 후 제안 종료)."""
+    flow = getattr(engine, "weekly_flow", None)
+    if flow is None or not email:
+        return False
+    try:
+        from .weekly_report import report_week
+
+        return flow.person_state(email, report_week(_today())) in ("submitted", "confirmed")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _commands(engine: Any, email: str, can: Callable[[str], bool]) -> list[dict[str, str]]:
+    chips = COMMAND_CHIPS if can("run_commands") else [c for c in COMMAND_CHIPS if c["id"] == "today"]
+    return [c for c in chips if not (c["id"] == "weekly" and _weekly_done(engine, email))]
+
+
 def _has(text: str, words: tuple[str, ...]) -> bool:
     t = text or ""
     return any(w in t for w in words)
@@ -297,7 +315,7 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
         "collab_requests": my_collabs,
         # 4.20.0: 내가 답할 차례는 아니지만 상대 답을 기다리는 협조 요청 (데스크에서 「상대 답변 대기」로 묶는다)
         "collab_waiting": [c for c in collab_items if c["waiting_role"] and c not in my_collabs][:10],
-        "commands": COMMAND_CHIPS if can("run_commands") else [c for c in COMMAND_CHIPS if c["id"] == "today"],
+        "commands": _commands(engine, email, can),
         "projects": projects,
         "projects_total": len(mine),
         "jobs": my_jobs,

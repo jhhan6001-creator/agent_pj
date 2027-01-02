@@ -458,7 +458,7 @@ export interface FwMakeHome { board: string; mcu_part: string; spec: FwSpecRow |
   actions: Record<FwAction, string>; afters: Record<string, string>; modules: Record<string, string>;
   flash_board: { rev: string; keep: { start: string; end: string; label: string }[] } | null;
   limits: { rules: number; hold_ms: number; on_ms: number; debounce_ms: number; repeat_min: number } }
-// Platform 4.93.0 · 펌웨어 근거 사슬 · 조건표 초안 · 검증 템플릿 (5.0 단위 18, ADR 095)
+// Platform 4.98.0 · 펌웨어 근거 사슬 · 조건표 초안 · 검증 템플릿 (5.0 단위 18, ADR 100)
 export type FwChainState = "ok" | "failed" | "waiting" | "unknown" | "none";
 export interface FwChainStage { key: "spec" | "tests" | "hex" | "candidate" | "approve" | "write" | "behavior" | "lab"; name: string; state: FwChainState;
   label: string; detail: string; ref?: Record<string, any>; results?: { result_id: string; test_no: string; sample_id: string; verdict: string; purpose: string }[] }
@@ -893,6 +893,8 @@ export interface SlackDelivery {
 export interface CharterConflictItem { field: string; base: any; current: any; mine: any }
 export interface MailAttachment {
   name: string; path: string; size: number; file_id: string; sendable: boolean; reason: "" | "missing" | "too_large"; reason_label: string;
+  /** 4.96.0 (단위 19): 팀 한정 자료(공유 사본의 가린 그림). 보내기 직전 받는 사람과 대조한다 */
+  scope?: boolean;
 }
 // ---------------------------------------------------------------- v0.8
 export interface Segment {
@@ -1266,13 +1268,23 @@ export interface MailContact {
 export interface MailPerson {
   email: string; name: string; freq: number; last_seen_at: string; member: boolean; team: string;
   rank: number; external: boolean | null; // 회사 도메인 설정이 없으면 null (판정하지 않음)
+  /** 4.96.0 (단위 19): 후보 안에서 이름이 같은 사람 수(2 이상일 때만). 서버는 누구도 대신 고르지 않는다 */
+  same_name?: number; role?: string;
+}
+/** 4.96.0 (단위 19): 공유 사본에서 만든 메일의 공개 범위 */
+export interface MailScope { kind: "share_snapshot"; project_id: string; snapshot_id: number; source: string; private: boolean; label: string }
+export interface MailCheckRow { address: string; name: string; field: "to" | "cc"; kind: "in_scope" | "no_access" | "inactive" | "internal" | "external" | "unknown"; label: string; outside: boolean }
+/** 발송 전 확인표: 받는 사람마다 종류, 막힘, 확인 필요, 확인 지문(받는 사람 · 첨부 · 범위가 바뀌면 달라진다) */
+export interface MailCheck {
+  scope: MailScope | null; recipients: MailCheckRow[]; attachments: { name: string; scoped: boolean; scope_label: string }[];
+  outside: MailCheckRow[]; blocked: { code: string; text: string }[]; need_ack: boolean; fingerprint: string; summary: string; external: string[];
 }
 export interface MailDraft {
   id: string; user_email: string; to_addrs: string; cc_addrs: string;
   subject: string; body_text: string; attachments: MailAttachment[];
   collected_files?: MailAttachment[];
   attachment_summary?: { collected: number; selected: number; sendable: number; blocked: MailAttachment[]; max_bytes: number };
-  context_type: string; context_id: string;
+  context_type: string; context_id: string; scope?: MailScope | null; reused?: boolean;
   status: "draft" | "saved_imap" | "sending" | "sent" | "failed" | "unknown"; status_label?: string; message_id?: string;
   imap_folder: string; sent_at: string; error_msg: string; created_at: string; updated_at: string;
 }
@@ -1479,12 +1491,27 @@ export type WeeklyDraftItem = {
   question: WeeklyQuestion | null; proposal: WeeklyProposal | null;
   submitted: { result: string; plan: string; at: string; via: string } | null;
   new_since_submit?: { id: string; kind: string; text: string }[];
+  // Platform 4.94.0 · 5.0 단위 15: 열린 보낸 협조 요청(지원 요청 후보) · 초안에 남은 이미 끝난 요청
+  support?: { id: string; title: string; state: string; due: string }[];
+  stale_support?: { id: string; title: string; status: string; text: string }[];
+};
+// 시범 지표(수만). 본인 화면은 본인 것, 팀장 취합은 팀 합계만
+export type WeeklyPilot = { items: number; median_minutes: number | null; ai_lines: number; rewritten: number; overclaims: number;
+  moved: number; people?: number };
+// 「이대로 진행해도 돼?」(S17 보고 행, GET /api/weekly/me/check). 읽기만 한다
+export type WeeklyCheck = {
+  item_id: string; state: "ok" | "needs_split" | "submitted" | "locked"; answer: string; evidence: string[];
+  rows: { line: string; state: "backed" | "unbacked" | "progress" | "unmatched"; evidence: { id: string; kind: string; text: string; contribution: string }[] }[];
+  preview?: { lines: string[]; result_before: string; result_after: string; plan_before: string; plan_after: string; version: number; button: string } | null;
+  support: { id: string; text: string; due: string }[];
+  stale_support?: { id: string; title: string; status: string; text: string }[];
 };
 export type WeeklyDraftView = {
   week: string; due: string; locked: boolean; state: string; state_label: string; summary: string;
   items: WeeklyDraftItem[]; auto_submit: false;
   ai?: { state: string; attempts: number; error: string; action?: string; message?: string };
   ai_settings?: { enabled: boolean; scheduled: boolean; allow_switch: boolean; scope: string[]; weekly_cap: number; style: string };
+  pilot?: WeeklyPilot;
 };
 
 // Engine 4.18.0 · 주간보고 취합(팀장, GET /api/admin/weekly/board, WR-01 · ADR 071). 제출본만 담는다. 개인 초안 · 질문 · 근거 ID 는 오지 않는다
@@ -1510,6 +1537,7 @@ export type WeeklyBoard = {
   draft: { version: number; filename: string; created_at: string; submitted: number; total: number; warnings: string[]; compared: boolean } | null;
   after_draft: { resubmitted: string[]; items: { id: string; title: string; added: number; removed: number }[]; changed_lines: number };
   trial: WeeklyTrial | null;
+  pilot?: WeeklyPilot;
 };
 
 // Engine 4.16.0 시험 결과 대조(core/lab_routes.py, LAB-01, ADR 068). 판정은 서버가 하고 화면은 읽는 말로만 바꾼다
@@ -1910,6 +1938,9 @@ export const api = {
     req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/rows/${enc(kind)}`, { expected_version: version, rows, header }),
   savePurchaseDraft: (projectId: string, id: string, version: number, print: string) =>
     req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/draft`, { expected_version: version, print }),
+  // 5.0 단위 19: 구매 코드 대조표(print)를 본 그대로 「코드 확인」
+  confirmPurchaseCodes: (projectId: string, id: string, version: number, print: string) =>
+    req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/codes`, { expected_version: version, print }),
   linkPurchaseNumber: (projectId: string, id: string, version: number, number: string) =>
     req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/external`, { expected_version: version, number }),
   purchaseExportUrl: (projectId: string, id: string, fmt: "csv" | "md" | "json") => `${API_BASE_URL}/api/projects/${enc(projectId)}/purchase/${enc(id)}/export?fmt=${fmt}`,
@@ -2252,6 +2283,10 @@ export const api = {
   weeklyProposal: (week: string, item_id: string, accept: boolean) =>
     req<WeeklyDraftView>("POST", "/api/weekly/me/draft/proposal", { week, item_id, accept }),
   // Engine 4.18.0 · 팀장 「주간보고 취합」 (WR-01)
+  weeklyCheck: (week: string, item_id: string) =>
+    req<WeeklyCheck>("GET", `/api/weekly/me/check?week=${enc(week)}&item_id=${enc(item_id)}`),
+  weeklySplit: (week: string, item_id: string, lines: string[], version: number) =>
+    req<WeeklyDraftView>("POST", "/api/weekly/me/draft/split", { week, item_id, lines, version }),
   weeklyBoard: (week = "") => req<WeeklyBoard>("GET", `/api/admin/weekly/board${week ? `?week=${enc(week)}` : ""}`),
   weeklyTrial: (item_id: string) => req<WeeklyTrial>("POST", "/api/admin/weekly/template/trial", { item_id }),
   weeklyTrialUrl: () => `${API_BASE_URL}/api/admin/weekly/template/trial`,
@@ -2418,7 +2453,9 @@ export const api = {
   saveMailDraftImap: (id: string) => req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/save-imap`, {}),
   // 1.21: expected_attachments = 확인 화면에 보인 첨부 이름. 실제 발송 목록과 다르면 서버가 409로 막는다
   // 4.73.0: resend_unknown = 앞선 발송이 도착하지 않았음을 사람이 확인함, confirm_inactive = 비활성 팀원 주소를 확인함
-  sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[], opts: { resend_unknown?: boolean; confirm_inactive?: boolean } = {}) =>
+  // 4.96.0 (단위 19): scope_ack = 확인표의 지문. 팀 한정 자료를 범위 밖 사람에게 보낼 때 사람이 본 그 확인표와 같아야 보낸다
+  mailDraftCheck: (id: string) => req<MailCheck>("GET", `/api/me/mail/drafts/${enc(id)}/check`),
+  sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[], opts: { resend_unknown?: boolean; confirm_inactive?: boolean; scope_ack?: string } = {}) =>
     req<MailDraft & { confirmed_from_sent?: boolean }>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send, expected_attachments, ...opts }),
   // 코어 PR 3: 공학 툴체인 (팀장 전용). 설치는 고정된 공식 주소 + SHA256 일치 시에만, 보드 기록은 서버가 하지 않음
   toolchains: (probe = false) => load<ToolchainOverview>(`/api/admin/toolchains?probe=${probe ? "true" : "false"}`, "tools", "policy"),

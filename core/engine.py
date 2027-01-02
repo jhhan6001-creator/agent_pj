@@ -490,6 +490,11 @@ class Engine:
         from .collab_requests import CollabAndInputsStore
 
         self.bgjobs = BackgroundJobs(notify=self.events.broadcast, db_path=settings.db_path)  # 4.79.0: 재시작 뒤에도 남김
+        # Platform 4.93.0: 운영 전환 스위치 (5.0 단위 14, ADR 095). 「새 AI 작업 맡기기」가 꺼지면 새 작업만 서지 않는다
+        from .rollout import RolloutStore
+
+        self.rollout = RolloutStore(settings.db_path)
+        self.bgjobs.gate = lambda owner: self.rollout.gate("new_delegation", owner)
         self.previews = PlanPreviews(notify=self.events.broadcast)  # Engine 4.10.0
         self.collab = CollabAndInputsStore(self)
         # Platform 3.5.0: 개요 탭 「과제 대화」 기록 (지시 ↔ AI 답 · 질문 · 실패를 새로 고쳐도 남게)
@@ -719,6 +724,9 @@ class Engine:
         from .weekly_copilot import WeeklyCopilot  # Engine 4.13.0: 개인 AI 예약 작성
 
         self.weekly_copilot = WeeklyCopilot(self)
+        from .weekly_links import WeeklyLinks  # Platform 4.94.0: 제안 · 협조 · 일정 연결, 제출 전 점검, 시범 지표 (5.0 단위 15)
+
+        self.weekly_links = WeeklyLinks(self)
         self.connect_scheduled: Any = None  # Connect 설치가 채운다 (본인 PC · 본인 구독 예약 작성)
         self.file_sender: Any = None  # 4.44.0: Slack 어댑터가 채운다 (slack_user_id, path, filename, note) → {"ok"}
         self.message_updater: Any = None  # 4.45.0: Slack 어댑터가 채운다 (channel, ts, text, blocks) → bool
@@ -1335,14 +1343,24 @@ class Engine:
         return result
 
     async def resume(self, project_id: str, action: Literal["approve", "revise", "view"],
-                     feedback: Optional[str] = None, on_progress: ProgressFn = None) -> EngineResult:
+                     feedback: Optional[str] = None, on_progress: ProgressFn = None,
+                     expect_run_id: Optional[str] = None) -> EngineResult:
+        """expect_run_id (5.0 단위 16): 누른 사람이 본 게이트의 표식. 잠금을 잡은 뒤 다시 대조해, 그사이 다른 곳에서
+        그 게이트를 처리하고 새 게이트가 열렸어도 이전 결정을 새 게이트에 적용하지 않는다."""
         on_progress = self._progress(project_id, on_progress)
         async with self._locks[project_id]:
+            if expect_run_id is not None and action != "view":
+                from .decision_once import gate_gone_text, gate_token
+
+                gate = self.bb.get_project(project_id).pending_human_gate
+                if not gate or gate_token(gate) != expect_run_id:
+                    return EngineResult("info", gate_gone_text(self, project_id), project_id)
             return await self._resume_locked(project_id, action, feedback, on_progress)
 
-    async def resume_after_gate(self, project_id: str, on_progress: ProgressFn = None) -> EngineResult:
+    async def resume_after_gate(self, project_id: str, on_progress: ProgressFn = None,
+                                expect_run_id: Optional[str] = None) -> EngineResult:
         """v0.4: 대시보드 승인 버튼 → HumanGate 승인 후 이어서 실행."""
-        return await self.resume(project_id, "approve", on_progress=on_progress)
+        return await self.resume(project_id, "approve", on_progress=on_progress, expect_run_id=expect_run_id)
 
     def set_gate_meta(self, project_id: str, **meta: Any) -> None:
         """대기 중인 게이트에 부가 정보(Slack 메시지 ts 등)를 기록한다."""
@@ -2235,6 +2253,13 @@ class Engine:
             log.warning("필요 미팅 자동 등록 실패", exc_info=True)
 
     def _set_gate(self, project_id: str, gate: dict[str, Any]) -> None:
+        # 5.0 단위 16: 게이트마다 고유 표식. 실행 번호는 알림을 보내기 전에 채운다(예전에는 알림 뒤에 채워 DM 단추에 빠졌다).
+        # 같은 실행의 같은 종류 게이트를 다시 저장하면 같은 표식이라 알림도 한 번이다.
+        if not gate.get("run_id") and (self._active.get(project_id) or {}).get("run_id"):
+            gate["run_id"] = self._active[project_id]["run_id"]
+        if not gate.get("gate_id"):
+            gate["gate_id"] = (f"{gate['run_id']}:{gate.get('kind') or ''}" if gate.get("run_id")
+                               else f"g_{uuid.uuid4().hex[:12]}")
         project = self.bb.get_project(project_id)
         project.pending_human_gate = gate
         self.bb.save_project(project)

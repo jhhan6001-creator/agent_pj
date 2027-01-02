@@ -537,7 +537,72 @@ def compute(data: Mapping[str, Any], bom: list[Mapping[str, Any]], maps: Mapping
               "stock_as_of": stock.get("as_of", ""), "grade": GRADE}
     result["form"] = form_draft(data, result, maps, project_id=project_id)
     result["print"] = snapshot_print(result)
+    result["codes"] = code_check(data, result, maps, project_id=project_id)
     return result
+
+
+# ================================================================ 구매 코드 확인 (Engine 4.32.0 · 5.0 단위 19, ADR 098)
+CODE_LABEL = {"ok": "대응표와 맞음", "pick": "골라야 함", "missing": "없음", "mismatch": "맞지 않음"}
+
+
+def _norm(text: Any) -> str:
+    return re.sub(r"\(주\)|주식회사|㈜|[\s()·.,-]+", "", str(text or "")).lower()
+
+
+def code_check(data: Mapping[str, Any], result: Mapping[str, Any], maps: Mapping[str, list[Mapping[str, Any]]], *,
+               project_id: str = "") -> dict[str, Any]:
+    """품의 · 이카운트 양식에 옮길 코드(품목 · 거래처 · 창고 · 부서 · 비용)를 회사 대응표와 한 줄씩 대조한다.
+
+    저절로 고르는 것은 품목(같은 열쇠 한 행)뿐이고, 거래처 · 창고는 사람이 고른 값을 대응표에서 찾기만 한다.
+    견적서의 거래처 이름과 고른 거래처코드의 이름이 다르면 「맞지 않음」이다. 모든 줄이 맞아야 사람이 「코드 확인」을 할 수 있고,
+    확인은 지금 줄들의 지문에 묶인다(코드 · 견적 · 대응표가 바뀌면 다시 확인)."""
+    buy = [ln for ln in result["lines"] if ln["suggest"]]
+    rows: list[dict[str, Any]] = []
+
+    def add(kind: str, label: str, value: str, status: str, note: str = "", key: str = "") -> None:
+        rows.append({"kind": kind, "key": key, "label": label, "value": value, "status": status, "status_label": CODE_LABEL[status], "note": note})
+
+    for ln in buy:
+        code, hold = ln["erp"]["code"], next((h for h in ln["holds"] if "ERP 품목" in h), "")
+        status = "ok" if code and not hold else ("pick" if ln["erp"]["candidates"] else "missing")
+        add("item", f"품목 · {ln['name']}", code, status, "" if status == "ok" else hold or "ERP 품목코드가 연결되지 않았습니다.", ln["key"])
+    if buy:
+        vendors = list(maps.get("vendor") or [])
+        vcode = str(data.get("vendor_code") or "").strip()
+        qv = str(next((x.get("vendor") for x in data.get("quotes") or [] if x.get("id") == (result.get("quote") or {}).get("id")), "") or "")
+        hit = next((v for v in vendors if str(v.get("vendor_code", "")) == vcode), None) if vcode else None
+        if not vcode:
+            guess = [v for v in vendors if qv and _norm(v.get("vendor")) == _norm(qv)]
+            add("vendor", "거래처", "", "pick" if len(guess) == 1 else "missing",
+                f"견적 거래처 {qv}에 맞는 코드 {guess[0].get('vendor_code')}를 골라 주세요." if len(guess) == 1 else "거래처코드를 고르지 않았습니다.")
+        elif hit is None:
+            add("vendor", "거래처", vcode, "mismatch", "거래처 대응표에 없는 코드입니다.")
+        elif qv and _norm(hit.get("vendor")) != _norm(qv):
+            add("vendor", "거래처", vcode, "mismatch", f"견적서의 거래처 {qv}와 대응표의 {hit.get('vendor') or '이름 없음'}이 다릅니다.")
+        else:
+            add("vendor", "거래처", vcode, "ok", str(hit.get("vendor") or ""))
+        whs = {str(w.get("warehouse", "")): w for w in maps.get("warehouse") or []}
+        wh = str(data.get("warehouse") or "").strip()
+        if not wh:
+            add("warehouse", "입고 창고", "", "missing", "입고 창고를 고르지 않았습니다.")
+        elif wh not in whs:
+            add("warehouse", "입고 창고", wh, "mismatch", "창고 대응표에 없는 코드입니다.")
+        elif yes(whs[wh].get("usable")) is False:
+            add("warehouse", "입고 창고", wh, "mismatch", "쓰지 않는 창고로 적힌 코드입니다.")
+        else:
+            add("warehouse", "입고 창고", wh, "ok")
+        cost = next((r for r in maps.get("cost") or [] if str(r.get("project", "")) == project_id), None)
+        for k, lab in (("dept_code", "부서"), ("cost_code", "비용 귀속")):
+            v = str((cost or {}).get(k, "") or "")
+            add("cost", lab, v, "ok" if v else "missing", "" if v else "이 과제의 코드가 부서 · 비용 대응표에 없습니다.", k)
+    pr = semantic_hash({"rows": [[r["kind"], r["key"], r["value"], r["status"]] for r in rows]})[:24]
+    ok = all(r["status"] == "ok" for r in rows)
+    conf = data.get("codes_ok") or {}
+    confirmed = bool(rows) and ok and conf.get("print") == pr
+    stale = bool(conf.get("print")) and conf.get("print") != pr
+    return {"rows": rows, "print": pr, "ok": ok, "needed": bool(rows), "confirmed": confirmed, "stale": stale,
+            "confirmed_by": conf.get("by", "") if confirmed else "", "confirmed_at": conf.get("at", "") if confirmed else "",
+            "left": sum(1 for r in rows if r["status"] != "ok")}
 
 
 def snapshot_print(result: Mapping[str, Any]) -> str:

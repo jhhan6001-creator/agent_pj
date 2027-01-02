@@ -186,6 +186,9 @@ class ProposalStore:
         self.bottlenecks = bottlenecks
         self.origin_of = origin_of
         self._clock = clock
+        # 5.0 단위 16: 접수 · 결정 뒤 부른다(project_id, proposal_id, action, actor_name). Slack 검토 DM 을 고치고 보낸다.
+        # 실패해도 제안 저장은 그대로다.
+        self.listeners: list[Callable[[str, str, str, str], None]] = []
         with closing(connect(self._db)) as conn, conn:
             for sql in _DDL:
                 conn.execute(sql)
@@ -321,8 +324,11 @@ class ProposalStore:
         snapshot: {id, title, text, current, proposed, basis, success, changes[{field, label, before, after, unit}], base{baseline_id, version}}"""
         with closing(connect(self._db)) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
-            return self.receive_in(conn, project_id, proposer, proposer_name, snapshot, target, request_id=request_id,
-                                   body_hash=body_hash, related=related)
+            out = self.receive_in(conn, project_id, proposer, proposer_name, snapshot, target, request_id=request_id,
+                                  body_hash=body_hash, related=related)
+        if not out.get("repeated"):  # 거래가 끝난 뒤 알린다(5.0 단위 16)
+            self._emit(project_id, out["id"], "received", proposer_name)
+        return out
 
     def receive_in(self, conn: Any, project_id: str, proposer: str, proposer_name: str, snapshot: Mapping[str, Any],
                    target: Optional[Mapping[str, Any]] = None, *, request_id: str = "", body_hash: str = "",
@@ -369,6 +375,19 @@ class ProposalStore:
                          title=f"PRP-{seq} {title}", action="create", verb="제안 접수", summary=tgt.get("label", ""),
                          need="view_artifacts")
         return {**self._out(r, proposer), "repeated": False}
+
+    def _emit(self, project_id: str, proposal_id: str, action: str, actor_name: str) -> None:
+        for fn in list(self.listeners):
+            try:
+                fn(project_id, proposal_id, action, actor_name)
+            except Exception:  # noqa: BLE001
+                import logging
+
+                logging.getLogger("rdax.proposals").warning("제안 알림 처리 실패", exc_info=True)
+
+    def proposer_of(self, project_id: str, proposal_id: str) -> str:
+        """제안자 계정 번호. 알림 대상에서 제안자를 빼는 데만 쓴다(응답에는 내보내지 않는다)."""
+        return str(self._row(project_id, proposal_id)["proposer"])
 
     def _clean_target(self, project_id: str, raw: Mapping[str, Any]) -> dict[str, Any]:
         kind = str(raw.get("kind") or "inbox")
@@ -507,9 +526,11 @@ class ProposalStore:
                 self._release(held)
                 raise
             decision_no = held["decision_no"] + 1
-        return self._act(project_id, proposal_id, action, actor=actor, actor_name=actor_name, can=can, decision_no=decision_no,
-                         reason=reason, recheck=recheck, parts=parts, change_id=change_id, checks=checks, copy=copy, into=into,
-                         project_name=project_name, written=written)
+        out = self._act(project_id, proposal_id, action, actor=actor, actor_name=actor_name, can=can, decision_no=decision_no,
+                        reason=reason, recheck=recheck, parts=parts, change_id=change_id, checks=checks, copy=copy, into=into,
+                        project_name=project_name, written=written)
+        self._emit(project_id, out["id"], action, actor_name)
+        return out
 
     @retry_locked
     def _act(self, project_id: str, proposal_id: str, action: str, *, actor: str, actor_name: str, can: Callable[[str], bool],

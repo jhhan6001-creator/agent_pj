@@ -27,6 +27,7 @@ from typing import Any, Iterable, Optional
 
 from .crypto_vault import Vault, build_vault
 from .db_utils import connect as db_connect, retry_locked
+from .mail_scope import MailScopeError, chosung_match, guard as scope_guard, is_chosung_query
 from .ops_store import DISCIPLINE_LABELS
 
 log = logging.getLogger("rdax.mail")
@@ -119,6 +120,7 @@ ATTACH_LINE_RE = re.compile(r"세부 자료\(\d+건\)를 함께 첨부드립니�
 
 
 SEND_STALE_SECONDS = 10 * 60  # 「보내는 중」으로 이만큼 멈춰 있으면 결과를 모르는 발송으로 본다
+ROLE_LABELS = {"lead": "팀장"}
 SEND_STATUS_LABELS = {"draft": "초안", "saved_imap": "임시보관함 저장", "sending": "보내는 중", "sent": "보냄", "failed": "보내지 못함",
                       "unknown": "발송 결과 미확인"}
 # SMTP 서버가 분명히 거절한 오류: 접수되지 않았으므로 다시 보내도 중복이 아니다
@@ -157,8 +159,11 @@ def attachment_status(att: dict[str, Any]) -> dict[str, Any]:
     size = p.stat().st_size if att.get("path") and p.is_file() else -1
     reason = "missing" if size < 0 else ("too_large" if size > MAX_ATTACH_BYTES else "")
     label = {"missing": "파일 없음", "too_large": "15MB 초과"}.get(reason, "")
-    return {"name": att.get("name") or p.name, "path": str(att.get("path") or ""), "size": max(size, 0),
-            "file_id": att.get("file_id", ""), "sendable": not reason, "reason": reason, "reason_label": label}
+    out = {"name": att.get("name") or p.name, "path": str(att.get("path") or ""), "size": max(size, 0),
+           "file_id": att.get("file_id", ""), "sendable": not reason, "reason": reason, "reason_label": label}
+    if att.get("scope"):  # 4.96.0 (단위 19): 팀 한정 자료 표시. 발송 직전 받는 사람과 대조한다(mail_scope)
+        out["scope"] = True
+    return out
 
 
 def rewrite_attach_line(body: str, count: int) -> str:
@@ -412,7 +417,8 @@ class MailService:
             """)
             d_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(mail_drafts)")}
             # 4.21.0 (COL-01): 발송마다 같은 메시지 식별값 · 발송을 맡은 시각(결과를 못 받았을 때 보낸편지함과 대조)
-            for name in ("message_id", "send_started_at"):
+            # 4.96.0 (단위 19): 공유 사본에서 만든 초안의 공개 범위(과제 · 사본 · 비공개 여부 · 고를 수 있는 첨부)
+            for name in ("message_id", "send_started_at", "scope_json"):
                 if name not in d_cols:
                     self._conn.execute(f"ALTER TABLE mail_drafts ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
             u_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(user_mail_accounts)")}
@@ -840,12 +846,16 @@ class MailService:
                 continue
             cur = people.setdefault(addr, {"email": addr, "name": "", "freq": 0, "last_seen_at": ""})
             cur.update(name=u.get("display_name") or cur["name"], member=True,
-                       team=DISCIPLINE_LABELS.get(u.get("discipline") or "", ""))
+                       team=DISCIPLINE_LABELS.get(u.get("discipline") or "", ""), role=ROLE_LABELS.get(u.get("role") or "", ""))
+        initials = is_chosung_query(q)
 
         def rank(p: dict[str, Any]) -> int:
             name = p["name"].lower()
             if not q:
                 return 0
+            if initials:  # 4.96.0 (단위 19): 「ㅎㄱㄷ」처럼 초성만 치면 이름의 초성과 맞춘다. 순위는 이름 일치 다음
+                c = chosung_match(q, p["name"])
+                return 3 + c if c < 9 else 9
             return (0 if name == q else 1 if name.startswith(q) else 2 if q in name else 3 if q in p["email"] else 9)
 
         hits = [(rank(p), p) for p in people.values()]
@@ -857,7 +867,14 @@ class MailService:
         else:  # 주소록을 한꺼번에 동기화하면 시각이 몇 초씩만 달라 날짜까지만 비교한다
             hits.sort(key=lambda h: (h[1]["last_seen_at"][:10], h[1]["freq"], h[1]["last_seen_at"]), reverse=True)
         domains = self.engine.settings.org_email_domains
-        items = [{**p, "rank": r, "external": (not p["member"] and p["email"].rsplit("@", 1)[-1] not in domains) if domains else None}
+        # 4.96.0 (단위 19): 동명이인은 끝까지 구분한다. 후보 안에서 이름이 같은 사람 수를 붙이고, 서버는 누구도 대신 고르지 않는다
+        same: dict[str, int] = {}
+        for _r, p in hits:
+            if p["name"]:
+                same[p["name"].strip()] = same.get(p["name"].strip(), 0) + 1
+        items = [{**p, "rank": r, "external": (not p["member"] and p["email"].rsplit("@", 1)[-1] not in domains) if domains else None,
+                  "same_name": same.get(p["name"].strip(), 0) if p["name"] and same.get(p["name"].strip(), 0) > 1 else 0,
+                  "role": p.get("role", "")}
                  for r, p in hits[:max(1, min(limit, 20))]]
         return {"items": items, "total": len(hits), "synced": bool(mine), "org_domains": list(domains)}
 
@@ -869,6 +886,11 @@ class MailService:
             atts = []
         atts = atts if isinstance(atts, list) else []
         checked = [attachment_status(a) for a in atts]
+        try:
+            scope = json.loads(row.get("scope_json") or "null")
+        except ValueError:
+            scope = None
+        row = {**row, "scope": scope if isinstance(scope, dict) and scope else None}
         collected = self._collected_files(row)
         # 1.21: 「수집 N · 선택 M · 전송 가능 K」 — 미리보기 목록 = 발송 목록 = 본문 건수
         return {**row, "attachments": checked, "collected_files": collected,
@@ -882,7 +904,9 @@ class MailService:
                 }}
 
     def _collected_files(self, row: dict[str, Any]) -> list[dict[str, Any]]:
-        """초안의 맥락(#긴급업무)에서 취합된 전체 자료. 교체 · 추가 후보로 쓴다."""
+        """초안의 맥락(#긴급업무 · 공유 사본)에서 취합된 전체 자료. 교체 · 추가 후보로 쓴다."""
+        if row.get("context_type") == "share_snapshot" and row.get("scope"):
+            return [attachment_status({**f, "scope": True}) for f in (row["scope"].get("files") or [])]
         if row.get("context_type") != "urgent_task" or not row.get("context_id"):
             return []
         urgent = getattr(self.engine, "urgent", None)
@@ -1010,6 +1034,33 @@ class MailService:
         )
         return self.get_draft(did, em)  # type: ignore[return-value]
 
+    # ------------------------------------------------------------------ 4.96.0 (단위 19): 공유 사본 → 메일 초안
+    def snapshot_draft(self, user_email: str, *, context_id: str, subject: str, body_text: str,
+                       files: list[dict[str, Any]], scope: dict[str, Any], to_addrs: str = "", cc_addrs: str = "") -> dict[str, Any]:
+        """공유 사본(ADR 092)에서 만든 메일 초안. 첨부는 사본의 가린 그림뿐이고, 공개 범위를 초안에 붙여 발송 직전에 받는 사람과 대조한다.
+        같은 사람 · 같은 사본의 보내지 않은 초안이 있으면 그것을 이어 쓴다(새로 만들지 않는다). 본문 · 받는 사람은 그 초안 그대로 둔다."""
+        em = (user_email or "").strip().lower()
+        sig = (self.get_account_public(em).get("signature_text") or "").strip()
+        sender = (self.engine.ops.get_user(em) or {}).get("display_name") or "선행연구팀"
+        body = body_text + ("\n\n감사합니다.\n\n--\n" + sig if sig else f"\n\n감사합니다.\n{sender} 드림")
+        att = [{"name": f["name"], "path": f["path"], "file_id": f.get("file_id", ""), "scope": True} for f in files]
+        scope = {**scope, "files": [{"name": f["name"], "path": f["path"], "file_id": f.get("file_id", "")} for f in files]}
+        with self._lock:
+            mine = self._one("SELECT id FROM mail_drafts WHERE context_type='share_snapshot' AND context_id=? AND lower(user_email)=lower(?) "
+                             "AND status IN ('draft', 'saved_imap', 'failed') ORDER BY created_at DESC LIMIT 1", (context_id, em))
+            if mine:
+                self._exec("UPDATE mail_drafts SET scope_json=?, updated_at=? WHERE id=?",
+                           (json.dumps(scope, ensure_ascii=False), now_iso(), mine["id"]))
+                return {**(self.get_draft(mine["id"], em) or {}), "reused": True}
+            did = f"md_{uuid.uuid4().hex[:10]}"
+            now = now_iso()
+            self._exec(
+                "INSERT INTO mail_drafts(id, user_email, to_addrs, cc_addrs, subject, body_text, attachments_json, context_type, context_id, "
+                "status, scope_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'share_snapshot', ?, 'draft', ?, ?, ?)",
+                (did, em, to_addrs.strip(), cc_addrs.strip(), subject[:240], body[:10000], json.dumps(att, ensure_ascii=False),
+                 context_id, json.dumps(scope, ensure_ascii=False), now, now))
+        return {**(self.get_draft(did, em) or {}), "reused": False}
+
     # ------------------------------------------------------------------ Platform 4.3.0: 고객 약속 초안
     def _commitment_body(self, sender_name: str, c: dict[str, Any]) -> tuple[str, list[str]]:
         """승인된 범위만 적는 틀. 결과 수치 · 완료 주장 · 내부 표는 서버가 지어내지 않고 기입 칸으로 남긴다."""
@@ -1134,7 +1185,7 @@ class MailService:
             if a is None:
                 raise ValueError("이 초안에서 고를 수 없는 첨부입니다.")
             if all(c["path"] != a["path"] for c in chosen):
-                chosen.append({"name": a["name"], "path": a["path"], "file_id": a.get("file_id", "")})
+                chosen.append({"name": a["name"], "path": a["path"], "file_id": a.get("file_id", ""), **({"scope": True} if a.get("scope") else {})})
         body = rewrite_attach_line(cur["body_text"], len(chosen))
         self._exec("UPDATE mail_drafts SET attachments_json=?, body_text=?, updated_at=? WHERE id=? AND lower(user_email)=lower(?)",
                    (json.dumps(chosen, ensure_ascii=False), body, now_iso(), cur["id"], user_email.strip().lower()))
@@ -1207,7 +1258,7 @@ class MailService:
 
     def send_draft(self, draft_id: str, user_email: str, *, confirm_send: bool = False,
                    expected_attachments: Optional[list[str]] = None, resend_unknown: bool = False,
-                   confirm_inactive: bool = False) -> dict[str, Any]:
+                   confirm_inactive: bool = False, scope_check: Optional[Any] = None, scope_ack: str = "") -> dict[str, Any]:
         """사용자가 최종 확인(`confirm_send=True`)한 메일 초안을 SMTP로 발송하고 보낸편지함에 보관한다.
 
         4.21.0 (COL-01): 초안마다 메시지 식별값을 한 번 정해 다시 보낼 때도 쓴다. 서버가 분명히 거절하지 않은 오류(끊김 · 시간 초과)는
@@ -1235,6 +1286,12 @@ class MailService:
             raise MailInactiveRecipients(f"비활성으로 바뀐 팀원 주소가 있습니다: {', '.join(inactive)}. 그래도 보낼지 확인해 주세요.",
                                          addresses=inactive)
         att_paths = self.check_attachments(draft, expected_attachments)
+        # 4.96.0 (단위 19): 공개 범위가 있는 초안은 발송 직전에 받는 사람 · 첨부 · 원본 사본 상태를 다시 대조한다(22.5)
+        if draft.get("scope"):
+            if scope_check is None:
+                raise MailScopeError("공개 범위를 확인하지 못해 보내지 않았습니다.", code="scope_blocked",
+                                     check={"blocked": [{"code": "no_check", "text": "공개 범위 확인 없음"}]})
+            scope_guard(scope_check(draft), scope_ack)
         acc = self._load_secret_account(user_email)
         stale_before = datetime.fromtimestamp(time.time() - SEND_STALE_SECONDS, timezone.utc).isoformat()
         unclear = draft["status"] == "unknown" or (
