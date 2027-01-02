@@ -1,5 +1,27 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.84.0 · 개인방 그림 · PDF · 표 입력과 모델 경로 선택 · Claude Code · 12f9737(#174) 위 · claude/platform-06-personal-attachments
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.4 · 11.6, 통합개발기준 2.4 · 4장 06 행). [ADR 084](adr/084-personal-assets-and-model-route.md).
+번호는 main(#174, 4.83.0) 다음 번호다. 같은 차수(10 · 12 · 23)나 열린 PR 과 번호가 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
+새 모듈 `core/me_assets.py`(저장 · 형식별 읽기 · 읽은 범위 · 보낼 자료 묶기), `core/me_ai_route.py`(경로 판정 · 복구 문장, 순수 함수), `core/me_asset_routes.py`(주소 · 보내기 전 선택),
+`connect_jobs.route_status`(PC · 모델별 허용 · 로그인 · 한도 사실 조회, 요청 없음). 고친 곳: `me_rooms.py`(방 경로 · 팀 동의 열, 질문 자료 · 답 참조 기록, 자료 빼고 다시, 삭제 연동),
+`me_room_routes.py`(답 생성기의 경로 선택 · 단계 · 복구). 화면: `components/RoomAttach.tsx`, `lib/assets.ts`, `api/rooms.ts`, `MyRoomsPage.tsx`, `rooms.css`, `App.tsx` 한 줄(내 AI 연결로 이동).
+
+**동작 변경:** 개인방 기본 경로가 팀 Fast 에서 내 연결로 바뀌었다(4.4). 연결이 없으면 답 대신 복구 안내가 보인다. 05 시험은 가짜 내 연결(`tests/personal_route.py`)을 쓰도록 고쳤다.
+
+자동: `tests/test_platform_4840_personal_assets.py`(표 「3열 12행」 · 빈 칸 보존 · PDF 읽은 쪽 · 글자 없는 쪽 · XLSX 숨김 시트 제외 · 그림 표시본 · 공학 원본 이름만 · 옛 형식 실패 ·
+형식 · 크기 · 내용 검사 · 본인 자료만 · 실패 파일 새 판 · 방 영구 삭제와 계정 정리 때 파일 삭제 · 11.4 상태표(연결 없음 · PC 미지정 · 해제 · 업데이트 · PC 대기 · 로그인 · 한도 · 사용량 확인 불가) ·
+팀 경로 동의 · 고른 모델 없음 · 자료 예산과 이름만 · 지운 자료 · API: 붙여 넣은 표로 질문 → 개인 모델에 읽은 범위 전달 · 이 자료 빼고 다시 · 남의 자료 붙이기 거절 · 그림 409 와 이름만 ·
+읽는 중 · 열 수 없음 409 와 빼고 보내기 · 다시 올리기 · PC 꺼짐 즉시 안내(대기 없음, 팀 경로로 안 넘김) · 고른 모델 대신 답한 모델 표시 · 한도 · 빈 답 · 팀 경로 동의와 그림(모의 비전) ·
+경로 조회 · 미리보기 · 회사 정책 차단 · 팀 경로 숨김 · 화면 판단 · 브라우저 저장 없음), 고친 `test_platform_4830_personal_rooms.py` · `test_platform_4290_changes.py`,
+`npm run build`, `lint:design --strict`, `lint:impeccable`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 허용 계정(개인 GPT · Claude · Gemini 구독)과 실제 PC Connect 로 받은 답, 실제 사용량 보고 표시, 실제 브라우저의 끌어 놓기 · 붙여 넣기(이 환경에 Chromium 없음),
+운영 서버에서 큰 PDF · 엑셀 읽기 시간, 팀 경로의 실제 비전 모델 답. 그림을 내 PC 의 AI 로 직접 보내는 것은 Connect(C#) 작업이 필요해 하지 않았다.
+다음 행동: 배포 뒤 PC 에서 RD-AX Connect 를 켠 계정으로 개인방에 가상 표 · PDF 한 개를 붙여 질문하고 「참조한 자료」의 읽은 범위 · 「답한 경로」를 본다.
+Connect 를 끈 채 다시 보내 「PC 대기」 안내와 [다시 답하기]가 보이는지, 그림을 붙였을 때 세 가지 선택이 나오는지 본다.
+
 ## Platform 4.83.0 · 나의 워크스페이스 개인방 · 갈래 · 명시 기억 · 찾기 · 지우기 · Claude Code · 6571187(#173) 위 · claude/platform-05-personal-rooms
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 05(+ U01 · U02 · U03 개인방 부분, 통합개발기준 2.5 · 2.12 명시 기억 · 삭제 전파). [ADR 083](adr/083-personal-rooms-branches-memory.md).

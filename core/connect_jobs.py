@@ -1427,6 +1427,36 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         finally:
             lock.release()
 
+    def route_status(email):
+        """Platform 4.84.0 (5.0 단위 06): 개인방이 쓸 수 있는 내 연결을 본인에게 보이는 사실만으로 판정한다.
+        기기마다 온라인 · 최신 여부, 공급자마다 관리자 허용 · 로그인 · 일시 한도 대기. 사용량은 기기가 보고한 것만 싣는다(추정 금지).
+        요청을 보내지 않는다. 다른 사람 기기는 보지 않는다."""
+        email = (email or "").strip().lower()
+        route = prefs.selected_pc(email) if email else ""
+        out = {"route": route, "eligible": bool(email and eligible(email)), "devices": []}
+        if not email:
+            return out
+        accounts = ai.device_accounts(email)
+        now = time.time()
+        with closing(connect(db)) as conn, jobs.lock:
+            rows = conn.execute("SELECT id, hostname, version, seen FROM connect_devices WHERE email=? AND expires>? ORDER BY seen DESC",
+                                (email, int(now))).fetchall()
+            for r in rows:
+                if route not in (AUTO_ROUTE, r["id"]):
+                    continue
+                provs = []
+                for p in ai.priority(email):
+                    info = accounts.get(r["id"], {}).get(p, {})
+                    usage = [u for u in info.get("usage", []) if isinstance(u, dict) and isinstance(u.get("remaining"), (int, float))]
+                    provs.append({"provider": p, "family": FAMILY[p], "label": CHECK_LABEL.get(p, p),
+                                  "allowed": bool(prefs.allowed(email, p)), "logged_in": bool(ai.logged_in_on(email, r["id"], p)),
+                                  "cooling": bool(jobs.cooling(r["id"], p)),
+                                  "remaining": min(u["remaining"] for u in usage) if usage else None})
+                out["devices"].append({"id": r["id"], "hostname": r["hostname"], "current": r["version"] == CONNECT,
+                                       "online": now - r["seen"] < offline_after, "busy": busy(r["id"]), "providers": provs})
+        return out
+
+    jobs.route_status = route_status
     jobs.try_run_scheduled = try_run_scheduled
     jobs.thumbnail_available = thumbnail_available
     jobs.run_thumbnail = run_thumbnail
