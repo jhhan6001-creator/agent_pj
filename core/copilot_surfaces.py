@@ -74,7 +74,7 @@ PROJECT_SURFACES: tuple[Surface, ...] = (
                       "button": "기록과 지금 솔리드 대조"}),
     Surface("fw", "펌웨어 빌드", ("보드", "핀", "소스", "빌드와 검증 로그"),
             "지난 빌드 이후 핀 2개가 바뀌었습니다.", "핀 대조 · 검증 빌드",
-            ("핀 대조", "빌드 로그 설명"), perm=_VA, idea_ok=False,
+            ("핀 대조", "빌드 로그 설명"), perm=_VA, idea_ok=False, selectable=("fw_hex",),
             go_check={"evidence": ("핀과 동작 조건", "대상 보드판", "시험표 · 기록 승인"),
                       "answer": "빌드 성공과 이 보드판에 대한 기록 승인을 따로 확인합니다.", "button": "보드판과 HEX 대조"}),
     Surface("lab", "시험 대조", ("승인된 시험 설계", "시료", "측정 파일"),

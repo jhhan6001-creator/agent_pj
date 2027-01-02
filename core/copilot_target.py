@@ -82,6 +82,17 @@ def _read(engine: Any, pid: str, kind: str, oid: str, ctx: Any = None) -> Option
     if kind == "solid_check":  # Platform 4.97.0 · 정밀 검사 기록(5.0 단위 17): 지금 솔리드와 견준 상태까지 다시 읽는다
         svc = getattr(engine, "solids", None)
         return svc.target_text(pid, oid) if svc is not None else None
+    if kind == "fw_hex":  # Engine 4.34.0 (단위 18): 펌웨어 근거 사슬을 다시 읽는다. 팀장 전용 시험은 볼 수 있는 사람만
+        reader = getattr(engine, "fw_chain", None)
+        if reader is None:
+            return None
+        c = reader.one(pid, oid, lead=bool(ctx is not None and ctx.can("view_lead_only_artifacts")))
+        if not c:
+            return {"gone": True}
+        parts = " · ".join(f"{s['name']} {s['label']}" for s in c["stages"])
+        text = f"{c['board']} {c['rev']} · {c['hex_name']}: {c['headline']} ({parts})"
+        return {"label": f"{c['board']} {c['rev']} · {c['hex_name']}"[:60], "text": text[:MAX_TEXT], "rev": c["print"],
+                "screen_text": c["hex_name"]}
     return None
 
 

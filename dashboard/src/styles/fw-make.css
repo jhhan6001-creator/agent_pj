@@ -18,3 +18,19 @@
   .fw-make-pad, .fw-verdicts { padding-inline: 1rem; }
   .fw-why { margin-inline: 1rem; }
 }
+/* Platform 4.98.0 · 하고 싶은 동작 → 조건표 초안 · 시험 근거 (5.0 단위 18) */
+.fw-wish { display: grid; gap: 0.4rem; padding-block: 0.5rem 0.25rem; }
+.fw-wish > label { display: grid; gap: 0.25rem; }
+.fw-wish textarea { resize: vertical; min-height: 3.2rem; }
+.fw-draft { display: grid; gap: 0.35rem; }
+.fw-draft h3 { font-size: 0.9333rem; font-weight: 600; color: rgb(var(--c-fg-secondary)); }
+.fw-draft .fw-why { margin-inline: 0; }
+.fw-chain-list { display: grid; gap: 0.5rem; padding-bottom: 0.75rem; }
+.fw-chain-head { margin: 0.25rem 0 0.5rem; font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg)); word-break: keep-all; }
+.fw-chain-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 0.6rem 1rem; margin: 0; padding: 0; list-style: none; }
+.fw-chain-steps > li { display: grid; gap: 0.2rem; align-content: start; }
+.fw-chain-steps b { font-size: 0.9333rem; font-weight: 600; color: rgb(var(--c-fg-secondary)); }
+.fw-chain-steps small { font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); word-break: keep-all; }
+.fw-chain-foot { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin-top: 0.6rem; }
+.fw-tpls { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.fw-tpl > p:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; }

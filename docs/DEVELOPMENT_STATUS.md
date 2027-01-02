@@ -1,5 +1,22 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.98.0 · Engine 4.34.0 · 펌웨어 근거 사슬 · 자연어 조건표 초안 · 검증 템플릿 · Claude Code · 879cf07(#183) 위 · claude/platform-18-fw-evidence-chain
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 18(14.4 · 24.5 · 19.3, 지능개선안 6.1 · 6.2, 통합개발기준 4장 18행 · S17 HEX 행). [ADR 100](adr/100-fw-evidence-chain-and-bench-templates.md).
+번호는 main(#183, 4.97.0 · Engine 4.33.0 · ADR 099) 다음이다. P1 병합 순서(15 → 16 → 19 → 17 → 18)에서 마지막이라 병합할 때 Platform · Engine · ADR 번호를 다시 맞추고 dist 를 다시 빌드한다.
+완료 조건은 「보드 또는 기구 한 종류」라 보드(펌웨어)를 골랐다. 기구 템플릿은 하지 않았다(ADR 100 재검토 조건).
+새 모듈 `core/fw_chain.py`(근거 사슬 · 한 줄 판정 · 재현 근거 · 자연어 초안 · 템플릿 저장소), `core/fw_chain_routes.py`(주소). 고친 곳: `core/copilot_target.py`(`fw_hex` 재조회), `core/copilot_surfaces.py`(펌웨어 선택 종류),
+`core/api_server.py`(설치 두 줄). 화면: `components/fw/FwChain.tsx`(시험 근거), `lib/fwChain.ts`, `components/fw/FwMake.tsx`(하고 싶은 동작 칸), `FwBuildPanel.tsx` 한 줄, `api/client.ts`, `styles/fw-make.css`.
+
+자동: `tests/test_platform_4980_fw_chain.py` 19건 — 합성 시험판 하나로 전 과정 재현(글 → 초안 → 조건표 → 호스트 gcc 필수 시험 → 대상 빌드(대역) → HEX 검사 → 기록 후보 → 승인 전 S17 문장 · 코파일럿 재조회 →
+팀장 승인 → 모의 Connect 기록 검증 → 실물 동작 → 다른 판본 시료 · 팀장 전용 결과 제외 → 합격 판정용 통과로 전 과정 확인 → 템플릿 저장(권한 · 판본/HEX/시료 없음 · 출처 분리 · 중복) →
+새 보드 적용(핀 대조 전 · 기존 보드 409 · 같은 시험 번호 건너뜀 · 핀 대조 전 만들기 멈춤)), 다른 과제 적용의 작업안 · 볼 수 없는 출처 비움, 새 조건표와 다시 볼 시험, 올린 HEX 의 빈 근거 · 템플릿 거절,
+권한, 자연어 초안(계획안 예시 · 14.4 시나리오 · 후보 둘이면 질문 · 별도 구현 검토 6종 · 문장별 분리), 한 줄 판정 · 시험 건수 순수 함수, 화면 낱말 · 패널 정적 검사.
+기존 `tests/test_platform_4290_changes.py`(템플릿 저장 · 적용은 기록, 초안은 미리 보기로 분류) 갱신. `npx tsc --noEmit`, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 보드(OpenOCD · GD-Link 기록 시험이 아직 없음, ADR 065), 실제 Arm GCC 대상 빌드(이 환경과 CI 에 없어 `build_gcc` 만 대역), 실제 계측 파일, 실제 브라우저 화면(이 환경에 브라우저 없음), 운영 서버.
+범위 밖: 기구 템플릿 · 기구 시험 사슬, 자연어 초안의 모델 보조, 기판(칩 고유 번호)별 사슬 나누기, 외부 C# 기록기 결과 연결(단위 21).
+다음 행동: 실물 보드 한 대 기록 시험이 끝나면 그 보드에서 「시험 근거」가 여덟 단계 모두 확인으로 바뀌는지 보고, 팀장 계정으로 검증 템플릿을 남긴 뒤 새 보드 이름으로 적용해 핀 대조 전 · 작업안이 생기는지 본다.
 ## Platform 4.97.0 · Engine 4.33.0 · 추가 과제 탭과 정밀 설계 검사 시범 · Claude Code · c7b40f2(#184) 위 · claude/platform-17-solid-check
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 17(14.3 정적 3D 겹침 · 최소 거리, 18.1 정밀 CAD 범위), 통합개발기준 4장 17행(개선안 6.2 기구 · PCB). [ADR 099](adr/099-solid-check-pilot.md).
@@ -82,7 +99,7 @@ P1 첫 단위다. main 56d42b2(#181, Platform 4.93.0 · Engine 4.30.0 · ADR 095
 실제 브라우저 화면(PC · 휴대폰, 이 환경에 브라우저 확인 없음), Slack 창의 점검(웹만 붙였다), 운영 서버.
 범위 밖: Slack 모달의 「이대로 진행해도 돼?」, 양식의 지원 요청 칸, 메일 발송 결과 연결(단위 19), 개인 이력 학습(단위 24).
 다음 행동: 배포 뒤 목요일에 가상 과제 하나로 초안 카드의 「이대로 진행해도 돼?」를 눌러 답 · 변경 전후가 보이는지, 옮긴 뒤 제출하고 금요일 취합에 그 문장만 들어가는지, 취합 화면의 시범 합계를 본다.
-## Platform 4.93.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · 936e3be(#182) 위 · claude/platform-14-rollout
+## Platform 4.93.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · 879cf07(#183) 위 · claude/platform-14-rollout
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 30.3, 통합개발기준 4장 14 행 · 2.9 · 2.13 · C4 · C5). [ADR 095](adr/095-rollout-recovery-and-measurement.md).
 07 · 08 · 13 이 먼저 병합되어 그 위로 옮겼다(Platform 4.93.0 · Engine 4.30.0 유지 · ADR 095). 13 의 평면 검토 기록 · 재검사 · 결정은 「평면 검토 기록」 스위치로 묶었다(평면 보기는 읽기라 그대로).
