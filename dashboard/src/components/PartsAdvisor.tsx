@@ -9,6 +9,7 @@ import { api, fmtNear, type LedgerReport, type PartLibrarySummary, type PartReco
 import { useAuth } from "../context/AuthContext";
 import { partBody } from "../lib/bench";
 import { useSessionState } from "../lib/viewState";
+import CardBoundary from "./CardBoundary";
 import FilePick from "./FilePick";
 import { IconUpload } from "./icons/AxIcons";
 import { Fold } from "./motion";
@@ -109,7 +110,7 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
           <Assumptions res={got} />
         </section>
       )}
-      <PartCases projectId={projectId} res={got ?? null} body={res ? JSON.parse(res.from) as Record<string, any> : null} />
+      <CardBoundary name="회로 사례" k={projectId}><PartCases projectId={projectId} res={got ?? null} body={res ? JSON.parse(res.from) as Record<string, any> : null} /></CardBoundary>
     </div>
   );
 }

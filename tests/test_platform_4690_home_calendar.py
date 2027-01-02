@@ -114,7 +114,7 @@ def test_fab_moves_up_only_for_controls_it_covers():
 
 def test_home_desk_shows_the_schedule_panel_for_people_who_may_see_it():
     desk = read("components/MorningDesk.tsx")
-    assert 'can("view_milestones_meetings") ? <HomeSchedule' in desk and "schedule={schedule}" in desk
+    assert 'can("view_milestones_meetings") ? <CardBoundary name="일정"><HomeSchedule' in desk and "schedule={schedule}" in desk
     assert "{schedule}{gps}{tray}" in desk  # 기존 배치(PC · 휴대폰)에서도 오른쪽 열 맨 위
     now = read("components/DeskNow.tsx")
     assert "<>{schedule}{trayFirst" in now
@@ -148,6 +148,6 @@ def test_home_calendar_css_keeps_the_house_style():
     css = read("styles/home-cal.css")
     assert "border-left" not in css and "border-inline-start" not in css  # 강조 앞 색 막대 없음
     assert "word-break: keep-all" in css and "overflow-wrap: anywhere" in css and "-webkit-line-clamp: 2" in css
-    assert "min-height: 2.75rem" in css  # 손가락으로 누르는 칸은 44px 이상
+    assert "min-height: max(2.75rem, 44px)" in css  # 손가락으로 누르는 칸은 44px 이상. 바탕 글자가 15px 이라 2.75rem 만으로는 41px 이다(4.84.0)
     assert "prefers-reduced-motion" in css and "forced-colors" in css
     assert 'import "./styles/home-cal.css"' in read("main.tsx")

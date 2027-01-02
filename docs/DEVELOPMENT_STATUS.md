@@ -1,5 +1,20 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.84.0 · 웹 화면 반응성 · Claude Code · 12f9737(#174) 위 · claude/project-thread-j8e4f5
+
+[ADR 084](adr/084-web-responsiveness.md). 대시보드만 바꿨다. 새 파일 `lib/pageFiles.ts`(미리 받기) · `hooks/usePoll.ts`(정기 조회) · `components/CardBoundary.tsx`(칸 오류).
+바꾼 곳 `App.tsx`(알림에 따른 다시 읽기), `lib/mobileToday.ts`(`refreshScope` · `listMark`), `pages/StatusHome.tsx`(팀 자료는 팀 화면에서만), `MorningDesk` · `ProjectWorkspace` · `PartsAdvisor`(칸 감싸기), 정기 조회 여덟 곳, 단추 크기 CSS.
+열려 있는 #169 · #172 는 번호(4.81.0, ADR 081)가 이미 쓰여 다시 매겨야 한다. 버전 파일 · 이력 · `dashboard/dist` 가 겹치므로 나중에 병합하는 쪽이 main 을 받아 다시 빌드한다.
+
+새 화면을 만들 때: 정기 조회는 `usePoll`, 과제 탭과 첫 화면의 칸은 `CardBoundary` 로 감싼다. 첫 화면에 필요 없는 페이지는 `lib/pageFiles.ts` 의 `lazy` 로 만들고 `App.tsx` 의 `FILES` 에 넣는다.
+
+자동: `tests/test_platform_4840_responsiveness.py`, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+합성 자료와 실제 Chromium 으로 첫 진입 시간 전후 3회, 1분 요청 수 전후, 숨긴 탭 28초 동안 요청 0건과 돌아온 뒤 한 번 읽기, 망가진 답을 넣었을 때 그 칸만 안내로 바뀌는 것, 휴대폰 390px 아홉 화면에서 실제로 눌리는 크기를 확인했다.
+
+미검증: 회사 PC 와 실제 휴대폰의 체감, 실제 운영 자료와 통신, 운영 서버.
+범위 밖: 보던 값을 먼저 보여 주는 저장, 알림별로 바뀐 자료만 받기.
+다음 행동: 배포 뒤 회사 PC 에서 새로 고친 다음 일정 · 긴급 · 과제를 처음 눌러 보고, AI 실행 중 팀 현황의 시작 · 끝 표시가 바로 바뀌는지 본다.
+
 ## Platform 4.83.0 · 나의 워크스페이스 개인방 · 갈래 · 명시 기억 · 찾기 · 지우기 · Claude Code · 6571187(#173) 위 · claude/platform-05-personal-rooms
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 05(+ U01 · U02 · U03 개인방 부분, 통합개발기준 2.5 · 2.12 명시 기억 · 삭제 전파). [ADR 083](adr/083-personal-rooms-branches-memory.md).
