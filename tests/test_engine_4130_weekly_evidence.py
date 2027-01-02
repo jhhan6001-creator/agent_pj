@@ -97,8 +97,11 @@ def test_schedule_and_meetings_never_back_done(engine):
     assert by_kind["milestone_due"]["section"] == "next_week" and by_kind["milestone_due"]["scope"] == "team"
 
 
-def test_friday_work_after_early_submission_is_separated_and_used_evidence_is_dropped(engine):
+def test_friday_work_after_early_submission_is_separated_and_used_evidence_is_dropped(engine, monkeypatch):
     a, _ = engine.items
+    # 제출 시각은 서버 시계다. 시나리오의 「목요일 일찍 제출」을 실제 날짜와 상관없이 재현하려고 그 시각으로 고정한다
+    import core.weekly_report as wr
+    monkeypatch.setattr(wr, "_now", lambda: _utc(2026, 12, 31, 13))
     first = _log(engine, KIM, "file_upload", "1차 측정표", _utc(2026, 12, 29, 10))
     engine.weekly.submit(LAST_FRI, KIM, {a["id"]: {"result": "- 1차 측정", "plan": "- 2차 측정"}},
                          refs={a["id"]: [{"id": collect(engine, KIM, LAST_FRI, datetime(2026, 12, 31, 13, tzinfo=KST))
