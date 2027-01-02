@@ -34,7 +34,7 @@ from mcp_servers.blackboard_server import BlackboardService
 from mcp_servers.meeting_milestone_server import MeetingMilestoneService
 from core.rag_admin import RagAdminService
 
-from . import change_log
+from . import change_log, data_scope
 from .versions import CURRENT, PLATFORM
 from .blackboard import CHARTER_LABELS, safe_name
 from .project_names import display_name, looks_like_id
@@ -780,6 +780,36 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             await self.app(scope, receive, on_send)
 
     app.add_middleware(SettingsEvents)
+
+    class PrivateApiResponses:
+        """Platform 4.77.0 (ADR 078): 같은 PC 에서 계정을 바꿔도 앞 사람의 API 응답이 브라우저 캐시 · 뒤로 가기에서 보이지 않게 한다.
+        /api/ 응답에 캐시 지시가 없으면 private, no-store 를 붙이고, 있으면 그대로 두되 Vary: Cookie 로 계정(로그인 쿠키)마다 나눈다."""
+
+        def __init__(self, app):
+            self.app = app
+
+        async def __call__(self, scope, receive, send):
+            if scope["type"] != "http" or not scope["path"].startswith("/api/"):
+                return await self.app(scope, receive, send)
+
+            async def on_send(message):
+                if message["type"] == "http.response.start":
+                    headers = list(message.get("headers") or [])
+                    names = {k.lower() for k, _ in headers}
+                    if b"cache-control" not in names:
+                        headers.append((b"cache-control", b"private, no-store"))
+                    vary = [(i, v) for i, (k, v) in enumerate(headers) if k.lower() == b"vary"]
+                    if not vary:
+                        headers.append((b"vary", b"Cookie"))
+                    elif b"cookie" not in vary[0][1].lower():
+                        i, v = vary[0]
+                        headers[i] = (b"vary", v + b", Cookie")
+                    message = {**message, "headers": headers}
+                await send(message)
+
+            await self.app(scope, receive, on_send)
+
+    app.add_middleware(PrivateApiResponses)
     need = rbac.require
     curator = ArtifactCuratorService(settings, bb=engine.bb, ops=ops)
     meetings = MeetingMilestoneService(settings, ops=ops)
@@ -1017,7 +1047,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         state = "active" if ctx.active else (
             ops.access_state(ctx.email) if ctx.registered else "unregistered" if ctx.email else "login")
         me = identity(ctx)
-        return {**ctx.to_dict(), "account_status": state, "cf_access_required": settings.require_cf_access, "roles": rbac.store.roles(),
+        # 4.77.0 (ADR 078): 화면이 계정 전환을 알아채는 불투명 열쇠. 저장 번호를 그대로 내보내지 않고 해시 앞부분만 준다
+        acct = ops.account_id(me or (ctx.email or "")) if (me or ctx.email) else ""
+        account_key = hashlib.sha256(f"rdax-account:{acct}".encode()).hexdigest()[:24] if acct else ""
+        return {**ctx.to_dict(), "account_status": state, "account_key": account_key, "data_policy": data_scope.public_policy(), "cf_access_required": settings.require_cf_access, "roles": rbac.store.roles(),
                 "labels": PERMISSION_LABELS,
                 # 4.29.0 계정 표시: 이 화면에서 한 일이 남는 이름과 계정. member=팀원 목록이나 LEAD_EMAILS 에 있는 계정
                 "account": {"email": me, "name": who_name(request), "member": bool(me) and (me in settings.lead_emails or ops.get_user(me) is not None),

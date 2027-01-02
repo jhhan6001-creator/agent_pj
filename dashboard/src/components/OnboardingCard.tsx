@@ -4,11 +4,14 @@
 import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { KindMark } from "./AgentMark";
+import { perAccount } from "../lib/accountScope";
 import { IconComment, IconConnect, IconIdea, type AxIconType } from "./icons/AxIcons";
 
-const KEY = "rdax.onboarding.v1";
-export const onboardingDismissed = () => { try { return localStorage.getItem(KEY) === "done"; } catch { return false; } };
-export const resetOnboarding = () => { try { localStorage.removeItem(KEY); } catch { /* ignore */ } };
+// 4.77.0 (ADR 078 · 5.0 U01): 닫은 표시는 계정마다 둔다. 같은 PC 에 처음 온 사람은 안내를 본다. 예전 열쇠는 읽기만 한다
+const LEGACY = "rdax.onboarding.v1";
+const key = () => perAccount(LEGACY);
+export const onboardingDismissed = () => { try { return localStorage.getItem(key()) === "done" || localStorage.getItem(LEGACY) === "done"; } catch { return false; } };
+export const resetOnboarding = () => { try { localStorage.removeItem(key()); localStorage.removeItem(LEGACY); } catch { /* ignore */ } };
 
 export default function OnboardingCard({ onNewIdea, collapsed = false }: { onNewIdea?: () => void; /** 4.19.0: 한 줄로 접어 둔다(진행 중 과제가 있는 사람) */ collapsed?: boolean }) {
   const [hidden, setHidden] = useState(onboardingDismissed);
@@ -22,7 +25,7 @@ export default function OnboardingCard({ onNewIdea, collapsed = false }: { onNew
         <button type="button" className="btn-quiet" aria-expanded={false} onClick={unfold}>빠른 시작 펼치기</button></p>
     );
   }
-  const close = () => { try { localStorage.setItem(KEY, "done"); } catch { /* ignore */ } setHidden(true); };
+  const close = () => { try { localStorage.setItem(key(), "done"); } catch { /* ignore */ } setHidden(true); };
   const ways: { icon: AxIconType; title: string; body: string; act?: ReactNode }[] = [
     { icon: IconIdea, title: "아이디어방 열기", body: "떠오른 과제를 한 줄로 적으면 방이 열립니다. 대화로 다듬어 개요서가 정리되면 정식 과제로 등록합니다.",
       act: onNewIdea && <button type="button" className="btn-ghost" onClick={onNewIdea}>새 아이디어방</button> },

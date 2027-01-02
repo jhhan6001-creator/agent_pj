@@ -790,6 +790,11 @@ export interface AuthMe {
   labels: Record<string, string>;
   /** 4.29.0: 이 화면에서 한 일이 남는 계정. member = 팀원 목록에 있는 계정 */
   account?: { email: string; name: string; member: boolean; avatar_sha?: string };
+  /** 4.77.0 (ADR 078): 계정 전환을 알아채는 불투명 열쇠. 로그인 전이면 빈 값 */
+  account_key?: string;
+  /** 4.77.0: 자료 경계 기본값(설계안 18.1). confirmed=false 면 확정 전 */
+  data_policy?: { personal_visibility: string; project_auto_reference: boolean; lead_reads_personal: boolean;
+    ops_reads_personal_body: boolean; lead_private_visibility: string; confirmed: boolean };
 }
 
 export type StageStatus = "done" | "in_progress" | "conflict" | "waiting" | "todo";

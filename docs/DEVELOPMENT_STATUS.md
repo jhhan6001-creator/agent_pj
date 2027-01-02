@@ -4,6 +4,23 @@
 
 PR #13의 병목 필터는 현행 API에 있다. 진단기는 운영 HTML에서 루트가 약 6KB 뒤에 있어 읽기 범위를 조정했다. PR #61에서 동일 버전의 다른 빌드를 배포 성공으로 오인하지 않도록 커밋 대조를 가져왔다. 기존 운영 배포 정책과 설치된 런처 설정은 그대로다. PR #87·#90의 계획·시안은 현재 트리와 일치한다. #32·#34의 구형 구독 클라이언트는 가져오지 않았다. 진단과 배포 판정 시험 2건을 추가했다.
 
+## Platform 4.77.0 · 계정 · 역할 · 개인 / 팀 / 팀장 자료 경계 · Claude Code · 7726dc8(#163) 위 · claude/platform-4770-account-scope
+
+RD-AX 5.0 통합설계안 v1.1 작업 단위 01(+ U01 일부). [ADR 078](adr/078-account-data-boundary.md). 5.0 단위별 현행 대조는 이 작업 전에 따로 정리했다(01 은 「일부 있음」으로 판정).
+새 모듈 `core/data_scope.py`(자료 등급 · 행동 판정 · 목록 거르기 · 18.1 기본값), `OpsStore.account_id · retire_account · move_account_email`(표 `account_ids`),
+`api_server` 의 `PrivateApiResponses`(`/api/` 캐시 금지 · `Vary: Cookie`) · `/api/auth/me` 의 `account_key` · `data_policy`,
+화면 `lib/accountScope.ts`(전환 판정 · 지울 열쇠 · 다시 열기), `AuthContext`(다시 여는 동안 대기 화면), `OnboardingCard`(계정별 닫음 표시).
+
+자동: `tests/test_platform_4770_account_scope.py`(본인만 · 팀장도 불가 · 거절 문구 · 소유자 없음 · 비활성 · 작성 팀장만 · 역할 회수 · 과제 권한 · 판정기 없으면 거절 · 운영은 본문 없이 ·
+목록의 제목 · 건수 · 기본값 확정 전 · 번호 안정 · 메일 변경에 번호 유지 · 삭제 뒤 같은 메일에 새 번호 · 다시 열어도 같음 · 불투명 열쇠 · 로그인 전 열쇠 없음 · 캐시 금지 헤더 ·
+남의 작업 미노출 · 전환 판정 8가지 · 지울 열쇠 · 같은 PC 전환 뒤 앞 사람 흔적 없음과 새 사람 안내 · 로그아웃 정리와 반복 없음), `npm run build`, `lint:design --strict`, `lint:impeccable -- --strict`.
+전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 브라우저에서 Cloudflare Access 로그아웃 → 다른 계정 로그인 흐름(이 작업 환경에 Chromium 이 없다), 회사 PC 의 공용 브라우저 프로필, 실제 Slack, 운영 서버.
+범위 밖: 개인방 · 방 단위 기억(작업 단위 05), 팀장 지원 화면(12), 기존 표의 이메일 소유 열을 번호로 옮기기, 조직 이동 · 정지 때 기기 실행 회수 범위 확대.
+확정 필요: 18.1 기본값(개인방 본인만 · 과제 자동 참조 꺼짐 · 팀장의 개인 자료 접근 없음). 확정 전에는 `data_policy.confirmed=false`.
+다음 행동: 배포 뒤 한 PC 에서 팀원 A 로 작업함을 열고 「내일 다시」를 한 줄 누른 다음 로그아웃 → 팀원 B 로 로그인해 A 의 작업 제목 · 미룬 줄이 보이지 않는지, 빠른 시작이 보이는지 본다.
+
 ## Engine 4.23.0 · Platform 4.76.0 · 팀 부품 대장 · 회로 사례 H02 · Claude Code · 8c74707(#161) 위 · claude/hw-01-parts-ledger
 
 전 분야 통합 상세실행계획안의 HW-01. [ADR 077](adr/077-parts-ledger-and-circuit-cases.md). 품번 비교는 ERP-01 의 공통 열쇠(`core/part_key.norm_mpn`)를 쓴다.

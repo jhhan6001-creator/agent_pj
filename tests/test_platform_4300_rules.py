@@ -105,7 +105,9 @@ def test_typed_text_stays_out_of_the_browser(code):
                     "context/AuthContext.tsx", "layouts/AppShell.tsx", "lib/deskLayout.ts", "lib/jobsSeen.ts", "lib/theme.ts",
                     "lib/viewState.ts", "pages/MyAiConnectionPage.tsx", "pages/ScheduleCalendarPage.tsx", "pages/StatusHome.tsx",
                     # 4.47.0: 진동 켬 · 끔(화면 설정)과 「내일 다시」로 내려 둔 줄 id · 날짜(읽은 자리와 같은 성격)
-                    "lib/haptics.ts", "lib/deskSnooze.ts"}
+                    "lib/haptics.ts", "lib/deskSnooze.ts",
+                    # 4.77.0 (ADR 078): 계정 전환을 알아채는 불투명 열쇠 · 역할만(입력한 글 없음)
+                    "lib/accountScope.ts"}
     assert re.findall(r"localStorage\.setItem\(([^)]*\)?)", code["components/IdeaRoomPanel.tsx"]) == ["seenKey(pid)"]
 
 
