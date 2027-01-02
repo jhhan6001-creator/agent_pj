@@ -3,7 +3,7 @@
 //    시험(tests/test_platform_4880_screen_ax.py)이 두 목록의 id · 이름 · 순서가 같은지 확인한다
 //  · 역할 이름과 수동 선택(이번 요청만)도 서버(core/copilot_roles.py)와 같은 낱말을 쓴다
 
-/** 과제 화면 14영역 — ProjectWorkspace 의 탭 순서 */
+/** 과제 화면 15영역(4.97.0: 정밀 검사) — ProjectWorkspace 의 탭 순서 */
 export const PROJECT_SURFACES: readonly (readonly [string, string])[] = [
   ["brief", "개요 · 근거"],
   ["plan", "과제 계획"],
@@ -14,6 +14,7 @@ export const PROJECT_SURFACES: readonly (readonly [string, string])[] = [
   ["props", "검토할 제안"], // 4.91.0 (5.0 단위 08, ADR 093)
   ["ecad", "회로"],
   ["design", "설계함"],
+  ["solid", "정밀 검사"],
   ["fw", "펌웨어 빌드"],
   ["lab", "시험 대조"],
   ["aio", "AI 관측"],

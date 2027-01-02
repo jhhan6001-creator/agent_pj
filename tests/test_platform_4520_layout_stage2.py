@@ -11,9 +11,9 @@ def read(rel: str) -> str:
 
 def test_workspace_tabs_main_then_tools():
     ws = read("pages/ProjectWorkspace.tsx")
-    order = [ws.index(f'{{ id: "{k}"') for k in ("brief", "plan", "spec", "files", "flow", "base", "props", "ecad", "design", "fw", "lab", "aio", "buy", "history")]
-    assert order == sorted(order)  # 주 탭 다섯 뒤에 도구 아홉(4.64.0 과제 기준, 4.67.0 시험 대조, 4.68.0 AI 관측, 4.75.0 구매 품의, 4.86.0 검토할 제안)
-    assert ws.count("tool: true") == 9 and '<optgroup label="도구">' in ws
+    order = [ws.index(f'{{ id: "{k}"') for k in ("brief", "plan", "spec", "files", "flow", "base", "props", "ecad", "design", "solid", "fw", "lab", "aio", "buy", "history")]
+    assert order == sorted(order)  # 주 탭 다섯 뒤에 도구 열(4.64.0 과제 기준, 4.67.0 시험 대조, 4.68.0 AI 관측, 4.75.0 구매 품의, 4.86.0 검토할 제안, 4.97.0 정밀 검사)
+    assert ws.count("tool: true") == 10 and '<optgroup label="도구">' in ws
     tabs = read("components/PageTabs.tsx")
     assert 'group?: "tool"' in tabs and '<span className="page-tab-sep" aria-hidden="true">도구</span>' in tabs  # 읽어 주는 탭 이름 · 순서는 그대로
     css = read("index.css")
