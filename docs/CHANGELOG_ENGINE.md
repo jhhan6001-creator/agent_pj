@@ -2,7 +2,7 @@
 
 ## 4.25.0 · 공학 논문 · 미국 FDA 검색, 철회 논문 제외와 공휴일 · 부품 저장 오류 수정
 
-공개 API 도입 검토의 첫 단계(키 없는 것만). [ADR 082](adr/082-keyless-public-sources.md). 새 라이브러리 없음. 4.24.0 은 코파일럿 기억 작업이 쓴다.
+공개 API 도입 검토의 첫 단계(키 없는 것만). [ADR 088](adr/088-keyless-public-sources.md). 새 라이브러리 없음. 4.24.0 은 코파일럿 기억 작업이 쓴다.
 
 - 새 모듈 `core/public_sources.py`: Crossref · Europe PMC · arXiv 논문 검색과 병합, openFDA 제품 분류 → 510(k) · 리콜 · 이상사례 신고 건수. 요청 간격, 한 번 재시도, 빠진 자료원 알림.
 - MCP 도구 `search_papers` · `search_fda_devices`. 학술 · 문헌과 특허 · 규제 서브에이전트가 쓴다. 리서치 계획에 `fda_query`.

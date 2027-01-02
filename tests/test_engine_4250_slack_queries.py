@@ -1,4 +1,4 @@
-"""Engine 4.25.0 (ADR 082): Slack 기술 제안의 문헌 · 특허 검색이 대화 글을 밖으로 보내지 않는다. 대화는 모두 합성 자료다."""
+"""Engine 4.25.0 (ADR 088): Slack 기술 제안의 문헌 · 특허 검색이 대화 글을 밖으로 보내지 않는다. 대화는 모두 합성 자료다."""
 from __future__ import annotations
 
 import asyncio

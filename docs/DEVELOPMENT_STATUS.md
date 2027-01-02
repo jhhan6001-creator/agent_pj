@@ -1,8 +1,8 @@
 # RD-AX 개발 현황과 인수인계
 
-## Engine 4.25.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · 636dd0a(#170) 위 · claude/project-thread-lwpieh
+## Engine 4.25.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · 6571187(#173) 위 · claude/project-thread-lwpieh
 
-공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 082](adr/082-keyless-public-sources.md). Platform 4.81.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
+공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 088](adr/088-keyless-public-sources.md)(같은 번호를 쓰는 병렬 작업이 여럿이라 비워 둔 번호). Platform 4.82.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
 새 모듈 `core/public_sources.py`, 바꾼 곳 `mcp_servers/web_search_server.py` · `core/mcp_client.py` · `agents/researcher/*` · `core/parts_lookup.py` · `config/holidays_kr.yaml` · `adapters/slack_spark.py`.
 Slack 의 문헌 · 특허 검색이 대화 글을 그대로 내보내던 것도 같은 날 사용자 요청으로 고쳤다(짧은 영어 검색어만, 못 만들면 검색 안 함). 시험 `tests/test_engine_4250_slack_queries.py`, 실제 Slack 과 실제 모델은 미검증.
 심층리서치도 계획의 검색어가 비면 지시 앞 80자를 내보내던 것을 없앴다(`agents/researcher/common.py` 의 `outside_query`, 사용자 결정).
@@ -16,6 +16,20 @@ MCP 연결 · 서브에이전트 · 공휴일 누락 검사 · Mouser 미저장)
 범위 밖: 키가 필요한 API(식약처 · KIPRISPlus · 특일 정보 · Digi-Key 대장 연결), 이미 만든 보고서의 등급 재계산, 회로 · 기구 · 펌웨어 산출물 검토가 제목과 핵심 내용 앞 160자를 웹 검색에 보내는 기존 동작(`core/reviewer.py`),
 주말만 세는 영업일 계산(`core/action_policy.py` · `core/handoffs.py` · `core/personal_timing.py`).
 다음 행동: 배포 뒤 과제 하나에서 심층리서치를 돌려 Evidence Matrix 에 doi.org · fda.gov 출처가 붙는지, 「추가 조사 필요」에 FDA 안내가 나오는지 본다. MCP 서버를 따로 켜 둔 PC 는 다시 켜야 새 도구가 보인다.
+
+## Platform 4.82.0 · Slack 조회 분기와 과제 이름 찾기 · Claude Code · 636dd0a(#170) 위 · claude/slack-lookup-03-main
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 03, 통합개발기준 단위 03 행 · S12 반영. [ADR 082](adr/082-slack-lookup-branch.md). 2차(03 · 05 · 09 · 11) 병렬이다. 번호는 main(4.81.0 · ADR 081) 다음을 잡았다.
+새 모듈 `core/project_lookup.py`(규칙 분류 · 볼 수 있는 과제 안의 코드 · 이름 해석 · 직전 대상), `adapters/slack_lookup.py`(본인 응답 · 후보 단추).
+공유 파일은 작게 바꿨다: `adapters/slack_app.py`(멘션 분기 · 명령 판정 · 단추 등록), `adapters/slack_assistant.py`(DM 분기). 화면 소스 변경 없음.
+
+자동: `tests/test_platform_4820_slack_lookup.py`(조회 · 비조회 분류표 · 코드 찾기 · 링크 없는 과제명 질문에 새 방 없음과 엔진 미호출 · 채널 게시 없음과 본인 응답 ·
+공통 현황과 같은 미해결 건수 · 목록과 내 담당 · 동명 후보와 비공개 제외 · 남의 후보 고르기 거절 · 고른 과제로 이어 묻기 · 팀장만 비공개 후보 · 없음과 볼 수 없음의 같은 문장 ·
+스레드 후속 질문 · 이름과 스레드가 다를 때 확인 · 연결 없는 Slack 사용자 · 아이디어 멘션은 기존처럼 방 생성 · DM 응답 · 직전 대상의 사용자 · 위치 분리). 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 Slack 워크스페이스에서의 본인 전용 응답 · 단추 표시, 실제 팀원 질문 문장에서의 분류 적중, 운영 서버.
+범위 밖: 승인된 채널의 제한 공개 설정, 과제 별칭, 「지난주보다 달라진 건」 변경 비교, Slack 에서의 병목 해소 · 승인 동기화(단위 16), 멘션 없는 일반 글의 분기.
+다음 행동: 배포 뒤 주 채널에서 링크 없이 과제명으로 물어 새 스레드 과제가 생기지 않는지, 같은 계정으로 대시보드와 미해결 건수가 같은지 본다.
 
 ## Platform 4.81.0 · 오른쪽 「내 작업」 패널과 축소 오피스 · Claude Code · fe8f0dc(#167) 위 · claude/platform-11-task-panel
 
