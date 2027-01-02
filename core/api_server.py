@@ -20,7 +20,7 @@ import re
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Optional, Protocol
+from typing import Any, Callable, Iterable, Optional, Protocol
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
@@ -34,7 +34,7 @@ from mcp_servers.blackboard_server import BlackboardService
 from mcp_servers.meeting_milestone_server import MeetingMilestoneService
 from core.rag_admin import RagAdminService
 
-from . import change_log, data_scope
+from . import change_log, data_scope, edit_conflict
 from . import request_numbers
 from .project_status import can_view_rule, open_bottlenecks
 from .versions import CURRENT, PLATFORM
@@ -1616,13 +1616,29 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         base = updates.pop("base", None)
         if "success_kpis" in updates and updates["success_kpis"] is None:
             updates["success_kpis"] = {}
+        # 4.86.0 (ADR 086): 칸별 저장자 · 시각. 편집 시작 값(base)이 없는 옛 요청은 다른 사람이 새 규칙으로 저장한 칸을 덮지 못한다
+        me = edit_me(request)
+        stamps = engine.drafts.stamps(project_id, "charter", project_id)
+        if base is None:
+            cur = project.charter.model_dump()
+            blocked = edit_conflict.legacy_blocked(cur, updates, stamps, me)
+            if blocked:
+                draft = keep_draft(request, project_id, "charter", project_id, updates, label="과제 핵심 목표", reason="base_required")
+                raise HTTPException(409, edit_conflict.detail(
+                    "base_required", draft=draft, charter=cur,
+                    conflicts=[{"field": k, "label": CHARTER_LABELS.get(k, k), "base": None, "current": cur.get(k), "mine": updates[k],
+                                **stamps.get(k, {})} for k in blocked]))
         try:
             before, charter = await engine.update_charter_tracked(project_id, updates, base)
         except CharterConflict as exc:
-            raise HTTPException(409, {"message": "다른 사람이 같은 항목을 먼저 저장했습니다. 현재 값과 내 입력을 비교해 주세요.",
-                                      "conflicts": exc.conflicts, "charter": exc.current}) from exc
+            draft = keep_draft(request, project_id, "charter", project_id, updates, base=base, label="과제 핵심 목표", reason="edit_conflict")
+            raise HTTPException(409, edit_conflict.detail(
+                "edit_conflict", draft=draft, charter=exc.current,
+                conflicts=[{**c, **stamps.get(c["field"], {})} for c in exc.conflicts])) from exc
         after = charter.model_dump()
         changed = {k: after[k] for k in after if after[k] != before.get(k)}
+        engine.drafts.stamp(project_id, "charter", project_id, changed, me)
+        engine.drafts.drop_target(edit_owner(request), project_id, "charter", project_id)
         gate = project.pending_human_gate or {}
         run = engine.telemetry.latest_run(project_id)
         thread_id = gate.get("thread_id") or (run["thread_id"] if run else "")
@@ -1637,6 +1653,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 kind="charter", summary="과제 핵심 목표 수정 알림", who=who_name(request), slack=slack)
         # 1.21: 저장 결과와 Slack 전달 결과를 따로 알린다 (전송 실패 시 slack_notified=false)
         return {"charter": after, "changed": changed, "saved": True,
+                "same": [k for k in updates if k not in changed and k in after] if not changed else [],
                 "slack_notified": bool(delivery and delivery["status"] == "sent"),
                 "slack_delivery": delivery or {"status": "skipped"}}
 
@@ -2165,7 +2182,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     from .baseline_routes import install as install_baselines  # Engine 4.14.0: 과제 기준판 · 변경 영향
     install_baselines(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit,
                       hidden=lambda r, pid: set() if ctx_of(r).can("view_lead_only_artifacts") else lead_only_ids(pid),
-                      design=app.state.design_box, firmware=firmware_store)
+                      design=app.state.design_box, firmware=firmware_store,
+                      keep_draft=lambda r, pid, kind, tid, mine, drop=False, **kw: (
+                          engine.drafts.drop_target(edit_owner(r), pid, kind, tid) if drop else keep_draft(r, pid, kind, tid, mine, **kw)))
 
     def toolchain_admin(request: Request) -> UserContext:
         ctx = ctx_of(request)
@@ -2892,6 +2911,65 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if ctx.local or ctx.email in (None, "", "local"):
             return settings.lead_emails[0] if (ctx.local and settings.lead_emails) else ("local" if ctx.local else "")
         return (ctx.email or "").lower()
+
+    # ================================================================ 4.86.0: 동시 수정 · 개인 초안 (5.0 단위 09, ADR 086)
+    def edit_me(request: Request) -> str:
+        return identity(ctx_of(request)) or ""
+
+    def edit_owner(request: Request) -> str:
+        """개인 초안의 주인: 불변 계정 번호(ADR 078). 메일을 바꿔도 초안이 따라간다."""
+        me = edit_me(request)
+        return ops.account_id(me) if me else ""
+
+    def keep_draft(request: Request, project_id: str, kind: str, target_id: str, mine: dict[str, Any], *,
+                   base: Optional[dict[str, Any]] = None, label: str = "", reason: str = "") -> Optional[dict[str, Any]]:
+        """저장하지 못한 내 입력을 본인만 보는 초안으로 남긴다. 남기지 못해도 충돌 응답은 그대로 간다."""
+        owner = edit_owner(request)
+        if not owner or not mine:
+            return None
+        try:
+            d = engine.drafts.keep(owner, project_id, kind, target_id, mine, base=base, label=label, reason=reason)
+        except Exception:  # noqa: BLE001
+            log.warning("개인 초안을 남기지 못했습니다 (%s %s)", kind, project_id, exc_info=True)
+            return None
+        return {"id": d["id"], "kind": d["kind"], "target_id": d["target_id"], "updated_at": d["updated_at"]}
+
+    @app.get("/api/me/edit-drafts")
+    async def my_edit_drafts(request: Request, project_id: str = "", kind: str = "", target_id: str = "") -> dict[str, Any]:
+        """본인의 개인 초안만. 팀장 · 관리자도 남의 초안은 볼 수 없다(주소에 남의 번호를 넣는 길이 없다)."""
+        if project_id:
+            ensure_visible(request, project_id)
+        owner = edit_owner(request)
+        items = engine.drafts.list(owner, project_id, kind, target_id)
+        if not project_id:  # 지금 볼 수 없는 과제의 초안은 목록에서 뺀다(권한 회수)
+            ctx = ctx_of(request)
+            see = project_filter(ctx)
+            items = [d for d in items if ctx.active and see(d["project_id"])]
+        return {"items": items}
+
+    @app.post("/api/me/edit-drafts")
+    async def keep_my_edit_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """[내 초안에 보관]. 팀 기록을 바꾸지 않는다."""
+        project_id = str(body.get("project_id") or "")
+        ensure_visible(request, project_id)
+        owner = edit_owner(request)
+        if not owner:
+            raise HTTPException(403, "로그인한 계정만 초안을 남길 수 있습니다.")
+        mine = body.get("mine")
+        if not isinstance(mine, dict) or not mine:
+            raise HTTPException(400, "남길 입력이 없습니다.")
+        try:
+            return engine.drafts.keep(owner, project_id, str(body.get("kind") or ""), str(body.get("target_id") or ""), mine,
+                                      base=body.get("base") if isinstance(body.get("base"), dict) else None,
+                                      label=str(body.get("label") or ""), reason="kept")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.delete("/api/me/edit-drafts/{draft_id}")
+    async def drop_my_edit_draft(draft_id: str, request: Request) -> dict[str, Any]:
+        if not engine.drafts.drop(edit_owner(request), draft_id):
+            raise HTTPException(404, "초안을 찾을 수 없습니다.")
+        return {"dropped": draft_id}
 
     def mcp_user(email: str) -> Optional[dict[str, Any]]:
         u = ops.get_user(email)
@@ -3868,7 +3946,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     from fastapi.responses import StreamingResponse as PlanStream
 
     from .copilot import sse as plan_sse
-    from .plan_architect import KINDS as PLAN_KINDS, PlanAIUnavailable, PlanConflict, PlanError, PlanNotFound
+    from .plan_architect import HEADER_LABELS as PLAN_HEADER_LABELS, KINDS as PLAN_KINDS, STAGE_LABELS as PLAN_STAGE_LABELS, _STRUCT_FIELDS as PLAN_STAGE_FIELDS
+    from .plan_architect import PlanAIUnavailable, PlanConflict, PlanEditConflict, PlanError, PlanNotFound
 
     def plans_or_503() -> Any:
         p = getattr(engine, "plans", None)
@@ -4035,11 +4114,51 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                   final_deliverable=str(body.get("final_deliverable") or ""))
         return plan_changed(request, project_id, ctx, "맞춤 계획으로 전환", action="과제 계획 의견", detail="맞춤 계획 전환")
 
+    def plan_edit(request: Request, project_id: str, kind: str, target_id: str, body: dict[str, Any], keys: Iterable[str],
+                  labels: dict[str, str], current: dict[str, Any], save: Callable[..., Any]) -> None:
+        """4.86.0 (ADR 086): 기획 문단 저장 공통. base_values 가 오면 칸 단위 세 값 대조, 충돌이면 내 입력을 개인 초안으로 남긴다.
+        편집 시작 값이 전혀 없는 옛 요청은 다른 사람이 새 규칙으로 저장한 칸을 덮지 못한다."""
+        mine = {k: body[k] for k in keys if k in body}
+        bv = body.get("base_values") if isinstance(body.get("base_values"), dict) else None
+        me = edit_me(request)
+        stamps = engine.drafts.stamps(project_id, kind, target_id)
+        label = str(current.get("title") or labels.get("summary") or "과제 계획")[:60] if kind == "plan_stage" else "과제 계획"
+        if bv is None and not _base(body):
+            blocked = edit_conflict.legacy_blocked(current, mine, stamps, me)
+            if blocked:
+                draft = keep_draft(request, project_id, kind, target_id, mine, label=label, reason="base_required")
+                raise HTTPException(409, edit_conflict.detail(
+                    "base_required", draft=draft, plan=plans_or_503().get(project_id),
+                    conflicts=[{"field": k, "label": labels.get(k, k), "base": None, "current": current.get(k), "mine": mine[k],
+                                **stamps.get(k, {})} for k in blocked]))
+        try:
+            save(base=_base(body), base_values=bv)
+        except PlanEditConflict as exc:
+            draft = keep_draft(request, project_id, kind, target_id, mine, base=bv, label=label, reason=exc.code)
+            raise HTTPException(409, edit_conflict.detail(
+                exc.code, draft=draft, plan=exc.current or plans_or_503().get(project_id),
+                conflicts=[{**c, **stamps.get(c["field"], {})} for c in exc.conflicts])) from exc
+        except PlanConflict as exc:
+            if bv is not None or _base(body):  # 옛 판 비교로 거절됐어도 입력은 남긴다
+                keep_draft(request, project_id, kind, target_id, mine, base=bv, label=label, reason="edit_conflict")
+            raise HTTPException(409, str(exc)) from exc
+        except PlanNotFound as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except PlanError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        plan = plans_or_503().get(project_id) or {}
+        after = plan if kind == "plan" else next((x for x in plan.get("stages", []) if x.get("stage_id") == target_id), {})
+        engine.drafts.stamp(project_id, kind, target_id, [k for k in mine if not edit_conflict.same_value(after.get(k), current.get(k))], me)
+        engine.drafts.drop_target(edit_owner(request), project_id, kind, target_id)
+
     @app.put("/api/projects/{project_id}/plan")
     async def plan_update_header(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
         ctx = plan_ctx(request, project_id, "edit_project_plans")
-        fields = {k: body[k] for k in ("deliverable_kind", "final_deliverable", "definition_of_done", "summary") if k in body}
-        plan_call(plans_or_503().store.update_header, project_id, fields, base=_base(body))
+        p = plans_or_503()
+        cur = p.store.header(project_id) or {}
+        fields = {k: body[k] for k in PLAN_HEADER_LABELS if k in body}
+        plan_edit(request, project_id, "plan", project_id, body, PLAN_HEADER_LABELS, PLAN_HEADER_LABELS, cur,
+                  lambda **kw: p.store.update_header(project_id, fields, **kw))
         return plan_changed(request, project_id, ctx, "과제 계획 수정")
 
     @app.post("/api/projects/{project_id}/plan/stages")
@@ -4054,7 +4173,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.put("/api/projects/{project_id}/plan/stages/{stage_id}")
     async def plan_update_stage(project_id: str, stage_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
         ctx = plan_ctx(request, project_id, "edit_project_plans")
-        plan_call(plans_or_503().store.update_stage, project_id, stage_id, body, base=_base(body))
+        p = plans_or_503()
+        try:
+            cur = p.store.stage(project_id, stage_id)
+        except PlanNotFound:
+            cur = {}
+        plan_edit(request, project_id, "plan_stage", stage_id, body, PLAN_STAGE_FIELDS, PLAN_STAGE_LABELS, cur,
+                  lambda **kw: p.store.update_stage(project_id, stage_id, body, **kw))
         return plan_changed(request, project_id, ctx, "과제 계획 단계 수정")
 
     @app.delete("/api/projects/{project_id}/plan/stages/{stage_id}")

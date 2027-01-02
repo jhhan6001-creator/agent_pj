@@ -1,4 +1,4 @@
-"""Platform 4.86.0 · 개인방 자료 · 모델 경로 주소 (RD-AX 5.0 작업 단위 06, ADR 086).
+"""Platform 4.90.0 · 개인방 자료 · 모델 경로 주소 (RD-AX 5.0 작업 단위 06, ADR 090).
 
 /api/me/assets · /api/me/assets/table · /api/me/ai-routes · /api/me/rooms/preview. 모두 로그인한 본인의 불변 계정 번호로만 읽고 쓴다.
 남의 자료는 404 한 문장. 자료 본문(읽은 글)은 화면으로 보내지 않는다 — 상태 · 읽은 범위 문장 · 표시본만 보낸다.

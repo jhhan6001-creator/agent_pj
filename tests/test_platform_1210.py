@@ -165,8 +165,11 @@ def test_charter_concurrent_edits_keep_both_fields(tmp_path: Path):
         c = client.put(f"/api/projects/{pid}/charter", json={"proto_budget_krw": 12_000_000, "base": base})
         assert c.status_code == 409
         detail = c.json()["detail"]
-        assert detail["conflicts"] == [{"field": "proto_budget_krw", "base": base["proto_budget_krw"],
-                                        "current": 15_000_000, "mine": 12_000_000}]
+        # 4.86.0 (ADR 086): 공통 충돌 응답. 세 값에 항목 이름 · 현재 값을 저장한 사람 · 시각이 붙는다
+        got = detail["conflicts"]
+        assert [{k: c[k] for k in ("field", "base", "current", "mine")} for c in got] == [
+            {"field": "proto_budget_krw", "base": base["proto_budget_krw"], "current": 15_000_000, "mine": 12_000_000}]
+        assert detail["code"] == "edit_conflict" and got[0]["label"] == "시제품 예산" and got[0]["by"]
         assert eng.bb.get_project(pid).charter.proto_budget_krw == 15_000_000
 
         # base 없이 보내면 이전과 같이 덮어쓴다 (기존 호출 호환)

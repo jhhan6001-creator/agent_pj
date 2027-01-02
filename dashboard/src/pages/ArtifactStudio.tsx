@@ -5,12 +5,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import {
-  api, ApiError, fmtDay, fmtTime, type Artifact, type ArtifactBundle, type Charter, type CharterConflictItem, type EvidenceNotice,
+  api, fmtDay, fmtTime, type Artifact, type ArtifactBundle, type Charter, type EditConflictDetail, type EditConflictItem, editConflictOf, type EvidenceNotice,
   type Slide, type SpecDiff,
 } from "../api/client";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { KindMark } from "../components/AgentMark";
 import { HistoryButton } from "../components/ChangeHistory";
+import { EditClash, MyDraftNote } from "../components/EditClash";
 import { ClaimReport } from "../components/ClaimBadge";
 import EngineeringStudio from "../components/EngineeringStudio";
 import { IconApprove, IconDownload, IconEdit, IconOpen, IconSheet, IconSlides } from "../components/icons/AxIcons";
@@ -492,7 +493,9 @@ function GoalForm({ projectId, charter, toast, onClose, onSaved }: { projectId: 
   // 1.21: 고치기 시작한 시점의 목표(base). 실시간 갱신이 와도 입력 중인 값은 덮어쓰지 않는다
   const [base, setBase] = useState(charter);
   const [form, setForm] = useState(() => formOf(charter));
-  const [conflicts, setConflicts] = useState<CharterConflictItem[]>([]);
+  // 4.86.0 (ADR 086): 세 값 비교. 내 입력은 서버의 개인 초안에도 남는다
+  const [clash, setClash] = useState<EditConflictDetail | null>(null);
+  const conflicts = clash?.conflicts ?? [];
   const [busy, setBusy] = useState(false);
   const set = (part: Partial<CharterForm>) => setForm((f) => ({ ...f, ...part }));
   const setKpi = (i: number, part: Partial<KpiRow>) => set({ kpis: form.kpis.map((k, n) => (n === i ? { ...k, ...part } : k)) });
@@ -512,33 +515,31 @@ function GoalForm({ projectId, charter, toast, onClose, onSaved }: { projectId: 
       onSaved(slack === "failed");
     } catch (e: any) {
       setBusy(false);
-      if (e instanceof ApiError && e.status === 409 && e.detail?.conflicts) {
-        // 같은 항목을 다른 사람이 먼저 저장 → 현재 값 / 내 입력을 나란히 보여 주고, 다시 저장하면 내 입력으로 확정
-        setConflicts(e.detail.conflicts as CharterConflictItem[]);
-        setBase(e.detail.charter as Charter);
+      const d = editConflictOf(e);
+      if (d) {
+        // 같은 항목을 다른 사람이 먼저 저장 → 처음 값 · 현재 팀 값 · 내 입력을 나란히 보여 주고, 다시 저장하면 내 입력으로 확정
+        setClash(d);
+        if (d.charter) setBase(d.charter as Charter);
         return;
       }
       toast(`과제 목표를 저장하지 못했습니다. ${e.message}`, "err");
     }
   };
-  const keepCurrent = (x: CharterConflictItem) => {
+  const keepCurrent = (x: EditConflictItem) => {
     const key = FIELD[x.field];
     if (key) set({ [key]: formOf({ ...charter, [x.field]: x.current } as Charter)[key] });
-    setConflicts((xs) => xs.filter((y) => y.field !== x.field));
+    setClash((c) => (c ? { ...c, conflicts: c.conflicts.filter((y) => y.field !== x.field) } : c));
   };
 
   return (
     <form className="goal-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-      {conflicts.length > 0 ? (
-        <div className="goal-clash" role="alert">
-          <Word tone="warn" shape="warn">다른 사람이 같은 항목을 먼저 저장했습니다</Word>
-          {conflicts.map((x) => (
-            <div key={x.field}>
-              <dl className="facts"><div><dt>{CHARTER_LABEL[x.field] ?? x.field}, 현재 값</dt><dd>{showVal(x.field, x.current)}</dd></div><div><dt>내 입력</dt><dd>{showVal(x.field, x.mine)}</dd></div></dl>
-              <button type="button" className="btn-ghost" onClick={() => keepCurrent(x)}>현재 값 유지</button>
-            </div>
-          ))}
-        </div>
+      <MyDraftNote projectId={projectId} kind="charter" targetId={projectId} onLoad={(d) => {
+        setForm(formOf({ ...charter, ...d.mine } as Charter));
+        if (d.base && Object.keys(d.base).length) setBase({ ...charter, ...d.base } as Charter); // 초안을 쓸 때 본 값과 다시 대조한다
+      }} />
+      {clash && conflicts.length > 0 ? (
+        <EditClash detail={{ ...clash, conflicts: conflicts.map((x) => ({ ...x, label: CHARTER_LABEL[x.field] ?? x.label })) }}
+          show={(x, v) => String(showVal(x.field, v))} onUseCurrent={keepCurrent} onClose={onClose} />
       ) : changedOutside && <p className="text-sm text-fg-muted">고치는 사이 다른 사람이 목표를 저장했습니다. 저장하면 내가 바꾼 항목만 반영하고, 같은 항목이면 두 값을 견주어 보여 드립니다.</p>}
       <label className="goal-wide"><span className="label">핵심 가설</span><textarea className="input" rows={2} value={form.hyp} onChange={(e) => set({ hyp: e.target.value })} placeholder="무엇을 하면 무엇이 달라지는지 한 문장으로" /></label>
       <label><span className="label">시제품 예산</span><span className="goal-unit"><input className="input num" inputMode="numeric" value={form.budget} onChange={(e) => set({ budget: e.target.value })} placeholder="20000000" aria-invalid={bad(form.budget) || undefined} /><span>원</span></span>
