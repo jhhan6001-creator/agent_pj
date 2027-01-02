@@ -1,5 +1,29 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.95.0 · Slack 후속 질문 · 검토안 · 기존 승인 동기화 · Claude Code · 1412018(#185) 위 · claude/platform-16-slack-sync
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 16(P1, 6.3 · 10.4 · 10.5 · 22.3), 통합개발기준 4장 16행 · S12 · C3. [ADR 097](adr/097-slack-followup-and-decision-once.md).
+08(#179) 브랜치 위에서 만들고, 15(#185, 4.94.0 · ADR 096) 병합 뒤 main 으로 옮겼다. 화면 변경이 없어 dist 는 그대로다.
+새 모듈 `core/decision_once.py`(결정 기록 · 문장 · 게이트 · 병목 도우미), `core/slack_followup.py`(후속 질문 분류 · 변경 이력 읽기 · 문장).
+고친 곳: `engine.resume(expect_run_id=)` · `_set_gate`(표식 · 실행 번호), `api_server`(게이트 승인 · 수정 요청 잡기, 병목 해소 · PATCH 의 한 번 해소, `main_loop`),
+`bottlenecks.resolve_once`, `personal_notices.cancel_ref` · 종류 `proposal`, `slack_actions`(단추 표식 · 상태 번호, 제안 DM), `proposals.listeners` · `proposer_of`, `proposal_routes`(알림 연결),
+`adapters/slack_actions.py`(게이트 잡기 · 병목 · 협조 대조 · 제안 결정), `adapters/slack_app.py`(과제 스레드 승인 · 병목 단추 판정), `adapters/slack_lookup.py`(후속 질문).
+
+**동작 변경:** 과제 스레드의 승인 · 수정 요청 · 병목 해소 단추는 연결된 AX 계정과 권한이 있어야 쓴다. 이미 해소된 병목의 다시 해소와 끝난 게이트의 다시 승인은 409(`already_decided`)다.
+
+자동: `tests/test_platform_4950_slack_sync.py` 32건(결정 기록 한 번 · 놓기 · 멈춘 기록 이어받기, 게이트 표식과 DM 단추, 웹 → DM · DM → 웹 · 동시 잡기 · 연속 클릭,
+바뀐 게이트에 옛 단추 적용 안 함(DM · 웹 run_id), 잠금 안 재대조, 차단 시 놓기, 과제 스레드 계정 · 권한 · 연속 클릭, 병목 웹 · DM 한 번 해소와 변경 이력 1건,
+조용한 시간 대기 DM 취소, 협조 요청 늦은 단추, 제안 DM 대상(제안자 제외) · 검토 맡기 뒤 결정 단추 · 늦은 단추 · 웹 채택 뒤 DM 고침 · 결정 기록 중복 없음,
+Slack 반영 거절 · 보완 요청 제안자 알림 본문 없음 · 비공개 과제 제안 결정 거절, 후속 질문 분류 13종 · 변경 이력 답 · 과제 생성 없음 · 해소 단추 담당 · 팀장만 · 해소 없음 ·
+내가 결정할 일 권한별 · 볼 수 없는 과제 숨김), 고친 `test_platform_4450_slack_actions.py`(협조 요청 단추의 상태 번호).
+`watchdog` 은 설치 허락 범위 밖이라 로컬에서는 가짜 모듈(커밋 안 함)로 모아 돌렸다. 전체 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 Slack 워크스페이스(모든 Slack 호출은 가짜), 실제 두 사람이 웹 · Slack 에서 동시에 누른 경우의 운영 서버 동작, 임시 메시지(ephemeral) 단추의 실제 전달,
+실제 브라우저 화면(화면 코드는 바꾸지 않았다). 범위 밖: 승인된 채널의 제한 공개(18.1, 허용 채널 · 공개용 축약 미정), 웹 화면이 게이트 번호를 보내는 일, 과제 별칭 표.
+다음 행동: 배포 뒤 합성 과제로 승인 대기를 하나 만들고 DM [승인]과 웹 [승인]을 잇달아 눌러 한 번만 실행되는지, 늦은 쪽에 「이미 처리된 결정」이 보이는지 본다.
+Slack 에 「내가 처리할 거 있어?」「막힌 것 해소해 줘」를 물어 본인에게만 답이 오는지 본다.
+
+## Platform 4.87.0 · 기존 과제의 반영 위치 · 승인 · 결과 회신 · Claude Code · 492340a(#172) 위 · claude/platform-08-proposals
 ## Platform 4.94.0 · Engine 4.31.0 · 주간보고 · 캘린더 · 협조 요청의 결과 연결 · Claude Code · 56d42b2(#181) 위 · claude/platform-15-weekly-links
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 15(15.1 · 15.2 · 18.1), 통합개발기준 4장 15행(개선안 6.3) · S07 · S17(보고 행) · C1. [ADR 096](adr/096-weekly-report-links.md).

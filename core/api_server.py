@@ -34,7 +34,7 @@ from mcp_servers.blackboard_server import BlackboardService
 from mcp_servers.meeting_milestone_server import MeetingMilestoneService
 from core.rag_admin import RagAdminService
 
-from . import change_log, data_scope, edit_conflict
+from . import change_log, data_scope, decision_once, edit_conflict
 from . import request_numbers
 from .project_status import can_view_rule, open_bottlenecks
 from .versions import CURRENT, PLATFORM
@@ -180,6 +180,11 @@ class QuickAskBody(BaseModel):
 
 class FeedbackBody(BaseModel):
     feedback: str = ""
+    run_id: str = ""  # 5.0 단위 16: 화면이 본 게이트 표식. 다르면 이미 처리된 결정으로 본다
+
+
+class GateBody(BaseModel):
+    run_id: str = ""
 
 
 class MilestoneBody(BaseModel):
@@ -666,6 +671,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app_: FastAPI) -> Any:
         """v0.92: 인증 세션 정리 태스크 + 종료 시 남은 CLI 프로세스 정리 (팀원 MCP lifespan 은 그대로 감싼다)."""
+        engine.main_loop = asyncio.get_running_loop()  # 5.0 단위 16: 작업 스레드에서 생긴 Slack 알림을 이 루프에서 보낸다
         sweeper = asyncio.create_task(hosted_mgr.sweeper()) if hosted_mgr is not None else None
         proactive = getattr(engine, "proactive_engine", None)
         if proactive is not None:
@@ -1557,19 +1563,33 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                        settings.refine_daily_rounds_per_member, hidden)
 
     # ------------------------------------------------------------ 승인 / 헌장 (Slack 양방향)
-    def pending_gate(project_id: str) -> dict[str, Any]:
+    def pending_gate(project_id: str, run_id: str = "") -> dict[str, Any]:
         project = project_or_404(project_id)
         gate = project.pending_human_gate
-        if not gate or gate.get("kind") == "stage_input":
+        if not gate or gate.get("kind") == "stage_input" or (run_id and decision_once.gate_token(gate) != run_id):
+            # 5.0 단위 16: 다른 곳에서 먼저 처리했으면 누가 · 언제 · 어디서 했는지 알린다
+            prior = decision_once.ledger(engine).last(decision_once.GATE, project_id)
+            if prior is not None:
+                raise HTTPException(409, decision_once.conflict_detail(prior))
             raise HTTPException(409, "대기 중인 승인 요청이 없습니다.")
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
         return gate
 
+    def claim_gate_or_409(request: Request, project_id: str, gate: dict[str, Any], verb: str) -> tuple[str, str]:
+        """웹 · Slack DM · 과제 스레드가 같은 게이트를 동시에 눌러도 한 곳만 잡는다. (표식, 잡은 사람)"""
+        actor = identity(ctx_of(request)) or "local"
+        prior = decision_once.claim_gate(engine, project_id, gate, verb=verb, actor=actor, actor_name=who_name(request),
+                                         via="web")
+        if prior is not None:
+            raise HTTPException(409, decision_once.conflict_detail(prior))
+        return decision_once.gate_token(gate), actor
+
     @app.post("/api/projects/{project_id}/gate/approve",
               dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
-    async def gate_approve(project_id: str, request: Request) -> dict[str, Any]:
-        gate = pending_gate(project_id)
+    async def gate_approve(project_id: str, request: Request, body: Optional[GateBody] = None) -> dict[str, Any]:
+        gate = pending_gate(project_id, (body.run_id if body else "") or "")
+        token, actor = claim_gate_or_409(request, project_id, gate, "승인")
         thread_id = gate.get("thread_id", "")
         slack = slack_for(project_id, thread_id)
         who = who_name(request)
@@ -1587,7 +1607,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                     log.warning("Slack 승인 카드 갱신 실패", exc_info=True)
                 await deliver_notice(project_id, thread_id, "", kind="gate_approve", summary="승인 알림",
                                      slack=slack, notice=notice)
-            return await engine.resume_after_gate(project_id, progress)
+            try:
+                return await engine.resume_after_gate(project_id, progress, expect_run_id=token)
+            finally:
+                decision_once.finish_gate(engine, project_id, token, actor)
 
         spawn(run_job(project_id, thread_id, "승인 후 실행", job))
         # 1.21: 응답 시점에는 아직 보내지 않았다 → slack_notified 는 거짓. 결과는 slack_delivery(알림 기록)와
@@ -1598,10 +1621,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.post("/api/projects/{project_id}/gate/revise",
               dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
     async def gate_revise(project_id: str, body: FeedbackBody, request: Request) -> dict[str, Any]:
-        gate = pending_gate(project_id)
+        gate = pending_gate(project_id, body.run_id)
         thread_id = gate.get("thread_id", "")
         if not body.feedback.strip():
             raise HTTPException(400, "수정 피드백을 입력해 주세요.")
+        token, actor = claim_gate_or_409(request, project_id, gate, "수정 요청")
         slack = slack_for(project_id, thread_id)
         who = who_name(request)
         audit(request, "수정 요청", project_id, body.feedback[:80])
@@ -1619,7 +1643,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                     log.warning("Slack 승인 카드 갱신 실패", exc_info=True)
                 await deliver_notice(project_id, thread_id, "", kind="gate_revise", summary="수정 요청 알림",
                                      slack=slack, notice=notice)
-            return await engine.resume(project_id, "revise", body.feedback, progress)
+            try:
+                return await engine.resume(project_id, "revise", body.feedback, progress, expect_run_id=token)
+            finally:
+                decision_once.finish_gate(engine, project_id, token, actor)
 
         spawn(run_job(project_id, thread_id, "수정 요청 실행", job))
         return {"status": "started", "slack_delivery": outbox_public(notice) or {"status": "skipped"}}
@@ -3486,8 +3513,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def update_bottleneck(bid: str, body: BottleneckBody, request: Request) -> dict[str, Any]:
         need("report_bottlenecks")(request)
         cur = _bn_or_404(request, bid)
+        fields = body.model_dump(exclude={"reported_at"})
         try:
-            row = bn_store.update(bid, **body.model_dump(exclude={"reported_at"}))
+            if fields.get("status") == "resolved" and cur["status"] != "resolved":
+                # 5.0 단위 16: 해소 전환은 한 번만. 다른 칸은 그대로 고친다
+                fields.pop("status")
+                note = fields.pop("resolution_note", None)
+                done, fresh = bn_store.resolve_once(bid, note if note is not None else cur.get("resolution_note") or "")
+                if not fresh and done is not None:
+                    raise HTTPException(409, decision_once.bottleneck_already(engine, done))
+                if done is not None:
+                    decision_once.record_bottleneck(engine, done, actor=identity(ctx_of(request)),
+                                                    actor_name=who_name(request), via="web")
+                row = bn_store.update(bid, **fields)
+            else:
+                row = bn_store.update(bid, **fields)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         assert row is not None
@@ -3508,8 +3548,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def resolve_bottleneck(bid: str, body: FeedbackBody, request: Request) -> dict[str, Any]:
         need("report_bottlenecks")(request)
         _bn_or_404(request, bid)
-        row = bn_store.resolve(bid, body.feedback)
+        row, fresh = bn_store.resolve_once(bid, body.feedback)
         assert row is not None
+        if not fresh:  # 5.0 단위 16: 다른 곳에서 먼저 해소했으면 다시 해소 · 알리지 않는다
+            raise HTTPException(409, decision_once.bottleneck_already(engine, row))
+        decision_once.record_bottleneck(engine, row, actor=identity(ctx_of(request)), actor_name=who_name(request), via="web")
         audit(request, "병목 해소", row["project_id"], row["title"])
         _bn_broadcast(row, f"병목 해소: {row['title']} ({row['d_label']})")
         slack_actions.bottleneck_resolved(engine, row, who_name(request))

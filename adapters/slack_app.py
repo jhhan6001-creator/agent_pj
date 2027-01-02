@@ -23,7 +23,8 @@ from slack_sdk.errors import SlackApiError
 from core import deep_links
 from core.versions import CURRENT
 from core.blackboard import safe_upload_name
-from core.change_log import by_ai, derived, set_who
+from core import decision_once
+from core.change_log import acting, by_ai, derived, set_who
 from core.config import Settings
 from core.engine import PROMOTE, STAGE2, STAGE_LABELS, TRADEOFF, Engine, EngineResult, format_result
 from core.schemas import Actor, IncomingEvent
@@ -93,7 +94,8 @@ PPTX_TITLE = "결과 PPT (선행과제 기획안 초안)"
 def gate_blocks(result: EngineResult, public_url: str = "") -> list[dict[str, Any]]:
     """HumanGate 메시지용 Block Kit (요약 + 버튼 3종)."""
     approve_label = "✅ 승인 및 PPT 생성" if (result.gate or {}).get("kind") == "ppt_approval" else "✅ 승인 및 다음단계"
-    value = json.dumps({"project_id": result.project_id, "thread_id": result.thread_id})
+    value = json.dumps({"project_id": result.project_id, "thread_id": result.thread_id,
+                        "g": decision_once.gate_token(result.gate)})  # 5.0 단위 16: 어느 게이트의 단추인지
     text = format_result(result)
     if len(text) > _SECTION_LIMIT:
         text = text[:_SECTION_LIMIT] + "\n…(생략, 전체는 산출물 경로 확인)"
@@ -871,6 +873,38 @@ class SlackAdapter:
         await self.post_result(client, channel, thread_ts, result)
         return True
 
+    def _gate_claim(self, project_id: str, value: dict[str, Any], user: str,
+                    verb: str) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]], str]:
+        """5.0 단위 16: 과제 스레드의 승인 · 수정 요청 단추. (계정, 게이트, 안 될 때 까닭).
+        연결된 AX 계정 · 승인 권한 · 과제 열람을 누를 때 판정하고, 단추가 가리킨 게이트와 지금 게이트가 같을 때만 한 번 잡는다."""
+        from core.slack_actions import can, visible
+
+        row = self.engine.ops.get_user_by_slack(user) if user else None
+        if row is None or not row.get("is_active"):
+            return None, None, "AX 계정이 연결된 팀원만 처리할 수 있습니다. 대시보드 사용자 설정에서 Slack 계정을 연결해 주세요."
+        if not can(self.engine, row, "approve_gates") or not visible(self.engine, row, project_id):
+            return row, None, "승인 권한이 있는 팀원만 처리할 수 있습니다."
+        gate = self.engine.bb.get_project(project_id).pending_human_gate
+        want = str(value.get("g") or "")
+        if not gate or gate.get("kind") == "stage_input" or (want and decision_once.gate_token(gate) != want):
+            return row, None, decision_once.gate_gone_text(self.engine, project_id)
+        if self.engine.is_busy(project_id):
+            return row, None, "이 과제는 지금 실행 중입니다. 끝난 뒤 다시 눌러 주세요."
+        prior = decision_once.claim_gate(self.engine, project_id, gate, verb=verb, actor=row["email"],
+                                         actor_name=row.get("display_name") or "", via="slack_thread")
+        if prior is not None:
+            return row, None, decision_once.already_text(prior)
+        return row, gate, ""
+
+    async def _ephemeral(self, client: Any, channel: str, thread_ts: str, user: str, text: str) -> None:
+        try:
+            kw: dict[str, Any] = {"channel": channel, "user": user, "text": text[:3000]}
+            if thread_ts:
+                kw["thread_ts"] = thread_ts
+            await client.chat_postEphemeral(**kw)
+        except Exception:  # noqa: BLE001
+            log.warning("본인 안내 실패", exc_info=True)
+
     def _bind(self, user: str) -> None:
         """v0.8: 이 Slack 이벤트를 처리하는 동안 LLM 호출은 그 팀원의 개인 API 키를 먼저 쓴다."""
         if self.engine is None or not user or user == "unknown":
@@ -1128,6 +1162,17 @@ class SlackAdapter:
             project_id, thread_ts = value["project_id"], value["thread_id"]
             channel = body.get("channel", {}).get("id", project_id)
             user = body.get("user", {}).get("id", "")
+            msg = body.get("message", {})
+            token = ""
+            row: Optional[dict[str, Any]] = None
+            if action != "view":
+                # 5.0 단위 16: 과제 스레드 단추도 웹 · DM 과 같은 권한 · 같은 결정 기록을 지난다. 권한은 누를 때 판정하고,
+                # 이미 다른 곳에서 처리한 게이트면 누가 · 언제 했는지 본인에게만 알린다.
+                row, gate, why = self._gate_claim(project_id, value, user, "승인" if action == "approve" else "수정 요청")
+                if gate is None:
+                    await self._ephemeral(client, channel, thread_ts, user, why)
+                    return
+                token = decision_once.gate_token(gate)
             self._bind(user)  # v0.8: 버튼 누른 팀원의 개인 키(BYOK) 우선
             label = {"approve": "✅ 승인", "revise": "✏️ 수정 요청", "view": "📄 산출물 확인"}[action]
             if action != "view":
@@ -1135,7 +1180,6 @@ class SlackAdapter:
                                            "게이트 승인" if action == "approve" else "게이트 수정 요청", project_id=project_id)
 
             if action != "view":  # 중복 클릭 방지: 버튼 제거
-                msg = body.get("message", {})
                 try:
                     await client.chat_update(channel=channel, ts=msg.get("ts"),
                                              text=f"{msg.get('text', '')}\n→ {label} (<@{user}>)", blocks=[])
@@ -1143,8 +1187,19 @@ class SlackAdapter:
                     log.warning("게이트 메시지 업데이트 실패", exc_info=True)
 
             progress = self._progress(client, channel, thread_ts)
-            result = await self.engine.resume(project_id, action, on_progress=progress)  # type: ignore[arg-type]
-            if action == "revise" and result.kind == "info":
+            try:
+                if row is not None:
+                    with acting(row["email"], name=row.get("display_name") or "", role=row.get("role") or "",
+                                via="slack", slack_user_id=user):
+                        result = await self.engine.resume(project_id, action, on_progress=progress,  # type: ignore[arg-type]
+                                                          expect_run_id=token)
+                else:
+                    result = await self.engine.resume(project_id, action, on_progress=progress)  # type: ignore[arg-type]
+            finally:
+                if row is not None:
+                    decision_once.finish_gate(self.engine, project_id, token, row["email"])
+            pending = self.engine.bb.get_project(project_id).pending_human_gate
+            if action == "revise" and result.kind == "info" and pending and pending.get("awaiting_feedback"):
                 result.message = "✏️ 수정 조건이나 피드백을 이 스레드에 봇을 멘션해서 입력해 주세요. (예: @RD-AX-Lead 예산을 1500만원으로 줄여줘)"
             await self.post_result(client, channel, thread_ts, result)
 
@@ -1458,7 +1513,29 @@ class SlackAdapter:
             msg = body.get("message") or {}
             store = self.engine.bottlenecks
             if kind == "resolve":
-                row = store.resolve(bid, f"Slack 에서 해소 처리 ({await self._user_name(client, user)})")
+                # 5.0 단위 16: 연결된 계정 · 권한을 누를 때 판정하고, 해소는 한 번만. 늦게 누르면 먼저 한 사람을 본인에게만 알린다
+                from core import slack_actions as sa
+
+                who = self.engine.ops.get_user_by_slack(user) if user else None
+                cur = store.get(bid)
+                if cur is None:
+                    return
+                thread = msg.get("thread_ts") or msg.get("ts") or ""
+                if who is None or not who.get("is_active") or not sa.can(self.engine, who, "report_bottlenecks") \
+                        or not sa.visible(self.engine, who, cur.get("project_id") or ""):
+                    await self._ephemeral(client, channel, thread, user,
+                                          "병목을 해소 처리할 권한이 있는 AX 계정이 필요합니다. 대시보드 사용자 설정에서 Slack 계정을 연결해 주세요.")
+                    return
+                with acting(who["email"], name=who.get("display_name") or "", role=who.get("role") or "", via="slack",
+                            slack_user_id=user):
+                    row, fresh = store.resolve_once(bid, f"Slack 에서 해소 처리 ({who.get('display_name') or await self._user_name(client, user)})")
+                if row is not None and not fresh:
+                    await self._ephemeral(client, channel, thread, user,
+                                          decision_once.bottleneck_already(self.engine, row)["message"])
+                elif row is not None:
+                    decision_once.record_bottleneck(self.engine, row, actor=who["email"],
+                                                    actor_name=who.get("display_name") or "", via="slack_thread")
+                    sa.bottleneck_resolved(self.engine, row, who.get("display_name") or "")
             else:
                 row = store.update(bid, status="escalated")
                 lead_ids = self.lead_user_ids()

@@ -48,6 +48,7 @@ KINDS: dict[str, Kind] = {k.kind: k for k in (
     Kind("plan_ai", "AI 작업 결과"),
     Kind("procedure", "절차 등록 요청 · 답변 검토(팀장)"),
     Kind("procedure_owner", "절차 문서 작성 담당"),
+    Kind("proposal", "검토할 제안"),  # 5.0 단위 16: 검토 권한자에게 처리 단추 DM
 )}
 OTHER = Kind("other", "기타 알림")
 
@@ -295,6 +296,13 @@ class PersonalNotices:
         """이 알림 메시지에 함께 묶여 간 다른 알림 수 (묶인 메시지는 한 건 처리로 통째 고치지 않는다)."""
         rows = self._rows("SELECT COUNT(*) AS n FROM personal_notices WHERE merged_into=?", (notice_id,))
         return int(rows[0]["n"]) if rows else 0
+
+    def cancel_ref(self, ref: str, reason: str = "처리됨") -> int:
+        """5.0 단위 16: 다른 곳에서 이미 처리한 대상의 아직 안 간 알림을 거둔다(조용한 시간 · 묶음 대기 포함)."""
+        if not ref:
+            return 0
+        return self._exec("UPDATE personal_notices SET status='cancelled', reason=? WHERE ref=? AND status='queued'",
+                          (reason[:60], ref))
 
     def by_ref(self, ref: str) -> list[dict[str, Any]]:
         return self._rows("SELECT * FROM personal_notices WHERE ref=? AND status IN ('sent','merged') "
