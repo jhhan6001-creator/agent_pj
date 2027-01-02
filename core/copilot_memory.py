@@ -27,7 +27,8 @@ MAX_ACTIVE = 60
 PROMPT_MAX_CHARS = 1500       # 답 하나에 넣는 기억의 합계 상한
 PROPOSAL_DAYS = 7             # 답하지 않은 「다음에도 이렇게 할까요?」는 이 뒤에 지운다
 SAME_RATIO = 0.62             # 같은 일을 다르게 시킨 말로 보는 글자 겹침
-ORIGINS = {"say": "대화에서 가르침", "fix": "답을 고쳐 준 말", "legacy": "예전 답변 형식 설정"}
+ORIGINS = {"say": "대화에서 가르침", "fix": "답을 고쳐 준 말", "legacy": "예전 답변 형식 설정",
+           "behavior": "반복한 수정을 본인이 확인함"}  # 4.100.0 (단위 24, ADR 102): 개인 이력 학습 후보에서 「다음에도」
 
 
 class MemoryRefused(ValueError):

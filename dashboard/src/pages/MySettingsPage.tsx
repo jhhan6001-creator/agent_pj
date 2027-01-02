@@ -9,6 +9,7 @@ import { SubNav } from "../components/SubNav";
 import MyLeadEvidenceCard from "../components/MyLeadEvidenceCard";
 import { Card, PageHeader } from "../components/ui";
 import MailPersonalSettings from "../components/MailPersonalSettings";
+import HistoryLearningSettings from "../components/HistoryLearningSettings";
 import MemorySettings from "../components/MemorySettings";
 import { useAuth } from "../context/AuthContext";
 import { useDeskLayout } from "../lib/deskLayout";
@@ -58,6 +59,9 @@ export default function MySettingsPage({ toast, go }: { toast: Toast; go: (r: Ro
         </section>
         <section id="settings-memory" data-hl="settings-memory" aria-label="내 기억" className="scroll-mt-20">
           <MemorySettings toast={toast} />
+        </section>
+        <section id="settings-history" aria-label="이력으로 배우기" className="scroll-mt-20">
+          <HistoryLearningSettings toast={toast} />
         </section>
         <section id="settings-mail" aria-label="회사 메일" className="scroll-mt-20">
           <MailPersonalSettings toast={toast} />

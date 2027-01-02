@@ -7,7 +7,9 @@
 //  다음 주 계획으로 옮기는 변경 전후를 보인다(누를 때 그 줄만 바뀐다). 열린 보낸 협조 요청과 이미 끝난 요청이 남은 줄을 알린다.
 import { useCallback, useEffect, useState } from "react";
 import { api, type WeeklyCheck, type WeeklyDraftItem, type WeeklyDraftView } from "../api/client";
+import { historyApi, type HistoryCandidate } from "../api/historyLearning";
 import ActionButton from "./ActionButton";
+import HistoryAsk from "./HistoryAsk";
 import { Disclosure } from "./motion";
 import { Led, type LedTone } from "./ui";
 
@@ -184,6 +186,7 @@ function ItemRow({ view, item, reload, toast }: {
 
 export default function WeeklyDraftCard({ tick, toast }: { tick: number; toast: (t: string, tone?: Tone) => void }) {
   const [view, setView] = useState<WeeklyDraftView | null>(null);
+  const [hlAsk, setHlAsk] = useState<HistoryCandidate | null>(null);
   const load = useCallback((v?: WeeklyDraftView) => {
     if (v) { setView((cur) => ({ ...(cur ?? {}), ...v })); return; }
     api.weeklyDraft().then(setView).catch(() => setView(null));
@@ -212,7 +215,11 @@ export default function WeeklyDraftCard({ tick, toast }: { tick: number; toast: 
         <div className="mt-2 flex flex-wrap gap-2">
           {canSubmit && (
             <ActionButton className="btn-primary" done="제출됨" onAction={async () => {
-              try { await api.weeklySubmitDraft(view.week, versions); load(); toast("주간보고를 제출했습니다.", "ok"); return true; }
+              try {
+                await api.weeklySubmitDraft(view.week, versions); load(); toast("주간보고를 제출했습니다.", "ok");
+                historyApi.ask().then((r) => setHlAsk(r.ask)).catch(() => undefined); // 5.0 단위 24: 동의한 시범 참여자에게만 한 번
+                return true;
+              }
               catch (e: any) { toast(e.message || "제출하지 못했습니다.", "err"); load(); return false; }
             }}>제출</ActionButton>
           )}
@@ -223,6 +230,7 @@ export default function WeeklyDraftCard({ tick, toast }: { tick: number; toast: 
             }}>내 AI로 작성</ActionButton>
           )}
         </div>
+        {hlAsk && <HistoryAsk ask={hlAsk} toast={toast} onDone={() => setHlAsk(null)} />}
         <Disclosure className="mt-2 border-t border-line pt-2 text-xs text-fg-muted" summary="보고서 미리보기 · 수정"
           defaultOpen={view.state === "needs_check"}>
           <ul className="divide-y divide-line">

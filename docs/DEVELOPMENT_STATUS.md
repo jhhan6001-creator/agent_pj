@@ -1,5 +1,30 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.100.0 · Engine 4.36.0 · 개인 이력 학습(시범) · 추천 비교 전용 계산 · Claude Code · 379f2f3(#188) 위 · claude/platform-24-history-learning
+
+RD-AX 5.0 통합설계안 v1.2 29장 · 30.3 ⑤, 통합개발기준 2.12 · 2.7 · 4.1 단위 24 행(P1, 선행 05 · 11 · 14 · 시범 참여자 동의). [ADR 102](adr/102-history-learning-pilot.md).
+main(879cf07)에서 만들고 18(#186) · 20(#188) 병합 뒤 main(379f2f3, 4.99.0 · Engine 4.35.0 · ADR 101) 위로 옮겨 다음 번호를 썼다.
+새 모듈 `core/history_learning.py`(수정 해석 · 표현 충돌 순서 · 저장소 · 후보 · 검색 · 비교), `core/history_learning_routes.py`(주소). 화면: `components/HistoryLearningSettings.tsx`,
+`components/HistoryAsk.tsx`, `api/historyLearning.ts`. 공유 파일은 작게 바꿨다: `rollout.py`(스위치 하나 · 기본 상태 칸 · 시범으로만 연 기능은 「멈춤」에서 뺌 · 징후 연결),
+`engine.py`(생성 한 줄), `api_server.py`(설치 한 곳 · 행동 기록 삭제에 비교 기록 삭제), `weekly_flow.py`(제출 뒤 기록 한 곳), `copilot_memory.py`(origin `behavior`),
+`MySettingsPage.tsx`(칸 하나), `WeeklyDraftCard.tsx`(제출 뒤 한 번 묻기), `test_platform_4930_rollout.py`(기본 상태 확인을 스위치별 기본값으로).
+
+**동작 변경:** 없음(병합만으로는). 새 스위치 `history_learning`의 기본은 「시범 명단만」이고 본인 동의가 둘 다 꺼져 있다. 명단 밖 사람의 「멈춘 기능」 안내에는 나오지 않는다.
+
+자동: `tests/test_platform_41000_history_learning.py` 21건(수정 해석: 업무 조건 · 수치 · 시점 · 담당 · 미상 · 섞인 줄 · 본문 미반환, 서식 표지: 끝맺음 · 목록 기호 · 단위 열 · 소제목 · 줄 순서,
+표현 충돌 순서, 동의 없으면 0건, 최종본 4건 중 3건 · 한 번만 묻기 · 같은 후보 재생성 없음, 자동 저장 · 재시도 · 같은 주 갈래 제외, 업무 조건 정정은 후보 안 됨,
+다음에도(기억 문장) · 나중에(7일) · 이미 고른 후보 409, 30일 폐기 제안, 철회 삭제 · 다시 켠 뒤 재사용 0, 검색: 종류별 1건 · 검증 먼저 · 사본 제거 · 다른 업무 · 정확 번호 · 관련 없음 비움 ·
+공식 근거 무제한 · 시간 분할 · 이번만 제외 · 남의 사례 없음, 수치 든 사례 거절, 비교: 동의 필요 · 동의 전 · 남의 기록 제외 · 이득 판정 · 계수 표 그대로 · 철회 삭제 · 표본 부족 · 나빠짐,
+주소: 기본 시범만 · 명단 밖 켜기 403 · 쓰기 423 · 「멈춤」 안내 없음 · 끄기 · 지우기는 언제나, 명단 안 켜기 · 기록(본문 없음) · 사례 · 남의 것 404 · 관리 건수만 · 철회,
+「다음에도」 → 코파일럿 기억(origin behavior) · 전부 지워도 명시 기억 유지, 징후로 꺼짐, 행동 기록 삭제 → 비교 삭제, 주간보고 제출: 동의 전 0건 · 동의 뒤 제안 → 수정 → 저장),
+고친 `test_platform_4930_rollout.py` · `test_platform_4290_changes.py`(새 저장 주소를 본인 설정 묶음에), `npx tsc --noEmit`, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`.
+전체 pytest 결과는 PR 본문과 CI 를 따른다(`watchdog` 이 필요한 파일은 이 작업의 설치 허락 범위 밖이라 로컬에서는 가짜 모듈(커밋 안 함)로 돌렸다).
+
+미검증: 실제 시범 참여자의 동의 · 사용(명단 · 동의 모두 비어 있음), 실제 노출 기록으로 한 비교(합성 기록만), 실제 브라우저의 설정 칸 · 주간보고 물음 표시(이 환경에 브라우저 확인 없음), 운영 서버.
+범위 밖: 비교에서 「이득」이 나온 뒤 실제 순위 적용(별도 결정), 이력 사례를 코파일럿 · 개인방 답에 자동으로 넣는 일(지금은 `/recall` 미리 보기 · 평가 단계만), 임베딩 검색,
+주간보고 밖의 결과물(메일 · 기획서)에서 사건 잇기, 기존 `copilot_learning.train`의 팀 계수 시작값(비교 모형은 쓰지 않으나 기존 학습은 그대로 — 실제 순위는 기본 shadow 라 영향 없음).
+다음 행동: 배포 뒤 팀장이 시범 명단에 본인을 넣고, 내 설정 › 이력으로 배우기에서 첫 동의를 켠다. 주간보고를 몇 주 낸 뒤 물음이 한 번만 뜨는지, 끄면 기록이 지워지는지 본다.
+
 ## Platform 4.99.0 · Engine 4.35.0 · 조립 경로 · 제조 파일 · 시뮬레이션 확장 · Claude Code · 0fc59ac(#186) 위 · claude/platform-20-assembly-fab-sim
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 20(P2, 14.3 조립 경로 줄 · Gerber · 드릴 · 적층 문장, 14.4 시뮬레이션 줄, 4장 입력 표 STEP 줄, 18.1 정밀 CAD). [ADR 101](adr/101-assembly-path-fab-files-sim-runs.md).

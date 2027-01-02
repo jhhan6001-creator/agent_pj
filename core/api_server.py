@@ -3165,6 +3165,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                       rate_limited=rate_limited)
     from .rollout_routes import install as install_rollout  # Platform 4.93.0: 운영 전환 · 사용자 복구 · 측정 (5.0 단위 14, ADR 095)
     install_rollout(app, engine, ctx_of=ctx_of, identity=identity, need=need, audit=audit, rate_limited=rate_limited)
+    from .history_learning_routes import install as install_history  # Platform 4.100.0: 개인 이력 학습 · 추천 비교 (5.0 단위 24, ADR 101)
+    install_history(app, engine, ctx_of=ctx_of, identity=identity, need=need, rate_limited=rate_limited)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
@@ -5452,6 +5454,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         out.update(await asyncio.to_thread(engine.work_profiles.forget_learning, em))
         out["memories"] = await asyncio.to_thread(lambda: engine.copilot_memory.forget(engine.ops.account_id(em, create=False)))  # 4.85.0: 가르친 기억
         out.update(await asyncio.to_thread(engine.assistant.forget_user, em))  # 4.71.0: 개인 카드 · 습관 답 · 숨김 (저장한 일정은 남긴다)
+        hl = getattr(engine, "history_learning", None)
+        if hl is not None:  # 4.100.0 (단위 24): 지운 행동 기록으로 만든 추천 비교도 지운다
+            out["history_comparisons"] = await asyncio.to_thread(hl.store.forget_ranking, engine.ops.account_id(em, create=False))
         return {"ok": True, "deleted": out}
 
     @app.post("/api/copilot/seen", dependencies=[Depends(rate_limited)])

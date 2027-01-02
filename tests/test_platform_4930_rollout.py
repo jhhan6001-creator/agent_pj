@@ -34,7 +34,8 @@ def store(tmp_path):
 
 
 def test_defaults_on_and_turning_off_needs_a_reason(store):
-    assert all(store.state(k) == "on" for k in SWITCHES)
+    assert all(store.state(k) == SWITCHES[k].default for k in SWITCHES)  # 4.100.0: 24 는 시범 명단만에서 시작
+    assert [k for k in SWITCHES if SWITCHES[k].default != "on"] == ["history_learning"]
     assert store.allowed("rooms", "") and store.blocked("POST", "/api/me/rooms", KIM) is None
     with pytest.raises(ValueError):
         store.set_state("rooms", "off", by=LEAD, reason=" ")
