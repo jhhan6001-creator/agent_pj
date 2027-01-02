@@ -3073,11 +3073,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_status(app, engine, ctx_of=ctx_of, identity=identity, with_test=_with_test)
     from .me_room_routes import install as install_me_rooms  # Platform 4.83.0: 나의 워크스페이스 개인방 · 갈래 · 기억 (5.0 단위 05, ADR 083)
     install_me_rooms(app, engine, ctx_of=ctx_of, identity=identity, rate_limited=rate_limited)
+    from .lead_routes import install as install_lead  # Platform 4.87.0: 팀장 전용 결정 · 지원 · 근거 화면 (5.0 단위 12, ADR 089)
+    install_lead(app, engine, ctx_of=ctx_of, identity=identity, audit=audit)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
                       display_name=lambda pid: project_names().get(pid) or display_name(pid))
-    from .me_share_routes import install as install_me_share  # Platform 4.91.0: 팀에 제안 · 공유 사본 · 중복 대조 (5.0 단위 07, ADR 091)
+    from .me_share_routes import install as install_me_share  # Platform 4.90.0: 팀에 제안 · 공유 사본 · 중복 대조 (5.0 단위 07, ADR 092)
     install_me_share(app, engine, ctx_of=ctx_of, identity=identity, ensure_visible=ensure_visible, project_filter=project_filter,
                      project_names=lambda: project_names(), audit=audit, rate_limited=rate_limited)
 
@@ -5500,12 +5502,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/api/admin/work-profiles", dependencies=[Depends(need("manage_users_permissions"))])
     async def admin_list_work_profiles() -> dict[str, Any]:
-        profiles = engine.work_profiles.list_profiles()
+        # Platform 4.87.0 (5.0 C5): 팀장 · 관리자 화면에 개인별 제안 수락 성향을 보이지 않는다. 가중치는 본인 제안 순서에만 쓴다
+        profiles = [engine.work_profiles.lead_view(p) for p in engine.work_profiles.list_profiles()]
         return {"items": profiles, "profiles_dir": str(engine.work_profiles.profiles_dir)}
 
     @app.post("/api/admin/work-profiles/refresh", dependencies=[Depends(need("manage_users_permissions"))])
     async def admin_refresh_work_profiles(request: Request) -> dict[str, Any]:
-        items = engine.work_profiles.refresh_all_profiles()
+        items = [engine.work_profiles.lead_view(p) for p in engine.work_profiles.refresh_all_profiles()]
         audit(request, "업무 성향 메모리 갱신", "", f"{len(items)}명 로컬 .md 업데이트")
         return {"ok": True, "count": len(items), "items": items}
 
@@ -5515,7 +5518,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         prof = engine.work_profiles.update_lead_notes(email, notes)
         audit(request, "팀장 업무 지침 메모 저장", "", email)
         team_change("guidance", "업무 지침 메모", engine.changes.name_of(email))
-        return prof
+        return engine.work_profiles.lead_view(prof)
 
     def _require_mail() -> Any:
         if getattr(engine, "mail", None) is None:

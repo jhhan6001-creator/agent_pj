@@ -95,7 +95,7 @@ export const meAssets = {
   routes: () => call<AiRoutes>("GET", "/api/me/ai-routes"),
 };
 
-/** 4.91.0 팀에 제안 · 공유 사본 (5.0 단위 07, ADR 091). 미리보기가 받는 화면을 고정하고, 보내기는 그 확인 번호로 한 번만 접수한다 */
+/** 4.90.0 팀에 제안 · 공유 사본 (5.0 단위 07, ADR 092). 미리보기가 받는 화면을 고정하고, 보내기는 그 확인 번호로 한 번만 접수한다 */
 export const meShare = {
   preview: (body: {
     room_id: string; turn_id: string; project_id: string; title: string; quotes: string[]; fields: ShareFields; images: ShareImage[];

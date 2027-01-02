@@ -68,6 +68,8 @@ PERMISSIONS: dict[str, tuple[str, bool, bool]] = {
     # Engine 4.22.0: 회사 ERP 대응표(창고 · 품목 코드 · 거래처 · 서식 · 비용). 구매 건 자체는 edit_project_plans
     "manage_erp_mapping": ("ERP 대응표 관리(창고 · 품목 코드 · 거래처 · 서식 · 비용)", True, False),
     "register_erp_entries": ("이카운트 구매 입력 전송(승인 후 등록)", True, False),
+    # Platform 4.87.0: 팀장 전용 결정 · 지원 · 근거 화면(5.0 단위 12). 켜도 실제 역할이 팀장이어야 열린다(관리자 권한만으로는 불가)
+    "view_team_operations": ("팀 운영 화면(팀장 전용 결정 · 지원 · 근거) 보기", True, False),
 }
 DEFAULT_PERMISSIONS: dict[str, dict[str, bool]] = {
     "lead": {k: v[1] for k, v in PERMISSIONS.items()},

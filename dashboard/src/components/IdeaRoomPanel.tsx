@@ -234,7 +234,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, flash, f
   const digest = () => void act(() => api.digestIdeaNote(projectId, n.id), "내 AI로 정리를 시작했습니다.");
   const images = n.files.filter((f) => f.kind === "image"), docs = n.files.filter((f) => f.kind !== "image");
   const who = noteAuthor(n), text = n.body.trim();
-  const shared = !!n.snapshot_id; // 4.91.0 (단위 07): 개인방에서 고른 문장 · 그림 영역만 보낸 사본. AI 정리 대상이 아니다
+  const shared = !!n.snapshot_id; // 4.90.0 (단위 07): 개인방에서 고른 문장 · 그림 영역만 보낸 사본. AI 정리 대상이 아니다
   const old = versions.filter((v) => v !== version || link !== "cited");
   return (
     <li id={`opinion-${n.id}`} data-note={n.id} data-open={open || undefined} className={`opinion ${flash ? "is-changed" : ""}`}>

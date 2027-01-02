@@ -1,15 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.91.0 · 팀에 제안: 공유 사본 · 아이디어방 · 간단한 중복 대조 · Claude Code · 06(#178, 2e33f1f) + main(8c6de6d, #175) 위 · claude/platform-07-share-snapshot
+## Platform 4.90.0 · 팀에 제안: 공유 사본 · 아이디어방 · 간단한 중복 대조 · Claude Code · 06(#178, 5184cffa) + main(e3fe756e, #176) 위 · claude/platform-07-share-snapshot
 
-RD-AX 5.0 통합설계안 v1.2 작업 단위 07(5.1 · 5.2 · 5.3 · 5.5 · 12.1 · 13.1 · 13.2, 통합개발기준 4장 07 행). [ADR 091](adr/091-share-snapshot-idea-room.md).
-가번호: 06(#178)이 정한 병합 순서(#176 · #177 · #178, 06 은 Platform 4.90.0 · ADR 090) 다음 번호다. 06 이 먼저 병합돼야 하고, 순서가 바뀌거나 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
+RD-AX 5.0 통합설계안 v1.2 작업 단위 07(5.1 · 5.2 · 5.3 · 5.5 · 12.1 · 13.1 · 13.2, 통합개발기준 4장 07 행). [ADR 092](adr/092-share-snapshot-idea-room.md).
+가번호: 병합 순서 #177(10) · #178(06, Platform 4.89.0 · ADR 091) 다음 번호다. 06 이 먼저 병합돼야 하고, 순서가 바뀌거나 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
 새 모듈 `core/me_share.py`(문장 대조 · 그림 영역 사본 · 보내기 전 검사 · 중복 대조 · 저장소), `core/me_share_routes.py`(주소), `core/api_server.py` 설치 한 줄.
 표: `share_snapshots`(팀 사본, 개인방 번호 없음) · `me_handoffs`(본인 전달 기록) · `me_handoff_previews`, 아이디어방 `idea_notes` 에 `snapshot_id` · `parent_note_id` · `withdrawn_at` 열.
 화면: `components/ShareSheet.tsx`, `lib/share.ts`, `api/rooms.ts`(`meShare`), `MyRoomsPage.tsx`(답 아래 「팀에 제안」 · 사본 번호 · 철회 · 삭제 확인 건수), `IdeaRoomPanel.tsx`(S-n 표시 · 붙임 · 철회), `rooms.css`, `api/client.ts`(IdeaNote 열 3개).
-단위 08 이 이어 쓸 자리는 ADR 091 「08 이 이어 쓸 자리」.
+단위 08 이 이어 쓸 자리는 ADR 092 「08 이 이어 쓸 자리」.
 
-자동: `tests/test_platform_4910_share_snapshot.py`(발화에 없는 문장 거절 · 문장 나누기 · 비밀값 · 사적 링크 · 다른 과제 이름 · 연락처 · 네 줄의 수치 · 성향 ·
+자동: `tests/test_platform_4900_share_snapshot.py`(발화에 없는 문장 거절 · 문장 나누기 · 비밀값 · 사적 링크 · 다른 과제 이름 · 연락처 · 네 줄의 수치 · 성향 ·
 중복 후보는 같이 쓴 낱말 · 그림 영역만 남고 가린 곳 칠함 · API: 표시한 영역 · 고른 문장만 동료 아이디어방에 도달, 고르지 않은 문장 · 기억 · 개인방 번호 없음, 확인 번호 · 한 번 접수 ·
 남의 방 · 남의 사본 404 · 강조 문구 막기와 연락처 허용 · 새 미리보기가 이전 확인을 만료 · 비슷한 의견에 붙이기 · 철회와 방 삭제 뒤 팀 사본 유지 · 정식 과제로는 안 보냄),
 고친 `test_platform_4290_changes.py`(보내기 · 철회는 의견 이력, 미리보기는 본인만). `npm run build`, `lint:design`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
@@ -39,6 +39,22 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.
 운영 서버에서 큰 PDF · 엑셀 읽기 시간, 팀 경로의 실제 비전 모델 답. 그림을 내 PC 의 AI 로 직접 보내는 것은 Connect(C#) 작업이 필요해 하지 않았다.
 다음 행동: 배포 뒤 PC 에서 RD-AX Connect 를 켠 계정으로 개인방에 가상 표 · PDF 한 개를 붙여 질문하고 「참조한 자료」의 읽은 범위 · 「답한 경로」를 본다.
 Connect 를 끈 채 다시 보내 「PC 대기」 안내와 [다시 답하기]가 보이는지, 그림을 붙였을 때 세 가지 선택이 나오는지 본다.
+## Platform 4.87.0 · 팀장 전용 결정 · 지원 · 근거 화면 · Claude Code · 8c6de6d(#175) 위 · claude/5.0-12-lead-desk
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 12(9장 · 12.1 · 18.1 「지원 · 근거 확인과 본인 정정, 직원 자동 점수 없음」), 통합개발기준 C5. [ADR 089](adr/089-lead-desk-decision-support-evidence.md).
+3차 병렬(06 · 10 · 12 · 23). 번호는 main(#175, Platform 4.86.0 · Engine 4.28.0 · ADR 087, ADR 088 은 #168) 다음이다. 뒤에 병합하는 쪽이 번호를 다시 맞추고 dist 를 다시 빌드한다.
+새 모듈 `core/lead_desk.py`(여는 조건 · 요약 · 팀원 근거 · 지원 약속 · 1:1 메모 · 정정 저장), `core/lead_routes.py`(주소), 화면 `pages/LeadDeskPage.tsx` · `components/MyLeadEvidenceCard.tsx` · `api/lead.ts`.
+공유 파일은 작게 바꿨다: `api_server.py`(설치 두 줄 · 업무 성향 응답 세 곳), `rbac.py`(권한 한 줄), `work_profiles.py`(`lead_view` · .md 가중치 줄 제거), `plan_architect.py`(읽기 함수 하나),
+`api/client.ts`(`req` 내보내기 · 권한 이름), `AppShell.tsx` · `App.tsx` · `MorePage.tsx` · `MySettingsPage.tsx` 한두 줄, `AdminConsole.tsx`(「제안 반응」 줄 삭제), 변경 이력 시험 목록 두 묶음.
+
+자동: `tests/test_platform_4870_lead_desk.py`(여는 조건: 관리자 권한만 · 권한 없는 팀장 · 미리보기 · 비활성 거절 · 역할 회수 즉시 403, 요약 섹션 순서 · 볼 수 없는 과제 미포함 · 공통 원인 묶음 ·
+막힌 단계 · 자료 불충분 · 주간보고 N/M, 팀원 카드에 점수 · 순위 · 활동 문장 · 수락 성향 없음과 이름 순 · 숨은 기여 · 자료 부족 표시, 정정 요청 한 건 · 사유 없는 판단 거절 · 반영 뒤 요약 제외와 근거판 보존,
+지원 약속 한 건 · 미응답 유지 · 받는 사람에게 팀장 정보 없음 · 조율 제안 → 내 결정 → 새 기한, 1:1 메모 작성자만, C5 관리 콘솔 응답의 가중치 제거),
+기존 `tests/test_platform_4290_changes.py`, `npx tsc --noEmit`, `npm run build`. 이 작업 환경에는 worker 의존성(watchdog 등)이 없어 그 모듈을 읽는 시험 22개 파일은 모으지 못했다. 전체 결과는 CI 를 따른다.
+
+미검증: 실제 팀 자료(실제 과제 · 병목 · 협조 요청)에서 섹션과 건수가 맞는지, 실제 브라우저 화면(PC · 휴대폰), 운영 서버.
+범위 밖: 팀장 AX 대화(「이번 주 내가 결정할 일을 영향 순으로」, 단위 10 이후), 세 안 비교(일정 유지 · 검토자 분산 · 범위 조정), 협조 요청 자동 발송, 후임 인계, 여러 팀 소속.
+다음 행동: 배포 뒤 팀장 계정으로 「팀 운영」을 열어 실제 과제의 먼저 풀 일과 건수를 보고, 팀원 계정 내 설정에서 근거 하나를 정정 요청해 팀장 판단이 다음 요약에 반영되는지 본다.
 ## Engine 4.28.0 · AX 평가 세트와 비교 기록 · Claude Code · 492340a(#172) 위 · claude/engine-23-ax-eval
 
 RD-AX 5.0 보조 단위 23(통합개발기준 4.1 · 2.8 · 2.9, 통합설계안 v1.2 17.2 · 26.3 · 30.1 · 30.2). [ADR 087](adr/087-ax-eval-set.md). 3차(06 · 10 · 12 · 23) 병렬이며 엔진 전용이다.
