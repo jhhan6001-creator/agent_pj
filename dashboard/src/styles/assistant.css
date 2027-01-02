@@ -1,0 +1,48 @@
+/* Platform 4.71.0 · 개인 비서 일정 (ADR 072). 창 · 표 · 사실 목록은 기존 모양(rig-form · facts · win)을 쓰고, 여기에는 후보 줄 · 숨김 메뉴 · 목록만 둔다 */
+.pa-row { display: flex; align-items: center; gap: 0.5rem; }
+.pa-row > .input { flex: 1 1 auto; min-width: 0; }
+.pa-choices, .pa-people, .pa-days, .pa-spans { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; border: 0; padding: 0; margin: 0; }
+.pa-choices > legend, .pa-people > legend, .pa-days > legend, .pa-spans > legend { flex: 1 0 100%; margin-bottom: 0.35rem; }
+.pa-people > label, .pa-days > label, .pa-choices > label { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.25rem; font-size: 0.9333rem; }
+.pa-people small { color: rgb(var(--c-fg-muted)); }
+.pa-spans > .pa-row { flex: 1 0 100%; }
+.pa-spans > .pa-row > .input { flex: 0 1 8.5rem; }
+.pa-switch { display: flex; gap: 0.6rem; align-items: flex-start; }
+.pa-switch small { display: block; color: rgb(var(--c-fg-muted)); line-height: 1.5; word-break: keep-all; }
+.pa-result { padding: 0.9rem 1.25rem 1rem; }
+.pa-slots { display: grid; gap: 0.5rem; }
+.pa-slots button { display: flex; width: 100%; align-items: baseline; gap: 0.9rem; padding: 0.65rem 0.9rem; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-control); background-color: rgb(var(--c-surface)); text-align: left; }
+.pa-slots button:hover { border-color: rgb(var(--c-line-control)); }
+.pa-slots button[aria-pressed="true"] { border-color: rgb(var(--c-accent)); box-shadow: inset 0 0 0 1px rgb(var(--c-accent)); }
+.pa-slots button > b { flex: 0 0 auto; font-size: 1rem; color: rgb(var(--c-fg-strong)); }
+.pa-slots button > span { font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-secondary)); word-break: keep-all; }
+.pa-warn, .pa-empty { margin-bottom: 0.5rem; font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg-secondary)); word-break: keep-all; }
+.pa-gaps { margin-top: 0.75rem; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.pa-gaps summary { cursor: pointer; min-height: 2rem; }
+.pa-gaps li { line-height: 1.7; }
+.pa-note { margin: 0.9rem 1.25rem 0; padding: 0.7rem 0.9rem; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-card); background-color: rgb(var(--c-surface-subtle)); font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; }
+.pa-note ul { margin: 0.35rem 0; padding-left: 1.1rem; list-style: disc; }
+.pa-note .pa-row { margin-top: 0.5rem; }
+.pa-picked { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.pa-preview { padding: 0.9rem 1.25rem 1rem; }
+.pa-preview > div { grid-template-columns: 6rem minmax(0, 1fr); }
+.pa-list { padding: 0.9rem 1.25rem 0.5rem; border-top: 1px solid rgb(var(--c-line)); }
+.pa-list h3 { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.5rem; font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.pa-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0; border-bottom: 1px solid rgb(var(--c-line)); }
+.pa-list li:last-child { border-bottom: 0; }
+.pa-list li > span { min-width: 0; }
+.pa-list li b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.pa-list li small { display: block; font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); word-break: keep-all; }
+.pa-hide { position: relative; display: inline-flex; }
+.pa-hide-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; min-height: 2rem; border-radius: var(--radius-control); color: rgb(var(--c-fg-muted)); }
+.pa-hide-btn:hover, .pa-hide-btn[aria-expanded="true"] { background-color: rgb(var(--c-surface-subtle)); color: rgb(var(--c-fg-strong)); }
+.pa-hide-menu { position: fixed; display: grid; min-width: 13rem; padding: 0.3rem; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-card); background-color: rgb(var(--c-surface)); box-shadow: var(--shadow-float); }
+.pa-hide-menu button { display: grid; gap: 0.1rem; padding: 0.5rem 0.65rem; border-radius: var(--radius-control); text-align: left; }
+.pa-hide-menu button:hover, .pa-hide-menu button:focus-visible { background-color: rgb(var(--c-surface-subtle)); }
+.pa-hide-menu b { font-size: 0.9333rem; font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.pa-hide-menu small { font-size: 0.8rem; color: rgb(var(--c-fg-muted)); }
+.pa-mobile-tools { display: flex; gap: 0.5rem; padding: 0 1rem 0.5rem; }
+@media (max-width: 767.98px) {
+  .pa-result, .pa-preview, .pa-list { padding-inline: 1rem; }
+  .pa-note { margin-inline: 1rem; }
+}

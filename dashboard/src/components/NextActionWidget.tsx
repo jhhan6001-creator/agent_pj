@@ -2,11 +2,11 @@
 //  - DB 사실 기반 트리거 + 개인별 업무 성향 가중치 + [실행]/[무시] 피드백 학습 루프
 //  - 제안이 없으면 아예 숨겨 화면을 방해하지 않는다.
 import { useCallback, useEffect, useState } from "react";
-import { X } from "lucide-react";
 import { IconMail, IconNext } from "./icons/AxIcons";
 import { OpticalAperture } from "./fx";
 import { api, type NextActionItem, type NextActionOutcome } from "../api/client";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
+import HideMenu from "./assistant/HideMenu";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
@@ -38,19 +38,8 @@ export default function NextActionWidget({
 
   useEffect(() => { load(); }, [load, tick]);
 
-  const dismiss = async (item: NextActionItem) => {
-    setItems((prev) => prev.filter((x) => x.key !== item.key));
-    try {
-      await api.nextActionFeedback({
-        suggestion_key: item.key,
-        suggestion_type: item.type,
-        outcome: "dismissed",
-        project_id: item.project_id,
-      });
-    } catch {
-      // ignore
-    }
-  };
+  // 4.71.0 (ADR 072): 닫기는 이번만 닫기 · 내일 다시 · 이 종류 숨기기 중 하나를 고른다(HideMenu). 서버가 기한을 기억한다
+  const drop = (item: NextActionItem) => setItems((prev) => prev.filter((x) => x.key !== item.key));
 
   // 4.3.0: 「열기」와 「실행 완료」를 나눈다. 실행 완료는 실제 작업이 끝난 뒤에만, 실패는 따로 기록한다
   const feedback = (item: NextActionItem, outcome: NextActionOutcome) => {
@@ -124,9 +113,7 @@ export default function NextActionWidget({
               <span>{busyKey === top.key ? "실행 중…" : top.cta_label}</span>
               <IconNext className="h-3 w-3" />
             </button>
-            <button type="button" onClick={() => dismiss(top)} aria-label="제안 닫기" className="rounded-md p-1 text-fg-muted hover:text-fg-strong">
-              <X className="h-3.5 w-3.5" />
-            </button>
+            <HideMenu item={top} onHidden={() => drop(top)} onError={(m) => toast(m, "err")} />
           </div>
         )}
         <MailDraftModal open={!!mailInit} init={mailInit} onClose={() => setMailInit(null)} toast={toast} />
@@ -173,15 +160,7 @@ export default function NextActionWidget({
                     <span className="rounded-md bg-brand/15 px-2 py-0.5 text-meta font-semibold text-accent">
                       {item.badge || "추천 액션"}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => dismiss(item)}
-                      aria-label="제안 무시"
-                      title="이 제안 닫기 (선호도 학습에 반영)"
-                      className="rounded-md p-1 text-fg-subtle hover:bg-overlay/[0.06] hover:text-fg"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                    <HideMenu item={item} onHidden={() => drop(item)} onError={(m) => toast(m, "err")} />
                   </div>
                   <div className="line-clamp-2 break-keep text-sm font-semibold leading-snug text-fg-strong">
                     {item.title}

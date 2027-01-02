@@ -4,6 +4,22 @@
 
 PR #13의 병목 필터는 현행 API에 있다. 진단기는 운영 HTML에서 루트가 약 6KB 뒤에 있어 읽기 범위를 조정했다. PR #61에서 동일 버전의 다른 빌드를 배포 성공으로 오인하지 않도록 커밋 대조를 가져왔다. 기존 운영 배포 정책과 설치된 런처 설정은 그대로다. PR #87·#90의 계획·시안은 현재 트리와 일치한다. #32·#34의 구형 구독 클라이언트는 가져오지 않았다. 진단과 배포 판정 시험 2건을 추가했다.
 
+## Engine 4.19.0 · Platform 4.71.0 · 개인 비서 일정(장비 예약 제외) · Claude Code · a89b18f(#157) 위 · claude/engine-4190-assistant-schedule
+
+전 분야 통합 상세실행계획안의 PA-01 가운데 일정 부분(2027-01-02 결정으로 장비 예약 제외). [ADR 072](adr/072-assistant-schedule.md).
+새 모듈 `core/assistant_schedule.py`(요청 문장 읽기 · 사람별 빈 시간 · 공통 후보와 빠진 시간 · 개인 카드 · 습관 제안 · 제안 숨김 · 일정 저장 · 변경 · 취소),
+`core/assistant_routes.py`(주소 · 권한 · 팀 일정표 대조 · 달력 피드), 거르기 연결 `core/next_actions.py` · `core/proactive_engine.py`, 개인 기억 삭제(`/api/me/copilot/memory`)에 비서 카드 포함,
+화면 `components/assistant/{FindTimeDialog,AssistantCardDialog,HideMenu,PaEventPanel}.tsx` · `styles/assistant.css`, 달력 화면 · 다음 작업 제안 · 코파일럿 제안의 닫기 단추.
+
+자동: `tests/test_engine_4190_assistant_schedule.py`(다음 목요일 두 주 묻기 · 날짜 읽기 · 못 읽은 값 비우기 · 09장 4절 표 후보 14:00 · 15:00 · 준비 10분 · 확인 전 · 선호와 집중 시간 순서 · 개인화 끄기 ·
+반차 · 출장 · 시트 회의 60분 · 휴일 · 숨김 세 가지와 해제 · 남의 숨김 · 입력 검사 · 습관 제안 · 거절 뒤 되풀이 없음 · 확인 번호와 같은 내용 중복 방지 · 저장 직전 재조회 409 ·
+남의 제목 미노출 · 원래 번호로 취소와 기록 유지 · 반복 범위 · 예외 회차 보존 · 옮기기 재조회 · 개인 기억 삭제 뒤 일정 유지 · 달력에 주인 · 참석자만 · 직군 둘이면 고르기 ·
+다음 작업 제안 거르기 · 이 종류 숨기기), `tests/test_platform_4710_assistant.py`, `npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 브라우저 화면(이 작업 환경에 Chromium 이 없다), 실제 팀 일정표 줄(반차 · 회의 글자)로 막힌 시간, Slack 에서 받은 제안이 실제로 걸러지는 모습(서버 거르기 시험만 했다), 휴대폰 시트, 운영 서버.
+범위 밖: 장비 예약 · 임시 확보 · 해제(09장 4절 5 · 6), 메일 · Slack 초대 발송과 재시도, 비공개 판본의 공개 요약 확인, 노출 빈도 · 집중 모드 묶음, 주별 제안 지표(09장 6절), 화면 그림 자료(shots).
+다음 행동: 배포 뒤 달력 화면 「시간 찾기」에서 팀원 둘과 30분 후보를 찾고, 한 사람이 그 시각에 다른 일정을 잡은 뒤 저장해 다른 후보가 나오는지 본다. 제안 하나를 [내일 다시]로 닫고 Slack 에서도 다시 오지 않는지 본다.
+
 ## Engine 4.18.0 · Platform 4.70.0 · 주간보고 양식 대조 · 금요일 취합 화면 · Claude Code · ba7d216(#155) 위 · claude/engine-4180-weekly-collect
 
 전 분야 통합 상세실행계획안의 WR-01. [ADR 071](adr/071-weekly-collect-board.md). 새 모듈 `core/weekly_collect.py`(양식 대조 · 가져오기 후보 · 칸 줄 수와 넘침 · 초안 뒤 바뀐 줄 · 시험 출력 · 취합 화면 자료),

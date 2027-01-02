@@ -558,7 +558,8 @@ NOT_RECORDED = {
         put_my_worker issue_worker_token upload_avatar delete_avatar put_notify_prefs""",
     "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
-                            "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview lab_preview",
+                            "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview lab_preview "
+                            "schedule_read schedule_find schedule_preview",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue flash_pending flash_file flash_engine_file""",
@@ -577,6 +578,9 @@ NOT_RECORDED = {
     "절차 질문 · 답변 평가 · 검토 닫기 (질문 기록 표에 질문자 · 시각 · 평가자 · 처리자를 함께 남김)":
         "ask_procedure rate_procedure_answer close_procedure_review",
     "AI 관측 기록 자체 (비교 실행은 실행자 · 시각을, 판정은 판정자 · 시각을 관측 기록에 함께 남김)": "ai_observe_run ai_observe_verdict",
+    "내 비서 카드 · 제안 숨김 · 습관 답 · 기억 지우기 (본인만 보는 값)": "assistant_prefs assistant_hide assistant_unhide assistant_offer assistant_forget",
+    "비서 일정 저장 · 변경 · 취소 (만든 사람 · 시각 · 취소한 사람을 일정 기록에 남기고 감사 기록에도 남김. 취소해도 지우지 않음)":
+        "schedule_create schedule_move schedule_cancel",
 }
 
 

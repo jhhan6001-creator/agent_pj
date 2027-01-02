@@ -27,6 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Optional
 
 from . import action_policy as ap
+from .assistant_schedule import evidence_of
 from .commitments import build_extract_prompt, mail_candidate_plan
 from .gates import gate_offer
 from .next_actions import bottleneck_reason, default_greeting, default_speech, due_phrase, urgent_progress
@@ -187,6 +188,7 @@ class ProactiveEngine:
         out: list[dict[str, Any]] = []
         seen_keys: set[str] = set()
         profiles = getattr(e, "work_profiles", None)
+        assistant = getattr(e, "assistant", None)
 
         def add(*, key: str, type: str, title: str, reason: str, cta_label: str, action_kind: str,
                 payload: dict[str, Any], pid: str = "", badge: str = "", route_affinity: tuple[str, ...] = (),
@@ -198,13 +200,16 @@ class ProactiveEngine:
                 return
             if profiles is not None and em and profiles.is_dismissed(em, key, cooldown_hours=72):
                 return  # D_fatigue = 0
+            evidence = evidence_of(title, reason)
+            if assistant is not None and em and assistant.hidden(em, key, type, evidence):
+                return  # 4.19.0 (ADR 072): 이번만 닫기 · 내일 다시 · 이 종류 숨기기 (웹 · Slack 같은 기한)
             seen_keys.add(key)
             out.append({
                 "key": key, "type": type, "title": title, "reason": reason, "cta_label": cta_label,
                 "action_kind": action_kind, "needs_mail": action_kind == "open_mail_draft", "payload": payload,
                 "project_id": pid, "badge": badge, "route_affinity": route_affinity, "tab_affinity": tab_affinity,
                 "due_days": due_days, "gate": gate, "bottleneck": bottleneck,
-                "match_text": f"{title} {reason} {match_text}".lower(),
+                "match_text": f"{title} {reason} {match_text}".lower(), "evidence": evidence,
             })
 
         names: dict[str, str] = {}
@@ -605,6 +610,7 @@ class ProactiveEngine:
     def public_item(self, c: dict[str, Any], who: str) -> dict[str, Any]:
         item = {k: c[k] for k in ("key", "type", "title", "reason", "cta_label", "action_kind", "needs_mail", "payload",
                                   "project_id", "score", "weight", "directive_matched")}
+        item["evidence"] = c.get("evidence", "")
         item["badge"] = c.get("badge") if c.get("commitment") else self.badge_for(c)
         item["speech"] = c.get("reason") if c.get("commitment") else default_speech(item, who)
         item["source_layer"] = "L2_commitment" if c.get("commitment") else "L2_rank"
@@ -715,6 +721,10 @@ class ProactiveEngine:
                 continue
             c = self.commitment_candidate(f, d, names, now)
             if profiles is not None and profiles.is_dismissed(u.email, c["key"], cooldown_hours=72):
+                continue
+            hider = getattr(self.engine, "assistant", None)
+            c["evidence"] = str(d.state_version or "")
+            if hider is not None and hider.hidden(u.email, c["key"], c.get("type", ""), c["evidence"]):
                 continue
             svc = getattr(self.engine, "commitments", None)
             if svc is not None and svc.store.snoozed(u.email, d.action_key, d.state_version):
@@ -849,6 +859,10 @@ class ProactiveEngine:
                                       ev["current"], limit=limit, baseline_count=len(base_items))
             except Exception:
                 log.exception("추천 정책 계산 실패, 기존 순위 유지")
+            hider = getattr(self.engine, "assistant", None)
+            if hider is not None:  # 4.19.0: 캐시로 온 카드도 숨김을 따른다
+                out["items"] = [it for it in out["items"]
+                                if not hider.hidden(u.email, it["key"], it.get("type", ""), it.get("evidence", ""))]
             self.store.record_impression(u.email, [it["key"] for it in out["items"]])
             self._record_shown(u, ev, out)
             if enqueue and not out["llm_polished"]:

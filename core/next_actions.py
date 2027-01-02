@@ -11,6 +11,7 @@ import logging
 import re
 from typing import Any, Optional
 
+from .assistant_schedule import evidence_of
 from .commitments import mail_candidate_plan
 from .gates import gate_offer
 
@@ -73,6 +74,7 @@ class NextActionEngine:
         is_lead = role == "lead"
         route_key = (route or "home").strip().lower()
         profiles = getattr(self.engine, "work_profiles", None)
+        assistant = getattr(self.engine, "assistant", None)
         u_rec = self.engine.ops.get_user(em) if em else None
         display_name = (u_rec or {}).get("display_name") or ""
         who = f"{display_name}님" if display_name else ("팀장님" if is_lead else "담당자님")
@@ -96,6 +98,9 @@ class NextActionEngine:
                 return
             if profiles is not None and em and profiles.is_dismissed(em, key):
                 return
+            evidence = evidence_of(title, reason)
+            if assistant is not None and em and assistant.hidden(em, key, sugg_type, evidence):
+                return  # 4.19.0 (ADR 072): 이번만 닫기 · 내일 다시 · 이 종류 숨기기
             weight = profiles.action_weight(em, sugg_type) if (profiles is not None and em) else 1.0
             route_boost = 1.18 if (route_affinity and route_key in route_affinity) else 1.0
             item = {
@@ -111,6 +116,7 @@ class NextActionEngine:
                 "badge": badge,
                 "score": round(base_score * weight * route_boost, 2),
                 "weight": weight,
+                "evidence": evidence,
             }
             item["speech"] = default_speech(item, who)
             candidates.append(item)

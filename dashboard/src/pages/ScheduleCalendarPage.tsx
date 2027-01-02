@@ -38,6 +38,10 @@ import NewItemModal from "../components/NewItemModal";
 import { ask } from "../lib/ask";
 import { SWIPE_SKIP_LOOSE, useSwipeTabs } from "../hooks/useSwipeTabs";
 import { tie } from "../lib/text";
+import FindTimeDialog from "../components/assistant/FindTimeDialog";
+import AssistantCardDialog from "../components/assistant/AssistantCardDialog";
+import { PaEventActions, PaEventFacts } from "../components/assistant/PaEventPanel";
+import type { AssistantHome } from "../api/client";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type Layer = CalEvent["extendedProps"]["kind"];
@@ -150,6 +154,12 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
     return () => window.clearTimeout(t);
   }, [wantItem, ready, events]); // eslint-disable-line react-hooks/exhaustive-deps
   const [newDate, setNewDate] = useState("");
+  // 4.71.0 (ADR 072): 시간 찾기 · 비서 설정. 일정 권한이 없어도 본인 일정은 잡을 수 있다
+  const [pa, setPa] = useState<{ home: AssistantHome; open: "find" | "card" } | null>(null);
+  const openPa = async (open: "find" | "card") => {
+    try { setPa({ home: await api.assistantHome(), open }); } catch (e: any) { toast(e.message, "err"); }
+  };
+  const reloadPa = async () => { try { const home = await api.assistantHome(); setPa((x) => (x ? { ...x, home } : x)); } catch { /* 창은 그대로 둔다 */ } };
   const [bnModal, setBnModal] = useState<(Partial<Bottleneck> & { mode?: "create" | "resolve" }) | null>(null);
   const dayPick = mobile && view === "month";
   const todayDisabled = dayPick ? cursor === today : atToday;
@@ -316,10 +326,14 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   return (
     <div className="md:space-y-4">
       <PageHeader title="일정 및 달력" desc={mobile ? undefined : "날짜를 누르면 그날에 등록하고, 끌면 그 기간을 요약합니다."}
-        right={!mobile && canAdd && <>
-          {canReport && <button type="button" className="btn-ghost" onClick={() => setBnModal({ project_id: pid })}><IconBottleneck className="h-4 w-4" />병목 · 지연 보고</button>}
-          {canPlan && <button type="button" className="btn-primary" onClick={() => setNewDate(atToday ? today : period.start)}><Plus className="h-4 w-4" />일정 등록</button>}
+        right={!mobile && <>
+          <button type="button" className="btn-ghost" onClick={() => openPa("card")}>비서 설정</button>
+          <button type="button" className="btn-ghost" onClick={() => openPa("find")}>시간 찾기</button>
+          {canAdd && canReport && <button type="button" className="btn-ghost" onClick={() => setBnModal({ project_id: pid })}><IconBottleneck className="h-4 w-4" />병목 · 지연 보고</button>}
+          {canAdd && canPlan && <button type="button" className="btn-primary" onClick={() => setNewDate(atToday ? today : period.start)}><Plus className="h-4 w-4" />일정 등록</button>}
         </>} />
+      {mobile && <div className="pa-mobile-tools"><button type="button" className="btn-ghost" onClick={() => openPa("find")}>시간 찾기</button>
+        <button type="button" className="btn-quiet" onClick={() => openPa("card")}>비서 설정</button></div>}
 
       {/* 4.55.0: 휴대폰은 달력을 좌우로 밀어 이전 · 다음 주(달)로. 연간은 막대를 끌어 기간을 고르므로 받지 않는다 */}
       <section className="panel cal" data-view={view} aria-label="일정 및 달력" aria-busy={(!!key && !ready && !failed) || undefined} {...swipeCal}>
@@ -393,7 +407,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
       <AdaptiveInspector open={!!(sel && sp) && !(mobile && bnModal)} onClose={() => setSelId("")} label="일정 상세" bodyClass=""
         title={sel ? calTitle(sel.title) : ""}
         kicker={sel && sp ? (() => { const s = eventState(sel, today); return <Dots items={[isUrgent(sel) ? "긴급업무" : KIND_LABEL[sp.kind], s.word && <Word tone={s.tone} shape={s.shape === "check" || sp.kind !== "bottleneck" ? undefined : s.shape}>{s.word}</Word>]} />; })() : ""}
-        footer={!sel || !sp ? undefined : isUrgent(sel)
+        footer={!sel || !sp ? undefined : sp.source === "assistant" ? <PaEventActions e={sel} toast={toast} onDone={() => { setSelId(""); load(); }} /> : isUrgent(sel)
           ? <button className="btn-primary" onClick={() => { location.hash = "urgent"; flashHighlight(sp.ref_id); }}><IconUrgent className="h-4 w-4" />긴급업무에서 열기</button>
           : sp.kind === "bottleneck" ? (canReport ? (sp.status === "resolved"
             ? <button className="btn-ghost" onClick={() => act(() => api.updateBottleneck(sp.ref_id, { status: "open" }), "다시 열었습니다.")}>다시 열기</button>
@@ -407,7 +421,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           : canPlan ? (sp.status === "done"
             ? <button className="btn-ghost" onClick={() => act(() => api.updateItem(sp.ref_id, { status: "open" }), "완료를 취소했습니다.")}>완료 취소</button>
             : <button className="btn-primary" onClick={() => act(() => api.updateItem(sp.ref_id, { status: "done" }), "완료 처리했습니다.", true)}>완료 처리</button>) : undefined}>
-        {sel && sp && <div className="cal-detail">
+        {sel && sp && sp.source === "assistant" && <PaEventFacts e={sel} people={people} />}
+        {sel && sp && sp.source !== "assistant" && <div className="cal-detail">
           {overlaps.has(sel.id) && (
             <p className="cal-clash"><Word tone="warn" shape="warn">일정 겹침</Word> 겹침: {overlaps.get(sel.id)!.map((o) => `${fmtDay(o.start.slice(0, 10))} ${o.start.slice(11, 16)} ${o.title}`).join(" · ")}</p>
           )}
@@ -476,6 +491,9 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           onClose={closeSpan} onOpen={(id) => { closeSpan(); onOpen(id); }}
           onEvent={(e) => { closeSpan(); if (!byId(e.id)) { if (view === "annual") setStored("month"); setDay(e.start.slice(0, 10)); } openEvent(e); }} />
       )}
+      {pa?.open === "find" && <FindTimeDialog home={pa.home} projects={projects} initialDate={cursor} onClose={() => setPa(null)}
+        onSaved={(say, d) => { toast(say, "ok"); setDay(d); load(); }} />}
+      {pa?.open === "card" && <AssistantCardDialog home={pa.home} toast={toast} onClose={() => setPa(null)} onChanged={reloadPa} />}
       {newDate && (
         <NewItemModal date={newDate} pid={pid} projects={projects} toast={toast} onClose={() => setNewDate("")}
           onDone={() => { setNewDate(""); load(); }}

@@ -1,4 +1,5 @@
 import { observeSuggestion } from "../lib/copilotTelemetry";
+import HideMenu from "./assistant/HideMenu";
 // Platform 3.0.0 / Engine 3.0.0 · 전역 AI 코파일럿 (Global Copilot)
 //  · 어느 화면에서든 오브 또는 Ctrl/Cmd+K 로 부른다. PC 는 작은 카드 ↔ 오른쪽 도킹 패널, 모바일은 하단 시트(가상 키보드 추적)
 //  · 지금 보는 화면 맥락(메뉴 · 과제 · 하위 탭)을 함께 보내고, 답은 SSE 로 한 글자씩 흘려 보여 준다
@@ -557,10 +558,10 @@ export default function GlobalCopilot({
       setBusyKey("");
     }
   };
-  const dismiss = (item: NextActionItem) => {
+  // 4.71.0 (ADR 072): 닫는 방법(이번만 · 내일 다시 · 이 종류)은 HideMenu 가 서버에 남긴다. 여기서는 화면에서만 뺀다
+  const hidden = (item: NextActionItem) => {
     dismissedKeys.current.add(item.key);
     setItems((prev) => prev.filter((x) => x.key !== item.key));
-    sendFeedback(item, "dismissed");
   };
   const execute = async (item: NextActionItem) => {
     setBusyKey(item.key);
@@ -896,7 +897,7 @@ export default function GlobalCopilot({
                       <div className="cop-offer-h">
                         <Word tone={tone} shape={shape}>{item.badge?.replace(/^#/, "") || "제안"}</Word>
                         {item.miss_probability != null && <small>기한을 넘길 가능성 <span className="num">{Math.round(100 * item.miss_probability)}%</span></small>}
-                        <CloseButton onClick={() => dismiss(item)} label="제안 숨기기" title="이 제안 잠시 숨기기" />
+                        <HideMenu item={item} onHidden={() => hidden(item)} onError={(m) => toast(m, "err")} />
                       </div>
                       <p>{title}{why && <small>{why}</small>}</p>
                       {(item.commitment?.personal?.applied || []).map((a) => (

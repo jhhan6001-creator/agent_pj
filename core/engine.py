@@ -420,6 +420,10 @@ class Engine:
         from .ai_observe import ObserveStore
 
         self.observe = ObserveStore(settings.db_path)
+        # Engine 4.19.0: 개인 비서 일정(PA-01, ADR 072). 가용 시간 · 개인 카드 · 제안 숨김 · 일정 저장과 취소. 장비 예약은 범위 밖
+        from .assistant_schedule import AssistantStore
+
+        self.assistant = AssistantStore(settings.db_path)
         # Engine 2.5: 실시간 의도 반영 + 개인별 '오늘 할 일 / 일정 비서'
         from .daily_assistant import DailyAssistant
         # Engine 2.6: 계정·접속 관제 + 로컬 DB/멀티모달 파이프라인 모니터링 + 저활용 영역 자동 진단
@@ -741,6 +745,11 @@ class Engine:
         if getattr(self, "observe", None) is not None:
             try:
                 self.observe.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if getattr(self, "assistant", None) is not None:
+            try:
+                self.assistant.close()
             except Exception:  # noqa: BLE001
                 pass
         if getattr(self, "procedures", None) is not None:
