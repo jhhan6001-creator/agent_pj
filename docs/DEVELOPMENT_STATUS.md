@@ -1,5 +1,24 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.83.0 · 나의 워크스페이스 개인방 · 갈래 · 명시 기억 · 찾기 · 지우기 · Claude Code · 6571187(#173) 위 · claude/platform-05-personal-rooms
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 05(+ U01 · U02 · U03 개인방 부분, 통합개발기준 2.5 · 2.12 명시 기억 · 삭제 전파). [ADR 083](adr/083-personal-rooms-branches-memory.md).
+번호는 main(#173, 4.82.0) 다음 번호다. 열린 #169 와 번호가 겹치면 뒤에 병합하는 쪽이 번호를 다시 맞춘다.
+새 모듈 `core/me_rooms.py`(방 · 발화 나무 · 기억 · 찾기 · 휴지통 · 정리, 판정은 `data_scope.decide`), `core/me_room_routes.py`(주소 · 서버 쪽 답 생성기),
+화면 `pages/MyRoomsPage.tsx` · `lib/rooms.ts` · `api/rooms.ts` · `styles/rooms.css`. 공유 파일은 `api_server.py` 설치 두 줄, `AppShell.tsx` 경로 · 메뉴 한 줄, `App.tsx` · `MorePage.tsx` 한 줄씩,
+`main.tsx` 스타일 한 줄, 변경 이력 시험 목록 한 묶음.
+
+자동: `tests/test_platform_4830_personal_rooms.py`(첫 메시지로 방 하나 · 같은 요청 번호 · 다른 내용 거절 · 남의 방 404 · 답 도는 중 busy · 두 창 stale_parent ·
+질문 고치기와 다시 답하기 갈래 · 고른 갈래만 맥락 · 나누기 · 삭제 우선 · 휴지통 복구 · 영구 삭제 · 휴지통 14일과 임시 24시간 정리 · 찾기(제목 · 본문 · 기간, 임시 · 남의 방 제외) ·
+초안과 다른 기기 재개 · 고정 · 보관 · 내보내기 · 재시작 중단 · 명시 기억 알아듣기 · 수치 거절 · 기억 범위와 방 모드 · 임시 대화 기억 없음 · 생성 중 기억 끔(S13) ·
+이 기억 없이 다시 · 잊기 전파 · 방 삭제와 방 기억 · 모의 LLM 으로 도구 없는 답(S08) · 다른 계정(S14) · 메일을 새로 받은 사람 · 모델 없을 때 질문 보존 · 화면 판단 · 브라우저 저장 없음),
+기존 `tests/test_platform_4290_changes.py`, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 브라우저 두 대(PC · 휴대폰)에서 같은 계정으로 이어 가기 · 두 창 동시 전송(이 작업 환경에 Chromium 이 없다), 실제 모델의 답과 기억 반영, 운영 서버 재시작 뒤 중단 표시.
+범위 밖: 개인방 첨부 · 개인 구독 경로(06), 공유 사본 · 팀에 제안 · 결과로 저장(07), 과제 참조 연결(4.5), 행동 기반 기억 후보 · 추천 학습(24), 오른쪽 작업 패널(11).
+겹침: #169 가 같은 계정의 「가르친 기억」과 `/api/me/memories` 를 만든다. 05 의 주소는 `/api/me/room-memories` 로 나눴고, 뒤에 병합하는 쪽이 「내 방 전체」 기억을 그쪽으로 합친다.
+다음 행동: 배포 뒤 PC 에서 「애자일 뜻이 뭐야?」로 방을 만들고 「기억해: 표에는 단위 열을 넣어」를 보낸 다음, 휴대폰에서 같은 계정으로 「나의 워크스페이스」를 열어
+같은 방 · 같은 갈래 · 쓰던 글이 보이는지, 다른 계정으로 로그인하면 목록이 비는지 본다.
 ## Platform 4.82.0 · Slack 조회 분기와 과제 이름 찾기 · Claude Code · 636dd0a(#170) 위 · claude/slack-lookup-03-main
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 03, 통합개발기준 단위 03 행 · S12 반영. [ADR 082](adr/082-slack-lookup-branch.md). 2차(03 · 05 · 09 · 11) 병렬이다. 번호는 main(4.81.0 · ADR 081) 다음을 잡았다.

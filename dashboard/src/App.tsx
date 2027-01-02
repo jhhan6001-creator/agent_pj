@@ -19,6 +19,7 @@ const ProjectWorkspace = lazy(() => import("./pages/ProjectWorkspace"));
 const ResearchDbPage = lazy(() => import("./pages/ResearchDbPage"));
 const PipelineImprovePage = lazy(() => import("./pages/PipelineImprovePage"));
 const MyAiConnectionPage = lazy(() => import("./pages/MyAiConnectionPage"));
+const MyRoomsPage = lazy(() => import("./pages/MyRoomsPage")); // 4.83.0 나의 워크스페이스 (5.0 단위 05)
 const ScheduleCalendarPage = lazy(() => import("./pages/ScheduleCalendarPage"));
 const UrgentTasksPage = lazy(() => import("./pages/UrgentTasksPage"));
 const LiveOfficePage = lazy(() => import("./pages/LiveOfficePage"));
@@ -250,6 +251,7 @@ export default function App() {
       {route.page === "calendar" && <ScheduleCalendarPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "models" && <MyAiConnectionPage toast={toast} />}
+      {route.page === "rooms" && <MyRoomsPage roomId={route.id} go={(id) => go({ page: "rooms", id })} toast={toast} />}
       {route.page === "more" && <MorePage go={go} connected={connected} health={health} />}
       {route.page === "settings" && <MySettingsPage toast={toast} go={go} />}
       {route.page === "history" && <HistoryPage by={route.by} go={go} tick={tick} />}
