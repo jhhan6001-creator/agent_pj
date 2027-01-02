@@ -1,10 +1,10 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.82.0 · 웹 화면 반응성 · Claude Code · b0fb101(#166) 위 · claude/project-thread-j8e4f5
+## Platform 4.82.0 · 웹 화면 반응성 · Claude Code · fe8f0dc(#167) 위 · claude/project-thread-j8e4f5
 
 [ADR 083](adr/083-web-responsiveness.md). 대시보드만 바꿨다. 새 파일 `lib/pageFiles.ts`(미리 받기) · `hooks/usePoll.ts`(정기 조회) · `components/CardBoundary.tsx`(칸 오류).
 바꾼 곳 `App.tsx`(알림에 따른 다시 읽기), `lib/mobileToday.ts`(`refreshScope` · `listMark`), `pages/StatusHome.tsx`(팀 자료는 팀 화면에서만), `MorningDesk` · `ProjectWorkspace` · `PartsAdvisor`(칸 감싸기), 정기 조회 여덟 곳, 단추 크기 CSS.
-4.80.0 · ADR 080 은 #167, 4.81.0 · ADR 081 은 #169, ADR 082 는 #168 이 쓴다. 버전 파일 · 이력 · `dashboard/dist` 가 겹치므로 나중에 병합하는 쪽이 main 을 받아 다시 빌드한다.
+4.81.0 · ADR 081 은 #169 와 #170, ADR 082 는 #168 이 쓴다. 버전 파일 · 이력 · `dashboard/dist` 가 겹치므로 나중에 병합하는 쪽이 main 을 받아 다시 빌드한다.
 
 새 화면을 만들 때: 정기 조회는 `usePoll`, 과제 탭과 첫 화면의 칸은 `CardBoundary` 로 감싼다. 첫 화면에 필요 없는 페이지는 `lib/pageFiles.ts` 의 `lazy` 로 만들고 `App.tsx` 의 `FILES` 에 넣는다.
 
@@ -14,6 +14,21 @@
 미검증: 회사 PC 와 실제 휴대폰의 체감, 실제 운영 자료와 통신, 운영 서버.
 범위 밖: 보던 값을 먼저 보여 주는 저장, 알림별로 바뀐 자료만 받기.
 다음 행동: 배포 뒤 회사 PC 에서 새로 고친 다음 일정 · 긴급 · 과제를 처음 눌러 보고, AI 실행 중 팀 현황의 시작 · 끝 표시가 바로 바뀌는지 본다.
+
+## Platform 4.80.0 · 공통 과제 현황 조회 · Claude Code · b0fb101(#166) 위 · claude/platform-project-status
+
+RD-AX 5.0 통합설계안 v1.2(주 개발 기준, 단위 02 관련 장은 v1.1 과 같음) 작업 단위 02, 코파일럿 지능 개선안 v1.1 의 「Slack · 모바일 현황」 행 반영. [ADR 080](adr/080-project-status-one-query.md). 단위 04(요청 번호 · 결과 재연결)와 병렬이며 번호는 단위 04(#166) 병합 뒤 다시 매겼다.
+새 모듈 `core/project_status.py`(볼 수 있는 과제 규칙 · 열린 병목 집계 · 한 과제 현황 · 목록 현황 · Slack / AX 표현), `core/status_routes.py`(주소 2개).
+공유 파일은 작게 바꿨다: `core/api_server.py`(`project_filter` 본문 → `can_view_rule`, 목록 병목 집계, 설치 한 줄), `core/copilot.py`(과제 맥락의 병목),
+`adapters/slack_assistant.py`(App Home 과제 줄의 미해결 병목 건수). 화면 소스 변경 없음.
+
+자동: `tests/test_platform_4780_project_status.py`(열린 병목만 · 해소는 따로 · 승인 대기 · 퍼센트 없음 · 변경 번호 · 비공개와 없는 과제 같은 거절 · 조회가 과제를 만들지 않음 · 익명 · 비활성 ·
+계획 단계 · 팀장 전용 산출물 제외 · 한 영역 장애 뒤 나머지 · 목록 범위(visible · mine)와 주의 순서 · 웹 목록 · 현황 주소 · 목록 주소 · Slack 글 · AX 사실의 같은 건수와 해소 뒤 함께 줄어듦 ·
+주소의 404 · 로그인 없음 · 잘못된 범위 · 오래전 해소 · Slack App Home 같은 건수). 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 Slack 워크스페이스의 App Home 표시, 운영 서버 · 실제 과제 자료에서의 응답 시간, 실제 브라우저 화면(화면 소스는 바꾸지 않았다).
+범위 밖: Slack 에서 링크 없이 과제명 · 코드로 찾기와 조회 · 생성 분기(단위 03), 웹 화면의 현황 카드 · 범위 바꾸기 단추(단위 10 · 11), 팀장 브리핑(단위 12).
+다음 행동: 배포 뒤 한 과제의 병목 하나를 해소하고 대시보드 과제 목록 · Slack App Home 의 미해결 건수가 함께 줄어드는지 본다.
 ## Platform 4.79.0 · 공통 요청 번호 · 작업-결과 연결표 · Claude Code · 517f327(#165) 위 · claude/platform-04-request-numbers
 
 RD-AX 5.0 통합설계안 v1.2(2027-01-02 주 개발 기준으로 바뀜, 작업 단위표는 v1.1 과 같음) 작업 단위 04(+ U04 · U05 일부 · 30.1 대조 조건 ④). [ADR 079](adr/079-request-numbers-and-job-refs.md). 02(공통 과제 현황)와 병렬 작업이라 번호는 가번호이며 뒤에 병합하는 쪽이 다시 매긴다(#165 가 4.78.0 을 먼저 써서 4.79.0).
