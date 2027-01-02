@@ -15,7 +15,7 @@ import { useBgJobs } from "../lib/bgJobs";
 import { briefParts, deskTitle, deskWhy, DESK_ICON, deskState, handoffTarget, overdueLabel } from "../lib/deskKinds";
 import { gateAct, gateLead } from "../lib/gate";
 import { DESK_GROUP, deskGroup, deskRows, rowChanges, type DeskRow } from "../lib/deskRows";
-import { jobsToCheck, useJobsSeen } from "../lib/jobsSeen";
+import { jobsToCheck } from "../lib/jobsSeen";
 import { useFlip } from "../lib/flip";
 import { Fold } from "./motion";
 import { NotFresh } from "./LoadState";
@@ -86,7 +86,7 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
 
   // 작업함 자리는 화면에 들어온 시점에 정한다(보는 중에 과제 카드가 밀리지 않게)
   const jobs = useBgJobs();
-  const toCheck = jobsToCheck(jobs, useJobsSeen());
+  const toCheck = jobsToCheck(jobs);
   const [trayFirst, setTrayFirst] = useState(toCheck > 0);
   const settled = useRef(false);
   useEffect(() => { if (!settled.current && jobs.length) { settled.current = true; setTrayFirst(toCheck > 0); } }, [jobs, toCheck]);

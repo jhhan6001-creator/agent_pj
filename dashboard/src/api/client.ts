@@ -1,6 +1,8 @@
 // REST & WebSocket 클라이언트 (rd-ax-core FastAPI Control Plane)
 import { useEffect, useRef, useState } from "react";
 import { checkSession, onFetchFailure } from "../lib/apiClient";
+import { bgJobFinished } from "../lib/bgJobs";
+import { noteRequestJob, requestIdFor } from "../lib/requestNumber";
 import type { EcountPreview, EcountState, PurchaseFull, PurchaseGrade, PurchaseHome } from "../lib/purchase";
 
 // v0.5: 접속 주소(http://localhost:8000 또는 https://rd-ax.도메인)를 자동 감지 → 외부에서는 wss:// 사용
@@ -228,6 +230,7 @@ export interface BusEvent {
 /** Platform 1.24.0: 최근 AI 결과 (서버가 켜진 뒤 끝난 결과 · 새것 먼저) */
 export interface RecentResult {
   project_id: string; kind: string; message: string; text: string; truncated?: boolean; files: string[]; run_id: string; created_at: string;
+  job_id?: string; // 4.79.0 (ADR 079): 내가 건 작업의 결과면 작업함과 같은 작업 번호
 }
 
 export interface RunInfo {
@@ -1303,6 +1306,9 @@ export interface BackgroundJob {
   result_url?: string;
   job_id: string; project_id: string; title: string; kind: string; status: BgJobStatus; thread_id: string; source: string;
   message: string; started_at: string; finished_at: string;
+  // 4.79.0 (ADR 079): 작업-결과 연결. check_state 는 서버가 정한다(옛 서버 응답에는 없을 수 있다)
+  request_id?: string; run_id?: string; result_kind?: string; needs_review?: boolean; seen_at?: string; interrupted?: boolean;
+  check_state?: "running" | "failed" | "needs_review" | "seen" | "to_check";
 }
 export interface ProjectPm {
   project_id: string; pm_email: string; pm_name: string; assigned_by: string; updated_at: string;
@@ -1513,11 +1519,12 @@ async function postPartFile<T>(url: string, file: File): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+async function req<T>(method: string, url: string, body?: unknown, requestId?: string): Promise<T> {
   let res: Response;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (devRole()) headers["X-Dev-Role"] = devRole();
+  if (requestId) headers["X-Request-Id"] = requestId; // 4.79.0 (ADR 079): 같은 조작은 같은 번호 → 서버가 한 건만 접수
   try {
     res = await fetch(API_BASE_URL + url, {
       method,
@@ -1659,6 +1666,17 @@ export interface PaPreview {
 }
 export interface PaConflict { message: string; conflicts: { date: string; email: string; why: string }[]; alternatives: SlotCandidate[] }
 
+/** Platform 4.79.0 (ADR 079): 작업을 세우는 요청. 같은 화면 · 대상 · 내용이면 같은 요청 번호를 실어
+ *  새로 고침 · 연속 클릭 뒤에도 작업이 한 건만 선다. 서버가 돌려준 작업이 끝나면 다음 전송은 새 작업이다 */
+export interface Accepted { status: string; job_id: string; thread_id?: string; msg_id?: string; request_id?: string; repeated?: boolean }
+async function startOnce<T extends { job_id?: string }>(form: string, scope: string, content: string,
+  method: string, url: string, body?: unknown): Promise<T> {
+  const rid = requestIdFor(form, scope, content, bgJobFinished);
+  const out = await req<T>(method, url, body, rid);
+  noteRequestJob(form, scope, content, out?.job_id);
+  return out;
+}
+
 export const api = {
   generateThumb,
   uploadAvatar: (image: Blob) => sendFile<{ sha: string }>("/api/me/avatar", image, "avatar"),
@@ -1694,7 +1712,7 @@ export const api = {
   me: () => req<Me>("GET", "/api/me"),
   projects: () => load<Project[]>(`/api/projects?${testQ()}`),
   command: (projectId: string, message: string, projectName?: string) =>
-    req<{ status: string; thread_id: string }>("POST", `/api/projects/${enc(projectId)}/command`, {
+    startOnce<Accepted>("command", projectId, message, "POST", `/api/projects/${enc(projectId)}/command`, {
       message,
       project_name: projectName || undefined,
     }),
@@ -1705,7 +1723,7 @@ export const api = {
     req<{ preview_id: string; status: string; route: RunRoute }>("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/plan-preview`, { message }),
   planPreview: (projectId: string, previewId: string) => req<PlanPreview>("GET", `/api/projects/${enc(projectId)}/plan-previews/${enc(previewId)}`),
   runPlanPreview: (projectId: string, previewId: string) =>
-    req<{ status: string; job_id: string }>("POST", `/api/projects/${enc(projectId)}/plan-previews/${enc(previewId)}/run`),
+    startOnce<Accepted>("plan_run", projectId, previewId, "POST", `/api/projects/${enc(projectId)}/plan-previews/${enc(previewId)}/run`),
   retryRun: (projectId: string, runId: string) => req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/retry`),
   rerun: (projectId: string, runId: string, taskId: string) =>
     req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/tasks/${enc(taskId)}/rerun`),
@@ -2077,7 +2095,7 @@ export const api = {
   claudeLoginCode: (device: string, job: string, code: string) =>
     req<{ ok: boolean }>("POST", "/api/me/connect/devices/" + enc(device) + "/login-code", { job, code }),
   setPriority: (provider: LocalProvider, order?: LocalProvider[]) => req<string[]>("PUT", "/api/me/connect/priority", {provider, order}),
-  startDesign: (id: string, message: string) => req<{job_id:string}>("POST", `/api/projects/${enc(id)}/design`, {message}),
+  startDesign: (id: string, message: string) => startOnce<Accepted>("design", id, message, "POST", `/api/projects/${enc(id)}/design`, {message}),
   setConnectModel: (provider: LocalProvider, model: string, effort: string) =>
     req<ModelPref>("PUT", "/api/me/connect/models", { provider, model, effort }),
   teamPeople: () => load<{ people: Person[] }>("/api/team/people", "people"),
@@ -2296,8 +2314,10 @@ export const api = {
     req<{ deleted: string }>("DELETE", `/api/projects/${enc(projectId)}/inputs/${enc(inputId)}`),
   // 3.5.0: 개요서 수정은 백그라운드 작업 — 곧바로 started, 답은 「과제 대화」(projectDialog)에 온다
   reviseBriefLive: (projectId: string, instruction: string, syncPlan = true) =>
-    req<{ status: "started"; job_id: string; msg_id: string }>(
+    startOnce<Accepted & { msg_id: string }>("brief", projectId, instruction,
       "POST", `/api/projects/${enc(projectId)}/brief/revise`, { instruction, sync_plan: syncPlan }),
+  // 4.79.0: 결과를 실제로 연 뒤에만 부른다(본인 작업만). 승인 · 질문이 남은 결과는 「검토 필요」로 남는다
+  markJobSeen: (jobId: string) => req<{ job: BackgroundJob }>("POST", `/api/me/jobs/${enc(jobId)}/seen`),
   projectDialog: (projectId: string, limit = 40) => load<ProjectDialogResponse>(`/api/projects/${enc(projectId)}/dialog?limit=${limit}`, "items"),
   planMarkRead: (projectId: string, ids: string[]) =>
     req<{ marked: number }>("POST", `/api/projects/${enc(projectId)}/plan/comments/read`, { ids }),
