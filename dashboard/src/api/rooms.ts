@@ -2,6 +2,7 @@
 import { checkSession, onFetchFailure } from "../lib/apiClient";
 import { noteRequestJob, requestIdFor } from "../lib/requestNumber";
 import type { AiRoutes, Asset } from "../lib/assets";
+import type { ProposalTarget } from "./proposals";
 import type { Handoff, LearnFields, ShareFields, ShareImage, SharePreview, ShareResult } from "../lib/share";
 import type { Memory, MemoryMode, Room, RoomKind, RoomView, Turn } from "../lib/rooms";
 import { API_BASE_URL, ApiError, SESSION_EXPIRED, devRole } from "./client";
@@ -100,6 +101,7 @@ export const meShare = {
   preview: (body: {
     room_id: string; turn_id: string; project_id: string; title: string; quotes: string[]; fields: ShareFields; images: ShareImage[];
     mode: "new" | "attach"; note_id?: number | null; learn?: LearnFields; team_learning?: boolean; allow_contacts?: boolean;
+    dest_kind?: "idea" | "project"; target?: ProposalTarget; changes?: { field: string; after: string }[];
   }) => call<SharePreview>("POST", "/api/me/handoffs/preview", body),
   /** 같은 미리보기는 몇 번 눌러도 한 건(서버가 처음 결과를 돌려준다) */
   submit: (previewId: string, confirm: string) =>

@@ -49,7 +49,7 @@ def sse(text: str) -> list[tuple[str, dict]]:
 def test_one_list_matches_the_project_screen_and_the_copy_on_the_web():
     pw = read("pages/ProjectWorkspace.tsx")
     screen = re.findall(r'\{ id: "(\w+)", label: "([^"]+)"', pw)
-    assert [s.id for s in surfaces.PROJECT_SURFACES] == [i for i, _ in screen] and len(screen) == 13
+    assert [s.id for s in surfaces.PROJECT_SURFACES] == [i for i, _ in screen] and len(screen) == 14  # 4.91.0 검토할 제안 추가
     assert [s.label for s in surfaces.PROJECT_SURFACES] == [label for _, label in screen]
     web = re.findall(r'\["(\w+)", "([^"]+)"\]', read("lib/copilotSurfaces.ts"))
     assert web == [(s.id, s.label) for s in surfaces.PROJECT_SURFACES]      # 화면 사본과 서버 원본이 같다

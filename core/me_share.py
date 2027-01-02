@@ -49,7 +49,9 @@ NOT_FOUND = "찾을 수 없거나 볼 수 없는 자료입니다."
 
 FIELDS = (("problem", "문제"), ("proposal", "제안"), ("effect", "기대 효과"), ("unknowns", "미확인 사항"), ("first_step", "첫 실험"))
 LEARN = (("problem", "문제"), ("missed", "놓친 조건"), ("approach", "수정한 접근"), ("check", "확인 방법"))
-DEST_KINDS = ("idea",)   # 단위 08 이 기존 과제 검토(project)를 더한다
+PROPOSAL_LABEL = {"received": "접수", "reviewing": "검토 중", "needs_info": "보완 요청", "adopted": "채택", "applied": "반영",
+                  "verified": "검증 완료", "held": "보류", "rejected": "반려", "withdrawn": "철회", "merged": "다른 제안에 합침"}
+DEST_KINDS = ("idea", "project")   # 단위 08: 진행 과제의 「검토할 제안」으로도 보낸다(ADR 093)
 BLOCKING = ("secret", "private_link", "other_project", "specific_value", "personal_trait")
 FLAG_LABEL = {
     "secret": "비밀값으로 보이는 문구", "private_link": "개인 · 내부 링크", "other_project": "다른 과제 이름",
@@ -322,6 +324,9 @@ _DDL = (
     "CREATE INDEX IF NOT EXISTS me_handoff_previews_owner ON me_handoff_previews(owner, room_id, turn_id)",
 )
 _IDEA_COLUMNS = (("snapshot_id", "INTEGER"), ("parent_note_id", "INTEGER"), ("withdrawn_at", "TEXT NOT NULL DEFAULT ''"))
+# 단위 08: 과제로 보낸 사본은 의견 번호 대신 제안 번호(proposals.id)를 적는다
+_PROPOSAL_COLUMNS = (("share_snapshots", "proposal_id", "TEXT NOT NULL DEFAULT ''"), ("me_handoffs", "proposal_id", "TEXT NOT NULL DEFAULT ''"),
+                     ("me_handoffs", "dest_kind", "TEXT NOT NULL DEFAULT 'idea'"))
 
 
 @dataclass
@@ -344,6 +349,9 @@ class Draft:
     images: list[bytes] = field(default_factory=list)
     image_sizes: list[tuple[int, int]] = field(default_factory=list)
     excluded: dict[str, int] = field(default_factory=dict)
+    dest_kind: str = "idea"                                              # idea · project(단위 08)
+    target: dict[str, Any] = field(default_factory=dict)                 # project: 반영 위치(주 대상)
+    changes: list[dict[str, Any]] = field(default_factory=list)          # project: 바꿀 값(제안할 때 값은 서버가 읽은 것)
 
 
 class ShareStore:
@@ -353,9 +361,13 @@ class ShareStore:
         self._db = db_path
         self._root = root or (Path(db_path).parent / "me_share_staging")
         self._now = clock
+        self.proposals: Any = None   # 단위 08 의 ProposalStore. 과제 목적지는 이것이 있을 때만 된다
         with closing(connect(db_path)) as conn, conn:
             for stmt in _DDL:
                 conn.execute(stmt)
+            for table, col, ddl in _PROPOSAL_COLUMNS:
+                if col not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
         self.ensure_idea_columns()
 
     def ensure_idea_columns(self) -> None:
@@ -436,7 +448,8 @@ class ShareStore:
             raise ShareError("보낼 글이 너무 깁니다. 문장이나 칸을 줄여 주세요.", 400, "body_too_long")
         payload = {"project_id": d.project_id, "project_name": d.project_name, "mode": d.mode, "parent_note_id": d.parent_note_id,
                    "title": d.title, "fields": d.fields, "quotes": d.quotes, "learn": d.learn, "team_learning": d.team_learning,
-                   "allow_contacts": d.allow_contacts, "audience": d.audience, "body_md": body, "excluded": d.excluded}
+                   "allow_contacts": d.allow_contacts, "audience": d.audience, "body_md": body, "excluded": d.excluded,
+                   "dest_kind": d.dest_kind, "target": d.target, "changes": d.changes}
         confirm = hashlib.sha256(json.dumps({"p": payload, "f": [f["sha256"] for f in files]}, ensure_ascii=False,
                                             sort_keys=True).encode("utf-8")).hexdigest()[:24]
         blocking = [f for f in flags if f["blocking"] or (f["kind"] == "contact" and not d.allow_contacts)]
@@ -456,8 +469,8 @@ class ShareStore:
         return {"preview_id": preview_id, "confirm": confirm, "expires_at": exp, "ready": not blocking,
                 "recipient_view": {"title": d.title, "body_md": body, "source_label": SOURCE_LABEL, "audience": d.audience,
                                    "files": [{k: f[k] for k in ("n", "width", "height", "bytes")} for f in files]},
-                "destination": {"kind": "idea", "project_id": d.project_id, "project_name": d.project_name, "mode": d.mode,
-                                "note_id": d.parent_note_id},
+                "destination": {"kind": d.dest_kind, "project_id": d.project_id, "project_name": d.project_name, "mode": d.mode,
+                                "note_id": d.parent_note_id, "target": d.target, "changes": d.changes},
                 "excluded": d.excluded, "flags": flags, "blocking": blocking, "duplicates": dups,
                 "team_learning": d.team_learning}
 
@@ -492,7 +505,10 @@ class ShareStore:
         payload = json.loads(p["payload_json"])
         pid = payload["project_id"]
         if not can_view(pid):
-            raise ShareError("이 아이디어방에 보낼 권한이 없습니다.", 403, "no_access")
+            raise ShareError("이 과제에 보낼 권한이 없습니다." if payload.get("dest_kind") == "project" else "이 아이디어방에 보낼 권한이 없습니다.",
+                             403, "no_access")
+        if payload.get("dest_kind") == "project" and self.proposals is None:
+            raise ShareError("지금은 과제로 보낼 수 없습니다.", 503, "dest_unsupported")
         if bool(is_private(pid)) != bool(payload["audience"].get("private")):
             raise ShareError("받는 곳의 공개 범위가 바뀌었습니다. 다시 미리 본 뒤 보내 주세요.", 409, "audience_changed")
         parent = payload.get("parent_note_id")
@@ -554,6 +570,8 @@ class ShareStore:
             label = f"S-{sid}"
             body = render_body(payload["title"], payload["fields"], payload["quotes"], payload["learn"], n_files=len(files),
                                snapshot_label=label)
+            if payload.get("dest_kind") == "project":
+                return self._commit_project(conn, owner, p, payload, sid, label, body, author_name=author_name, now=now)
             cur = conn.execute(
                 # 사람이 고르고 다듬은 사본이라 AI 정리가 없다(digest 빈 값, 상태 done). 초안 · 정리 파일은 본문을 그대로 읽는다
             "INSERT INTO idea_notes(project_id, author_email, author_name, body, files_json, digest, status, created_at, digested_at, "
@@ -573,6 +591,38 @@ class ShareStore:
                          (json.dumps(result, ensure_ascii=False), p["preview_id"]))
         return result
 
+    def _commit_project(self, conn: Any, owner: str, p: dict[str, Any], payload: dict[str, Any], sid: int, label: str, body: str, *,
+                        author_name: str, now: str) -> dict[str, Any]:
+        """단위 08: 같은 거래에서 과제의 「검토할 제안」으로 접수한다. 사본 · 제안 · 전달 기록이 함께 생기거나 함께 없다."""
+        f = payload["fields"]
+        snap = {"id": label, "title": payload["title"], "current": f.get("problem", ""), "proposed": f.get("proposal") or "\n".join(payload["quotes"]),
+                "basis": "\n".join(payload["quotes"]), "success": f.get("effect", ""), "changes": payload.get("changes") or []}
+        from .proposals import ProposalError
+
+        try:
+            prp = self.proposals.receive_in(conn, payload["project_id"], owner, author_name, snap, payload.get("target") or None)
+        except ProposalError as exc:  # 반영 위치가 그 사이 사라졌다 등: 사본도 남기지 않는다(거래 전체 취소)
+            raise ShareError(str(exc), exc.status if exc.status in (400, 403, 404, 409) else 409, exc.code or "target_changed") from exc
+        conn.execute("UPDATE share_snapshots SET dest_kind='project', proposal_id=?, body_md=? WHERE snapshot_id=?", (prp["id"], body, sid))
+        handoff_id = "ho_" + uuid.uuid4().hex[:16]
+        conn.execute("INSERT INTO me_handoffs(handoff_id, owner, room_id, turn_id, snapshot_id, project_id, created_at, proposal_id, dest_kind) "
+                     "VALUES(?,?,?,?,?,?,?,?,?)", (handoff_id, owner, p["room_id"], p["turn_id"], sid, payload["project_id"], now, prp["id"], "project"))
+        result = {"ok": True, "handoff_id": handoff_id, "snapshot_id": sid, "snapshot_label": label, "dest_kind": "project",
+                  "proposal_id": prp["id"], "proposal_number": prp["number"], "project_id": payload["project_id"],
+                  "project_name": payload.get("project_name") or "", "target": prp["target"].get("label", ""),
+                  "status": "received", "created_at": now}
+        conn.execute("UPDATE me_handoff_previews SET status='submitted', result_json=? WHERE preview_id=?",
+                     (json.dumps(result, ensure_ascii=False), p["preview_id"]))
+        return result
+
+    def origin_of(self, owner: str, dest_kind: str, dest_ref: str) -> Optional[dict[str, Any]]:
+        """단위 08: 제안 번호(proposals.id)로 그 제안을 보낸 원래 방 · 발화를 찾는다. 소유자 본인 것만."""
+        if not owner or not dest_ref:
+            return None
+        r = self._one("SELECT owner, room_id, turn_id FROM me_handoffs WHERE owner=? AND dest_kind=? AND proposal_id=? ORDER BY created_at LIMIT 1",
+                      (owner, dest_kind, dest_ref))
+        return {"room_id": r["room_id"], "turn_id": r["turn_id"]} if r and _mine(owner, r["owner"]) else None
+
     # ------------------------------------------------------------ 되돌아오기 · 철회
     def handoffs(self, owner: str, room_id: str = "", *, can_view: Callable[[str], bool],
                  project_name: Callable[[str], str] = lambda _p: "") -> list[dict[str, Any]]:
@@ -589,6 +639,16 @@ class ShareStore:
         for r in self._all(sql + " ORDER BY h.created_at DESC", args):
             item = {"handoff_id": r["handoff_id"], "room_id": r["room_id"], "turn_id": r["turn_id"],
                     "snapshot_label": f"S-{r['snapshot_id']}", "created_at": r["created_at"]}
+            if r.get("dest_kind") == "project":
+                prp = self._proposal(r.get("proposal_id") or "") if can_view(r["project_id"]) else None
+                if prp:
+                    item.update(project_id=r["project_id"], project_name=project_name(r["project_id"]), title=r["title"], dest_kind="project",
+                                proposal_id=prp["id"], proposal_number=f"PRP-{prp['seq']}", status=prp["status"],
+                                status_label=f"PRP-{prp['seq']} {PROPOSAL_LABEL.get(prp['status'], prp['status'])}", visible=True)
+                else:
+                    item.update(visible=False, status="hidden", status_label="팀 자료를 볼 권한이 없습니다", dest_kind="project")
+                out.append(item)
+                continue
             if can_view(r["project_id"]) and r.get("note_id") is not None:
                 withdrawn = bool(r.get("withdrawn_at"))
                 item.update(project_id=r["project_id"], project_name=project_name(r["project_id"]), title=r["title"],
@@ -611,6 +671,8 @@ class ShareStore:
             raise ShareError(NOT_FOUND, 404, "not_found")
         if s["withdrawn_at"]:
             return {"ok": True, "repeated": True, "snapshot_label": f"S-{s['snapshot_id']}"}
+        if (h.get("dest_kind") or "idea") == "project":
+            return self._withdraw_project(owner, h, s)
         from .idea_room import NOTE
 
         now = self._now()
@@ -620,6 +682,34 @@ class ShareStore:
                 conn.execute("UPDATE idea_notes SET withdrawn_at=? WHERE id=?", (now, s["note_id"]))
                 NOTE.note(conn, s["note_id"], "철회", summary=f"제안자가 공유 사본 S-{s['snapshot_id']} 을 철회했습니다.")
         return {"ok": True, "snapshot_label": f"S-{s['snapshot_id']}", "project_id": s["project_id"], "withdrawn_at": now}
+
+    def _proposal(self, proposal_id: str) -> Optional[dict[str, Any]]:
+        if not proposal_id:
+            return None
+        try:
+            return self._one("SELECT id, seq, status, decision_no, project_id FROM proposals WHERE id=?", (proposal_id,))
+        except Exception:  # noqa: BLE001 — 제안 표가 아직 없으면 없는 것
+            return None
+
+    def _withdraw_project(self, owner: str, h: dict[str, Any], s: dict[str, Any]) -> dict[str, Any]:
+        """과제로 보낸 사본의 철회 = 제안 철회(단위 08 의 상태 전환 규칙). 채택 뒤에는 철회하지 않는다."""
+        prp = self._proposal(h.get("proposal_id") or "")
+        if prp is None or self.proposals is None:
+            raise ShareError(NOT_FOUND, 404, "not_found")
+        if prp["status"] not in ("received", "reviewing", "needs_info", "held"):
+            raise ShareError("이미 채택 · 반영되었거나 끝난 제안은 철회할 수 없습니다. 과제 담당자와 이야기해 주세요.", 409, "not_withdrawable")
+        from .proposals import ProposalError
+
+        try:
+            self.proposals.act(prp["project_id"], prp["id"], "withdraw", actor=owner, actor_name="제안자", can=lambda _n: False,
+                               decision_no=prp["decision_no"])
+        except ProposalError as exc:
+            raise ShareError(str(exc), exc.status, exc.code) from exc
+        now = self._now()
+        with closing(connect(self._db)) as conn, conn:
+            conn.execute("UPDATE share_snapshots SET status='withdrawn', withdrawn_at=? WHERE snapshot_id=?", (now, s["snapshot_id"]))
+        return {"ok": True, "snapshot_label": f"S-{s['snapshot_id']}", "project_id": s["project_id"], "withdrawn_at": now,
+                "proposal_number": f"PRP-{prp['seq']}"}
 
     def count_for_room(self, owner: str, room_id: str) -> int:
         r = self._one("SELECT COUNT(*) AS n FROM me_handoffs WHERE owner=? AND room_id=?", (owner, room_id))
