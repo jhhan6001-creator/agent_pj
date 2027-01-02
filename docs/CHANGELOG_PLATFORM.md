@@ -14,9 +14,9 @@ Engine 4.28.0 · Connect 0.16.0 유지. [ADR 091](adr/091-share-snapshot-idea-ro
 - 아이디어방 의견에 「S-n · 제안자가 제공한 발췌본」 · 「#n에 붙임」 표시가 붙는다. 팀 기록에는 개인방 · 발화 번호가 없어 개인방을 거슬러 찾을 수 없다. 개인방을 지워도 팀에 보낸 사본은 남는다(삭제 확인에 건수를 보인다).
 - 주소: `/api/me/handoffs/preview` · `/api/me/handoffs/{id}/submit` · `/api/me/handoffs` · `/api/me/handoffs/{id}/withdraw` · `/api/projects/{id}/shares/{sid}`.
 
-## 4.90.0 · Claude Code · 나의 워크스페이스: 그림 · PDF · 표를 붙이고 읽은 범위를 본다, 방마다 내 AI 경로를 고른다
+## 4.89.0 · Claude Code · 나의 워크스페이스: 그림 · PDF · 표를 붙이고 읽은 범위를 본다, 방마다 내 AI 경로를 고른다
 
-Engine 4.27.0 · Connect 0.16.0 유지. [ADR 090](adr/090-personal-assets-and-model-route.md). 새 라이브러리 없음. RD-AX 5.0 통합설계안 v1.2 작업 단위 06.
+Engine 4.28.0 · Connect 0.16.0 유지. [ADR 091](adr/091-personal-assets-and-model-route.md). 새 라이브러리 없음. RD-AX 5.0 통합설계안 v1.2 작업 단위 06.
 
 - 작성창에 「자료 추가」가 생긴다. 파일 고르기 · 끌어 놓기 · 붙여 넣기(그림, 엑셀에서 복사한 표) 모두 된다. 파일마다 검사 중 → 읽는 중 → 사용 가능 · 일부 읽음 · 열 수 없음 · 이름만 보관이 보인다.
 - 읽은 범위를 문장으로 보인다: 「3열 12행을 읽었습니다. 빈 칸 1개는 빈 칸으로 두었습니다」 · 「18쪽 중 16쪽을 읽었습니다. 7·8쪽은 글자가 없는 쪽(그림 · 도면)입니다」 · 「숨김 시트 1개는 읽지 않았습니다」.

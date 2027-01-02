@@ -1428,7 +1428,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             lock.release()
 
     def route_status(email):
-        """Platform 4.90.0 (5.0 단위 06): 개인방이 쓸 수 있는 내 연결을 본인에게 보이는 사실만으로 판정한다.
+        """Platform 4.89.0 (5.0 단위 06): 개인방이 쓸 수 있는 내 연결을 본인에게 보이는 사실만으로 판정한다.
         기기마다 온라인 · 최신 여부, 공급자마다 관리자 허용 · 로그인 · 일시 한도 대기. 사용량은 기기가 보고한 것만 싣는다(추정 금지).
         요청을 보내지 않는다. 다른 사람 기기는 보지 않는다."""
         email = (email or "").strip().lower()
