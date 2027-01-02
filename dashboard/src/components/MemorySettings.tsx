@@ -1,4 +1,4 @@
-// Platform 4.81.0 · 내 설정 › 내 기억 (ADR 081)
+// Platform 4.84.0 · 내 설정 › 내 기억 (ADR 084)
 //  코파일럿에게 가르친 것의 전부: 무엇을 · 어디에 쓰는지 · 언제 어떤 말로 배웠는지. 고치고 지울 수 있다. 본인에게만 보인다
 import { useState } from "react";
 import { Trash2 } from "lucide-react";

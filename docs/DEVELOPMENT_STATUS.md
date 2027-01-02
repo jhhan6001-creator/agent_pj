@@ -1,11 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
-## Engine 4.24.0 · Platform 4.81.0 · 코파일럿에게 가르친 기억 · Claude Code · b0fb101(#166) 위 · claude/project-thread-b3l4w3
+## Engine 4.26.0 · Platform 4.84.0 · 코파일럿에게 가르친 기억 · Claude Code · b0fb101(#166) 위 · claude/project-thread-b3l4w3
 
-2027-01-02 사용자 결정 「1단계 기억 카드부터」. [ADR 081](adr/081-copilot-taught-memory.md). 4.79.0 · 4.80.0 과 ADR 079 · 080 은 PR #166(병합됨) · #167(열림)의 자리다.
+2027-01-02 사용자 결정 「1단계 기억 카드부터」. [ADR 084](adr/084-copilot-taught-memory.md).
 새 모듈 `core/copilot_memory.py`(알아듣기 · 저장하지 않는 것 · 저장소) · `core/copilot_memory_routes.py`, `core/copilot.py`(`_teach` · `knowledge`), 화면 `components/MemoryCard.tsx` · `components/MemorySettings.tsx` · `lib/memory.ts` · `styles/memory.css`.
 
-자동: `tests/test_engine_4240_copilot_memory.py`(가르친 여덟 마디가 새 대화 지시문에 모두 있음 · 지운 것은 없음 · 고쳐 준 말은 눌러야 저장 · 거절 · 7일 · 예사 부탁과 붙여 넣은 메일은 배우지 않음 ·
+자동: `tests/test_engine_4260_copilot_memory.py`(가르친 여덟 마디가 새 대화 지시문에 모두 있음 · 지운 것은 없음 · 고쳐 준 말은 눌러야 저장 · 거절 · 7일 · 예사 부탁과 붙여 넣은 메일은 배우지 않음 ·
 비밀 값과 설계값 거절 · 바꾸기와 되돌리기 · 한도 · 과제 범위와 권한 · 승인된 규칙만 · 절차 있음과 없음 · 예전 설정 옮기기 · 팀장도 남의 기억 404 · 계정 은퇴), 모델은 가짜다.
 `npm run build`, `lint:design --strict`, `lint:impeccable -- --strict`. 실제 Chromium 으로 합성 자료의 기억 카드 두 가지와 「내 기억」을 1440px · 390px 에서 보았다(`npm run shots -- --only memory,copilot-memory,copilot-memory-ask`).
 전체 pytest 결과는 PR 본문과 CI 를 따른다.

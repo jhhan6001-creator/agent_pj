@@ -1,5 +1,5 @@
 {
- "_comment": "Engine 4.24.0 답을 고쳐 준 말(합성): 「다음에도 이렇게 할까요?」",
+ "_comment": "Engine 4.26.0 답을 고쳐 준 말(합성): 「다음에도 이렇게 할까요?」",
  "routes": [
   {
    "path": "^/api/me/memories$",

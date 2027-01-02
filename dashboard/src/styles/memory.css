@@ -1,4 +1,4 @@
-/* Platform 4.81.0 · 코파일럿에게 가르친 기억 (ADR 081). 답 아래 카드는 .cop-ask, 단추는 기존 것을 쓰고 여기에는 목록 줄과 간격만 둔다 */
+/* Platform 4.84.0 · 코파일럿에게 가르친 기억 (ADR 084). 답 아래 카드는 .cop-ask, 단추는 기존 것을 쓰고 여기에는 목록 줄과 간격만 둔다 */
 .mem-card > p { margin: 0.25rem 0 0; }
 .mem-card > p[data-off] { font-weight: 400; text-decoration: line-through; color: rgb(var(--c-fg-muted)); }
 .mem-card b { color: rgb(var(--c-fg-strong)); }

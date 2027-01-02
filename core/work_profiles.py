@@ -81,7 +81,7 @@ class WorkProfileStore:
     def remember(self, email: str, visible: set[str], recent: dict[str, Any],
                  project: str = "", message: str = "", *, learn: bool = True) -> dict[str, Any]:
         """Own preferences and resumable pointers only. Never persist prompt or file contents.
-        learn=False (코파일럿): 답변 형식은 여기 남기지 않는다. 4.24.0 부터 가르친 말은 copilot_memory 한 곳에 둔다."""
+        learn=False (코파일럿): 답변 형식은 여기 남기지 않는다. 4.26.0 부터 가르친 말은 copilot_memory 한 곳에 둔다."""
         email = email.strip().lower()
         if not email:
             return {}

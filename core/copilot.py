@@ -505,7 +505,7 @@ class Copilot:
                 facts["project_context"] = pc["project_context"]
         return facts
 
-    # ------------------------------------------------------------------ Engine 4.24.0: 가르친 기억 · 팀 규칙 · 회사 절차 (ADR 081)
+    # ------------------------------------------------------------------ Engine 4.26.0: 가르친 기억 · 팀 규칙 · 회사 절차 (ADR 084)
     def _names(self, ctx: CopilotCtx) -> dict[str, str]:
         return {str(p["project_id"]): str(p.get("project_name") or "") for p in ctx.projects
                 if p.get("project_id") and ctx.visible(p["project_id"])}

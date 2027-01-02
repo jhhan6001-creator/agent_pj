@@ -76,7 +76,7 @@ interface Msg {
   jobs?: CopilotJob[];
   clarify?: CopilotClarify; // 3.3.0 역질문 선택지
   tier?: string; // 3.3.0 응답 모델 등급 (balanced = 심층 분석)
-  memory?: CopilotMemoryNews; // 4.81.0 방금 기억했거나 물어볼 것
+  memory?: CopilotMemoryNews; // 4.84.0 방금 기억했거나 물어볼 것
   memories?: number; // 이 답에 넣은 기억 수
   quick?: boolean; // 구버전 서버 즉답
   ms?: number;

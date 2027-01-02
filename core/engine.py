@@ -424,7 +424,7 @@ class Engine:
         from .assistant_schedule import AssistantStore
 
         self.assistant = AssistantStore(settings.db_path)
-        # Engine 4.24.0: 코파일럿에게 가르친 작업 방식(ADR 081). 계정 번호마다 본인 것만
+        # Engine 4.26.0: 코파일럿에게 가르친 작업 방식(ADR 084). 계정 번호마다 본인 것만
         from .copilot_memory import CopilotMemory
 
         self.copilot_memory = CopilotMemory(settings.db_path)
