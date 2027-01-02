@@ -298,4 +298,25 @@ def test_cli_writes_outputs_and_refuses_existing(tmp_path):
     assert main(["--out", str(out2), "--result", str(out / "result.json"), "--apply-verdicts", str(verdicts),
                  "--key", str(out / "key.json")]) == 0
     assert main(["--out", str(out)]) == 2
-    assert main(["--out", str(tmp_path / "rc"), "--subject", "review_core"]) == 3
+    # 단위 10 의 선임 검토 핵심(core.senior_review:review)이 들어왔으므로 평가 대상으로 실행된다.
+    rc = tmp_path / "rc"
+    assert main(["--out", str(rc), "--subject", "review_core", "--only", "S02,S05,S09,S10"]) == 0
+    assert (rc / "result.json").exists()
+
+
+def test_review_core_passes_its_b_scenes():
+    """단위 10 검토 핵심이 S02 · S05 · S09a · S10a · S10b · S17j2 의 기대(수치 · 결함 · 철회 · 결정 · 질문 · 버튼)를 맞춘다.
+    S18 은 결정 기록(단위 13) 몫이라 여기서는 보류(needs_recheck)까지만 본다."""
+    from core.ax_eval.runner import run_eval
+    from core.ax_eval.subjects import ReviewCoreSubject, load_review_core
+    res = run_eval(ReviewCoreSubject(load_review_core()), stages=["senior_review"], seed=0, only=None)
+    want = {("S02", "a"), ("S05", "a"), ("S09", "a"), ("S10", "a"), ("S10", "b"), ("S17", "j2")}
+    runs = {(r["scene"], r["cid"]): r for r in res["runs"]}
+    for key in want:
+        r = runs[key]
+        assert r["checks"], key
+        assert all(c["ok"] for c in r["checks"]), (key, [c for c in r["checks"] if not c["ok"]])
+        assert r["response"]["role"] == "B" and not r["calls"]
+    s18 = runs[("S18", "a")]
+    assert s18["response"]["decision"] == "needs_recheck"
+    assert all(c["ok"] for c in s18["checks"] if c["key"] != "facts_required")

@@ -33,11 +33,13 @@ from .copilot_memory import (MemoryRefused, adopt_legacy, asks_forget, asks_list
 from .llm_clients import LLMTimeout, is_quota_or_auth_error, is_transient_error
 
 from .retrieval import bm25_scores, rank_by, rrf_fuse
+from . import copilot_roles, copilot_surfaces, copilot_target, senior_review
 
 log = logging.getLogger("rdax.copilot")
 
 ROUTES = ("home", "urgent", "calendar", "research", "project", "improve", "models", "office", "settings")
-PROJECT_TABS = ("brief", "spec", "files", "flow", "plan")
+# Platform 4.88.0 (5.0 단위 10, ADR 090): 과제 탭은 화면 정의 단일 목록(copilot_surfaces)에서 가져온다. 13개.
+PROJECT_TABS = copilot_surfaces.PROJECT_TAB_IDS
 ROUTE_LABELS = {
     "home": "현황 홈", "urgent": "긴급·단기업무", "calendar": "일정 및 달력", "research": "리서치·근거 DB",
     "project": "과제 작업실", "improve": "개선·관제", "models": "내 AI 연결", "office": "라이브 오피스",
@@ -75,7 +77,9 @@ def _obj(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
 _S = {"type": "string"}
 TOOLS: list[dict[str, Any]] = [
     {"name": "navigate_to",
-     "description": "대시보드 화면으로 이동한다. 과제 화면이면 project_id 와 tab(brief|spec|files|flow|plan)을 준다.",
+     "description": "대시보드 화면으로 이동한다. 과제 화면이면 project_id 와 tab(" + "|".join(PROJECT_TABS) + ")을 준다. "
+                    "brief 개요·근거, plan 과제 계획, spec 목표·입력자료·산출물, files 세부 산출물, flow AI 분석 흐름도, "
+                    "base 과제 기준, ecad 회로, design 설계함, fw 펌웨어 빌드, lab 시험 대조, aio AI 관측, buy 구매 품의, history 변경 이력.",
      "parameters": _obj({"route": {"type": "string", "enum": list(ROUTES)}, "project_id": _S,
                          "tab": _S, "highlight_id": _S, "reason": _S}, ["route", "reason"])},
     {"name": "search_workspace",
@@ -614,10 +618,18 @@ class Copilot:
              if view.get(k)}
         facts = {k: val for k, val in self._facts(ctx, view).items()
                  if k not in ("user_profile", "recent_work", "project_context")}  # 개인화 블록은 따로 넣는다
-        return (SYSTEM_PROMPT + "\n" + self.context_blocks(ctx, view)
-                + "\n<view_context>" + json.dumps(v, ensure_ascii=False) + "</view_context>\n"
-                + "<facts>" + json.dumps(facts, ensure_ascii=False)[:5000] + "</facts>"
-                + "".join("\n" + know[k] for k in ("team_rules", "procedure", "my_memory") if know and know[k]))
+        ax = view.get("_ax") if isinstance(view.get("_ax"), dict) else {}
+        personal = ax.get("role", {}).get("personal", True) if ax else True
+        keys = ("team_rules", "procedure", "my_memory") if personal else ("team_rules", "procedure")  # 개념 질문은 개인 기억 제외(S08)
+        out = (SYSTEM_PROMPT + "\n" + (self.context_blocks(ctx, view) if personal else "")
+               + "\n<view_context>" + json.dumps(v, ensure_ascii=False) + "</view_context>\n"
+               + "<facts>" + json.dumps(facts, ensure_ascii=False)[:5000] + "</facts>"
+               + "".join("\n" + know[k] for k in keys if know and know[k]))
+        if ax:  # Platform 4.88.0 (ADR 090): 화면 정의 · 질문 대상 · 현재 역할
+            out += "\n<screen_ax>" + json.dumps(ax["prompt"], ensure_ascii=False)[:1800] + "</screen_ax>"
+            if ax["role"]["role"] == "B":
+                out += "\n" + senior_review.B_CONTRACT
+        return out
 
     # ------------------------------------------------------------------ 도구 실행 (RBAC)
     async def run_tool(self, ctx: CopilotCtx, name: str, args: dict[str, Any], view: dict[str, Any]) -> ToolResult:
@@ -662,7 +674,9 @@ class Copilot:
             if not pid:
                 return ToolResult("어느 과제를 열지 알 수 없습니다. 과제 이름을 알려 주세요.", ok=False)
             tab = str(args.get("tab") or "")
-            action.update(project_id=pid, tab=tab if tab in PROJECT_TABS else "")
+            # 열 수 없는 탭(권한 · 아이디어 단계)은 열지 않는다. 과제는 그대로 연다
+            allowed = copilot_surfaces.open_tabs(ctx.can)
+            action.update(project_id=pid, tab=tab if tab in allowed else "")
             label = ctx.project_name(pid)
         hid = str(args.get("highlight_id") or "")[:80]
         if hid:
@@ -957,7 +971,7 @@ class Copilot:
         trace = self._trace(ctx, message, view or {}, observe or {})
         clarified, errored, done = False, False, {}
         try:
-            async for ev in self._chat(ctx, message, view=view, history=history, session_id=session_id, trace=trace):
+            async for ev in self._chat_ax(ctx, message, view=view, history=history, session_id=session_id, trace=trace):
                 kind = ev.get("event")
                 if kind == "delta":
                     chunk = str(ev.get("data", {}).get("text") or "")
@@ -986,6 +1000,80 @@ class Copilot:
                       else "fallback" if mode == "rules" else "ok")
             trace.finish(status, mode=mode, tools=done.get("tools") or [], error=str(done.get("recovery") or ("other" if status == "failed" else "")))
 
+    # ------------------------------------------------------------------ Platform 4.88.0 · 화면별 AX (5.0 단위 10, ADR 090)
+    def screen_ax(self, ctx: CopilotCtx, view: dict[str, Any], message: str,
+                  history: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
+        """질문 대상 해석(선택 문단 · 고정) → 역할 결정 → (B 이고 검증된 계산기가 맞으면) 읽기 전용 검토. 모델 0회."""
+        res = copilot_target.resolve(self.engine, ctx, view, message)
+        role = copilot_roles.decide(message, route=res["route"], tab=res["tab"], mode=copilot_roles.normalize_mode(view.get("role_mode")),
+                                    target=res["target"], stop=res["stop"])
+        review = None
+        if role.role == "B" and not res["ask"]:
+            prior = "\n".join(str(h.get("content") or "")[:600] for h in (history or [])[-4:] if h.get("role") == "user")
+            context = "\n".join(x for x in (res["target"].get("text", ""), prior) if x)
+            review = senior_review.from_chat(message, context, depth="이유까지" if role.depth == "deep" else "핵심만",
+                                             basis_rev=str(res["target"].get("rev") or ""))
+        tgt = res["target"]
+        public = {"role": role.role, "label": role.label, "reason": role.reason, "manual": role.manual, "hold": role.hold,
+                  "screen": res["screen"], "scope_line": res["scope_line"], "pinned": res["pinned"],
+                  "target": {k: tgt[k] for k in ("kind", "id", "label", "verified", "changed", "note", "rev") if tgt.get(k) not in (None, "")} if tgt else {}}
+        go = copilot_surfaces.go_check(res["route"], res["tab"]) if role.rule == 3 else None
+        prompt = {**copilot_target.prompt_block(res), **copilot_surfaces.describe(res["route"], res["tab"]),
+                  "role": {"name": role.label, "reason": role.reason}}
+        if go:
+            prompt["go_check"] = {"evidence": go.evidence, "approach": go.answer, "button": go.button}
+        return {"res": res, "role": role.as_dict(), "public": public, "review": review, "prompt": prompt, "go": go}
+
+    async def _chat_ax(self, ctx: CopilotCtx, message: str, *, view: Optional[dict[str, Any]] = None,
+                       history: Optional[list[dict[str, Any]]] = None, session_id: str = "",
+                       trace: Any = None) -> AsyncIterator[dict[str, Any]]:
+        view = dict(view or {})
+        started = time.monotonic()
+        try:
+            ax = self.screen_ax(ctx, view, (message or "").strip()[:2000], history)
+        except Exception:  # noqa: BLE001 — 화면별 AX 실패가 기존 대화를 막지 않는다
+            log.warning("화면별 AX 판정 실패", exc_info=True)
+            ax = None
+        if ax is None:
+            async for ev in self._chat(ctx, message, view=view, history=history, session_id=session_id, trace=trace):
+                yield ev
+            return
+        view["_ax"] = ax
+        sid = session_id or f"cp_{uuid.uuid4().hex[:10]}"
+        ask = ax["res"]["ask"]
+        if ask:  # 2.2 대상 해석: 명시한 과제와 고른 대상이 어긋나면 먼저 묻는다
+            yield {"event": "status", "data": {"text": "질문 대상을 확인하는 중…", "session_id": sid}}
+            yield {"event": "role", "data": ax["public"]}
+            yield {"event": "delta", "data": {"text": ask["question"]}}
+            yield {"event": "client_action", "data": {"type": "clarify", "question": ask["question"], "options": ask["options"]}}
+            yield {"event": "done", "data": {"sources": [], "followups": [], "tools": [], "mode": "target", "ax": ax["public"], "session_id": sid}}
+            return
+        rv = ax["review"]
+        if rv and rv.get("supported"):  # 검증된 계산기로 끝나는 B 검토: 모델 호출 0회 · 읽기 전용
+            yield {"event": "status", "data": {"text": "선임 연구원이 근거를 계산하는 중…", "session_id": sid}}
+            yield {"event": "role", "data": ax["public"]}
+            for part in _chunks(rv["text"], 40):
+                yield {"event": "delta", "data": {"text": part}}
+            ups = [{"label": b, "prompt": {"소모량 근거": "소모량 근거를 이유까지 보여줘", "기존 로그로 검토": "기존 로그로 대기 평균 전류를 확인해줘",
+                                             "다른 사용 조건 입력": "다른 사용 조건으로 다시 계산: ", "공차 입력": "공차 합은 ",
+                                             "현재와 정렬안 비교": "현재안과 정렬안 비교표 만들어줘"}.get(b, b)}
+                   for b in rv.get("buttons", [])[:3]]
+            yield {"event": "done", "data": {"sources": [], "followups": ups, "tools": [], "mode": "review", "ax": ax["public"],
+                                             "review": {k: rv[k] for k in ("kind", "verdict", "recommendation", "opinion", "evidence", "weakest_assumption",
+                                                                           "alternative", "min_check", "question", "life", "calc", "model_calls")},
+                                             "session_id": sid, "elapsed_ms": int((time.monotonic() - started) * 1000)}}
+            return
+        first = True
+        async for ev in self._chat(ctx, message, view=view, history=history, session_id=sid, trace=trace):
+            if first:  # 첫 상태 줄 다음에 역할을 알린다(먼저 온 이벤트 순서를 바꾸지 않는다)
+                yield ev
+                yield {"event": "role", "data": ax["public"]}
+                first = False
+                continue
+            if ev.get("event") == "done":
+                ev = {**ev, "data": {**(ev.get("data") or {}), "ax": ax["public"]}}
+            yield ev
+
     def _trace(self, ctx: CopilotCtx, message: str, view: dict[str, Any], observe: dict[str, Any]) -> Any:
         from .ai_observe import NULL
 
@@ -1007,6 +1095,9 @@ class Copilot:
         v = {k: view.get(k) for k in ("route", "project_id", "project_tab", "active_stage_id", "selected_item_id") if view.get(k)}
         sc.add("common", "지시문", SYSTEM_PROMPT).add("common", "현재 화면", json.dumps(v, ensure_ascii=False))
         sc.add("required", "요청", message)
+        ax = view.get("_ax") if isinstance(view.get("_ax"), dict) else {}
+        if ax:
+            sc.add("common", "화면 · 대상 · 역할", json.dumps(ax["prompt"], ensure_ascii=False))
         facts = {k: val for k, val in self._facts(ctx, view).items() if k not in ("user_profile", "recent_work", "project_context")}
         raw = json.dumps(facts, ensure_ascii=False)
         sc.add("related", "DB 사실", raw[:5000], reason="cut" if len(raw) > 5000 else "")

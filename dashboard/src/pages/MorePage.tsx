@@ -1,7 +1,8 @@
 // v0.91/v0.92 모바일 [더보기] 탭 (1.24.0: 긴급·단기업무 · 리서치·근거 DB 추가) — 내 계정 · 변경 이력 · 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) 1열 리스트
 // 4.47.0: 진동 켜기 · 끄기(진동이 되는 기기만) · 홈 화면 설치 카드(설치되면 숨김)
 import { ChevronRight, Type, Vibrate } from "lucide-react";
-import { IconConnect, IconDigest, IconHistory, IconLock, IconResearch, IconSettings, IconUrgent } from "../components/icons/AxIcons";
+import { IconConnect, IconDigest, IconHistory, IconLock, IconResearch, IconSettings, IconTeam, IconUrgent } from "../components/icons/AxIcons";
+import { canLeadDesk } from "../api/lead";
 import { OpticalDial } from "../components/fx";
 import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -39,7 +40,7 @@ function InstallCard() {
 }
 
 export default function MorePage({ go, connected, health }: { go: (r: Route) => void; connected: boolean; health: Health | null }) {
-  const { can } = useAuth();
+  const { me, can } = useAuth();
   const rollout = useRollout();
   const [font, setFont] = useFontSize();
   const [buzz, setBuzz] = useHapticsPref();
@@ -68,6 +69,11 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         {!rollout.classic && ( // 4.91.0: 이전 화면이면 숨긴다. 5.0 대화는 안내 띠의 「5.0 대화 열기」로 연다
           <button className={row} onClick={() => go({ page: "rooms" })}>
             <IconDigest className="h-5 w-5 shrink-0 text-fg-muted" aria-hidden /><span className="flex-1">나의 워크스페이스</span><ChevronRight className="h-4 w-4 text-fg-subtle" aria-hidden />
+          </button>
+        )}
+        {canLeadDesk(me, can) && !rollout.classic && (
+          <button className={row} onClick={() => go({ page: "lead" })}>
+            <IconTeam className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">팀 운영</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
           </button>
         )}
         {can("use_personal_llm") && (

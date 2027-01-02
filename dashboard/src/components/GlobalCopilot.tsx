@@ -31,7 +31,7 @@ import { LensHello, LensSign } from "./CopilotLens";
 import MemoryCard from "./MemoryCard";
 import {
   api, ApiError, copilotConfirmAllowed,
-  type CopilotAction, type CopilotClarify, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotMemoryNews, type CopilotSource,
+  type CopilotAction, type CopilotAx, type CopilotClarify, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotMemoryNews, type CopilotReview, type CopilotSource,
   type CopilotDirective, type NextActionItem, type NextActionOutcome, type NextActionsResponse,
 } from "../api/client";
 import type { Route } from "../layouts/AppShell";
@@ -56,6 +56,9 @@ import { groupMyWork, jobWord, workBadge } from "../lib/myWork";
 import { setPanelTab, usePanelTab } from "../lib/copilotBus";
 import { chatToFront, currentProjectView, flashHighlight, onCopilotAsk, onOpenCopilot, onProactiveUpdate, openAiConnection, publishCopilotStatus, requestProjectTab, useRightSlot, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
 import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry";
+import { clearSelection, useAxSelection, type AxSelection } from "../lib/axSelection";
+import { TAB_LABEL, type AxMode } from "../lib/copilotSurfaces";
+import { CopilotAxBar, ReviewDetails } from "./CopilotAxBar";
 import { ask, askEither, askValue } from "../lib/ask";
 import { useArmed } from "../hooks/useArmed";
 import { justArrived, useBgJobs } from "../lib/bgJobs";
@@ -91,6 +94,8 @@ interface Msg {
   memories?: number; // 이 답에 넣은 기억 수
   quick?: boolean; // 구버전 서버 즉답
   ms?: number;
+  ax?: CopilotAx; // 4.88.0 이 답을 맡은 역할 · 질문 대상
+  review?: CopilotReview; // 선임 연구원의 읽기 전용 검토(계산기로 끝난 경우)
 }
 
 /** 누르면 입력칸을 채우기만 하는 단추(질문 예시 · 이어 물을 말). 첫 화면의 명령 칩과 같은 모양이다 */
@@ -131,7 +136,7 @@ let seq = 0;
 // 4.14.0 10.15 지금 보고 있는 화면 · 과제 탭(「Lead with the active property beside the item」)
 const PAGE_LABEL: Record<string, string> = { home: "현황 홈", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 및 달력",
   research: "리서치 · 근거 DB", improve: "지식 · 기준 관리", models: "내 AI 연결", more: "더보기", office: "라이브 오피스", settings: "내 설정", project: "과제" };
-const TAB_LABEL: Record<string, string> = { brief: "개요 · 근거", plan: "과제 계획", spec: "목표 · 입력자료 · 산출물", ecad: "회로도", files: "세부 산출물", flow: "AI 분석 흐름도" };
+// 4.88.0 (ADR 090): 과제 탭 이름은 화면 정의 단일 목록(lib/copilotSurfaces, 서버 core/copilot_surfaces.py 사본)에서 가져온다
 
 export default function GlobalCopilot({
   route,
@@ -207,7 +212,12 @@ export default function GlobalCopilot({
   const [busyKey, setBusyKey] = useState("");
   // 4.19.0: 대화 · 초안 · 이력은 과제마다 따로. keep 은 화면을 옮긴 뒤에도 앞 대화를 이어 볼 때의 대상이다
   const [keep, setKeep] = useState<string | null>(null);
-  const scope = keep ?? (projectId || GENERAL);
+  // 4.88.0 (ADR 090): 고정하면 다른 화면으로 옮겨도 질문 대상(과제 · 고른 문단)이 남는다. 「화면 따라가기」와 「역할 자동」은 따로다
+  const [pin, setPin] = useState<{ scope: string; sel: AxSelection | null } | null>(null);
+  const [axMode, setAxMode] = useState<AxMode>("auto");
+  const [keepMode, setKeepMode] = useState(false);
+  const liveSel = useAxSelection();
+  const scope = pin?.scope ?? keep ?? (projectId || GENERAL);
   const chat = useConversations<Msg>(scope, `${me?.email ?? ""}|${me?.role ?? ""}`);
   const { msgs, patch, draft: askText, setDraft: setAskText } = chat;
   const sending = chat.running.includes(scope);
@@ -710,6 +720,11 @@ export default function GlobalCopilot({
     const aid = ++seq;
     chat.append(at, [{ id: uid, role: "user", text: q }, { id: aid, role: "assistant", text: "", streaming: true, status: "", question: q, since: Date.now() }]);
     const pv = at ? currentProjectView(at) : { tab: "", stageId: "", selectedId: "" };
+    // 4.88.0: 고른 대상은 보낸 순간의 것으로 묶는다. 고정했으면 고정할 때의 선택, 아니면 같은 과제 · 같은 탭의 현재 선택만
+    const picked = pin && pin.scope === at ? pin.sel ?? (liveSel?.projectId === at ? liveSel : null)
+      : liveSel && liveSel.projectId === at && liveSel.tab === pv.tab ? liveSel : null;
+    const mode = axMode;
+    if (!keepMode) setAxMode("auto"); // 수동 역할은 이번 요청만
     let gotAny = false;
     let gotAnswer = false;
     let ended: Msg["end"];
@@ -727,6 +742,11 @@ export default function GlobalCopilot({
           if (e.data.session_id) chat.sessions.current.set(at, e.data.session_id);
           patch(aid, (m) => ({ ...m, status: e.data.text }));
           break;
+        case "role": {
+          const ax = e.data;
+          patch(aid, (m) => ({ ...m, ax }));
+          break;
+        }
         case "delta":
           gotAnswer ||= !!e.data.text.trim();
           patch(aid, (m) => ({ ...m, text: m.text + e.data.text, status: "" }));
@@ -766,7 +786,8 @@ export default function GlobalCopilot({
           break;
         case "done":
           if (e.data.session_id) chat.sessions.current.set(at, e.data.session_id);
-          patch(aid, (m) => ({ ...m, sources: e.data.sources, followups: e.data.followups, ms: e.data.elapsed_ms, tier: e.data.tier, recovery: e.data.recovery, memories: e.data.memories }));
+          patch(aid, (m) => ({ ...m, sources: e.data.sources, followups: e.data.followups, ms: e.data.elapsed_ms, tier: e.data.tier, recovery: e.data.recovery, memories: e.data.memories,
+            ax: e.data.ax ?? m.ax, review: e.data.review }));
           if (!ended) {
             if (gotAnswer) finish("done");
             else finish("failed", "답변 본문을 받지 못했습니다. 질문을 짧게 고쳐 다시 시도하세요.");
@@ -779,7 +800,11 @@ export default function GlobalCopilot({
         message: q,
         session_id: chat.sessions.current.get(at),
         view_context: { route: at === (projectId || GENERAL) ? routeName : at ? "project" : "home", project_id: at || undefined, project_tab: pv.tab || undefined,
-          active_stage_id: pv.stageId || undefined, selected_item_id: pv.selectedId || undefined },
+          active_stage_id: pv.stageId || undefined, selected_item_id: pv.selectedId || picked?.id || undefined,
+          selection: picked ? { kind: picked.kind, id: picked.id, text: picked.text, label: picked.label, project_id: picked.projectId, tab: picked.tab } : undefined,
+          pinned: pin?.scope === at && !!at ? true : undefined,
+          here: pin?.scope === at ? { route: routeName, project_id: projectId || undefined, tab: viewTab || undefined } : undefined,
+          role_mode: mode === "auto" ? undefined : mode },
         history,
       }, onEvent, ctrl.signal);
       if (!ended) finish("failed", "완료 신호 없이 연결이 끝났습니다."); // 받은 부분을 다 온 답처럼 보이지 않게
@@ -834,6 +859,11 @@ export default function GlobalCopilot({
   const other = scope !== here ? here
     : [...chat.unread, ...chat.running, ...(prevScope !== null && !msgs.length ? [prevScope] : [])].find((s) => s !== here && chat.has(s)) ?? null;
 
+  // 4.88.0: 머리의 역할 · 대상 줄
+  const lastAx = [...msgs].reverse().find((m) => m.role === "assistant" && m.ax)?.ax ?? null;
+  const shownSel = liveSel && liveSel.projectId === scope && (scope !== here || liveSel.tab === viewTab) ? liveSel : null;
+  const axWhere = scope ? `${scopeName(scope)}${scope === here && routeName === "project" && viewTab && TAB_LABEL[viewTab] ? ` › ${TAB_LABEL[viewTab]}` : ""}` : "전체 업무";
+  const leftDraft = prevScope !== null && prevScope !== scope && chat.draftOf(prevScope).trim() ? prevScope : null;
   const topItem = items[0];
   const lastUser = [...msgs].reverse().find((m) => m.role === "user");
 
@@ -890,6 +920,12 @@ export default function GlobalCopilot({
             <button type="button" className="btn-quiet" data-copilot-keep disabled={keeping || sending} onClick={() => void keepChat()}>개인방에 보관</button>
           )}
         </div>
+        {tab !== "work" && !rollout.classic && ( // 4.91.0: 이전 화면이면 화면별 AX 막대(5.0 단위 10)를 숨긴다
+          <CopilotAxBar ax={lastAx} where={axWhere} sel={pin && pin.scope === scope ? pin.sel ?? shownSel : shownSel} pinned={!!pin}
+            canPin={!!scope} mode={axMode} keepMode={keepMode} onMode={setAxMode} onKeepMode={setKeepMode}
+            onPin={() => { if (pin) { setPin(null); setKeep(null); } else setPin({ scope, sel: shownSel }); }}
+            onClearSel={() => { if (pin?.sel) setPin({ ...pin, sel: null }); else clearSelection(); }} />
+        )}
       </div>
       {tab === "work" && (
         <MyWorkPanel projectId={projectId} nameOf={(pid) => nameOf(pid)} onOpen={onOpenProject} onOffice={() => { onGo({ page: "office" }); if (mobile || drawer) setOpen(false); }}
@@ -932,7 +968,19 @@ export default function GlobalCopilot({
         </div>
       )}
 
-      {other !== null && (
+      {pin && pin.scope !== here && (
+        <div className="cop-strip" data-copilot-pinned>
+          <span className="truncate">현재 {scopeName(here)} 화면 · 질문 대상 {scopeName(pin.scope)}</span>
+          <button type="button" className="btn-quiet" onClick={() => { setPin(null); setKeep(null); }}>고정 풀기</button>
+        </div>
+      )}
+      {!pin && other === null && leftDraft !== null && (
+        <div className="cop-strip">
+          <span className="truncate">{scopeName(leftDraft)}에 쓰던 질문이 있습니다</span>
+          <button type="button" className="btn-quiet" onClick={() => setKeep(leftDraft)}>이어 쓰기</button>
+        </div>
+      )}
+      {!pin && other !== null && (
         <div className="cop-strip">
           <span className="truncate">{scope !== here ? `${scopeName(scope)} 대화를 보는 중` : `${scopeName(other)} 대화${chat.unread.includes(other) ? "에 새 답변" : chat.running.includes(other) ? "에서 답변을 받는 중" : ""}`}</span>
           <button type="button" className="btn-quiet" onClick={() => setKeep(other === here ? null : other)}>{scope !== here ? "이 화면 대화로" : "이어 보기"}</button>
@@ -1008,9 +1056,11 @@ export default function GlobalCopilot({
               <OpticalAperture size={18} state={m.streaming ? "focus" : m.end === "done" ? "done" : "idle"} className="copilot-sign text-accent-icon" />
             </LensSign>
             <div>
+              {m.ax && (m.ax.role !== "A" || m.ax.manual || m.ax.hold) && <p className="cop-role" data-copilot-role={m.ax.role}>{m.ax.label}{m.ax.scope_line ? ` · ${m.ax.scope_line}` : ""}</p>}
               {m.streaming && !m.text && <Waiting status={m.status} since={m.since ?? 0} />}
               {m.text && <div className="cop-text">{tie(m.text.trim()).split(/\n{2,}/).map((t, i, all) => <p key={i} className={m.streaming && i === all.length - 1 ? "copilot-caret" : undefined}>{t}</p>)}</div>}
               {m.streaming && m.text && m.status && <p className="cop-note">{m.status}</p>}
+              {!m.streaming && m.review && <ReviewDetails r={m.review} />}
               {m.recovery && m.end === "done" && (
                 <div className="cop-acts">
                   {["model_timeout", "model_busy", "model_empty", "model_error"].includes(m.recovery) && m.question && (

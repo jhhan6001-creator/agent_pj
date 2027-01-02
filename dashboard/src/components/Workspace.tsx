@@ -73,7 +73,8 @@ function BriefPart({ title, note, changed = false, wide = false, children }: { t
 }
 
 /** 이름과 값. 값이 없으면 줄을 만들지 않는다 */
-const Row = ({ name, children }: { name: string; children: ReactNode }) => (children ? <div><dt>{name}</dt><dd>{typeof children === "string" ? tie(children) : children}</dd></div> : null);
+/** sel: 코파일럿이 고른 문단으로 받을 자리(4.88.0, ADR 090). 「종류:번호」 */
+const Row = ({ name, sel, children }: { name: string; sel?: string; children: ReactNode }) => (children ? <div data-ax-sel={sel} data-ax-label={sel ? name : undefined}><dt>{name}</dt><dd>{typeof children === "string" ? tie(children) : children}</dd></div> : null);
 const listed = (items?: string[]) => (items?.length ? <Dots items={items.map(tie)} /> : null);
 
 /** 프로젝트 개요서: 목적과 최종 산출물 → 팀이 더 정할 것 → 근거 · 필요한 것 · 일정 · 트랙
@@ -88,26 +89,26 @@ export function BriefView({ brief, tracks, changed = [], onAnswer }: { brief: Br
     <div className="brief"><div>
       {(brief.purpose || brief.final_deliverable) && (
         <section className={`part brief-lead ${hit("purpose", "final_deliverable", "title") ? "brief-changed" : ""}`} aria-label="목적과 최종 산출물">
-          {brief.purpose && <p>{tie(brief.purpose)}</p>}
-          <dl className="facts"><Row name="최종 산출물">{brief.final_deliverable}</Row></dl>
+          {brief.purpose && <p data-ax-sel="brief:purpose" data-ax-label="목적">{tie(brief.purpose)}</p>}
+          <dl className="facts"><Row name="최종 산출물" sel="brief:final_deliverable">{brief.final_deliverable}</Row></dl>
           {hit("purpose", "final_deliverable", "title") && <Word tone="accent" shape="ok">방금 바뀜</Word>}
         </section>
       )}
       {asks.length > 0 && (
         <BriefPart title="팀이 더 정할 것" note={`${asks.length}가지`} changed={hit("open_questions")}>
           <ul className="brief-asks">
-            {asks.map((q, i) => <li key={i}>{onAnswer ? <button type="button" title="이 질문에 의견으로 답하기" onClick={() => onAnswer(q)}><span>{tie(q)}</span><b>의견 적기</b></button> : <p>{tie(q)}</p>}</li>)}
+            {asks.map((q, i) => <li key={i} data-ax-sel={`brief:open_questions.${i}`} data-ax-label={`더 정할 것 ${i + 1}`}>{onAnswer ? <button type="button" title="이 질문에 의견으로 답하기" onClick={() => onAnswer(q)}><span>{tie(q)}</span><b>의견 적기</b></button> : <p>{tie(q)}</p>}</li>)}
           </ul>
         </BriefPart>
       )}
       {(brief.necessity || brief.background) && (
         <BriefPart title="필요성과 배경" changed={hit("necessity", "background")}>
-          <dl className="facts"><Row name="필요성">{brief.necessity}</Row><Row name="배경">{brief.background}</Row></dl>
+          <dl className="facts"><Row name="필요성" sel="brief:necessity">{brief.necessity}</Row><Row name="배경" sel="brief:background">{brief.background}</Row></dl>
         </BriefPart>
       )}
       {sources.length > 0 && (
         <BriefPart title="문헌 근거" note={`${sources.length}건`} changed={hit("evidence")}>
-          <ul className="brief-sources">{sources.map((e, i) => <li key={i}><p>{tie(e.point)}</p>{e.source && <small>{e.source}</small>}</li>)}</ul>
+          <ul className="brief-sources">{sources.map((e, i) => <li key={i} data-ax-sel={`brief:evidence.${i}`} data-ax-label={`문헌 근거 ${i + 1}`}><p>{tie(e.point)}</p>{e.source && <small>{e.source}</small>}</li>)}</ul>
         </BriefPart>
       )}
       {!!(brief.core_technologies?.length || brief.materials_parts?.length || brief.equipment?.length) && (
@@ -120,7 +121,7 @@ export function BriefView({ brief, tracks, changed = [], onAnswer }: { brief: Br
       )}
       <BriefPart wide title="추천 트랙" changed={hit("recommended_track", "track_reason", "skippable")}>
         <p className="brief-track"><TrackLabel type={brief.recommended_track} name={rec?.name ?? brief.recommended_track} /></p>
-        {brief.track_reason && <p className="part-note">{tie(brief.track_reason)}</p>}
+        {brief.track_reason && <p className="part-note" data-ax-sel="brief:track_reason" data-ax-label="트랙 추천 이유">{tie(brief.track_reason)}</p>}
         <dl className="facts"><Row name="단계">{listed(rec?.stages.map((s) => s.label))}</Row><Row name="건너뛸 수 있는 것">{listed(brief.skippable)}</Row></dl>
       </BriefPart>
     </div></div>

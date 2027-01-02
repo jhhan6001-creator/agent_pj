@@ -3088,6 +3088,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_status(app, engine, ctx_of=ctx_of, identity=identity, with_test=_with_test)
     from .me_room_routes import install as install_me_rooms  # Platform 4.83.0: 나의 워크스페이스 개인방 · 갈래 · 기억 (5.0 단위 05, ADR 083)
     install_me_rooms(app, engine, ctx_of=ctx_of, identity=identity, rate_limited=rate_limited)
+    from .lead_routes import install as install_lead  # Platform 4.87.0: 팀장 전용 결정 · 지원 · 근거 화면 (5.0 단위 12, ADR 089)
+    install_lead(app, engine, ctx_of=ctx_of, identity=identity, audit=audit)
     from .rollout_routes import install as install_rollout  # Platform 4.91.0: 운영 전환 · 사용자 복구 · 측정 (5.0 단위 14, ADR 091)
     install_rollout(app, engine, ctx_of=ctx_of, identity=identity, need=need, audit=audit, rate_limited=rate_limited)
     from .idea_room import install_idea_room
@@ -5195,6 +5197,29 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return StreamingResponse(gen(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
+    # ------------------------------------------------------------ Platform 4.88.0: 선임 연구원(B) 읽기 전용 검토 (5.0 단위 10, ADR 090)
+    @app.post("/api/copilot/review", dependencies=[Depends(rate_limited)])
+    async def copilot_review(body: dict[str, Any], request: Request) -> Any:
+        """검증된 계산기(배터리 사용 일수 · 구동 시간 · 한 축 여유)로 B 검토 한 건을 돌려준다. 아무것도 쓰지 않고 모델도 부르지 않는다.
+        prior 가 있으면 자기 정정(revise): 바뀐 값이 근거와 겹칠 때만 다시 계산하고, 의견이 바뀌면 거둔다. 단위 23 평가 세트가 같은 함수를 쓴다."""
+        from .senior_review import CALCS, review as b_review, revise as b_revise
+
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        pid = str(body.get("project_id") or "")
+        if pid and not project_filter(ctx)(pid):
+            raise HTTPException(404, "과제를 찾을 수 없습니다.")
+        kind = str(body.get("kind") or (body.get("prior") or {}).get("kind") or "")
+        if kind not in CALCS:
+            raise HTTPException(400, "검증된 계산기가 없는 검토입니다. 코파일럿 대화로 물어 주세요.")
+        keep = ("kind", "inputs", "ranges", "conditions", "checkable", "basis_rev", "depth", "decision", "axis", "standby_kind")
+        case = {k: body[k] for k in keep if k in body}
+        if isinstance(body.get("prior"), dict):
+            outs = [o for o in (body.get("outputs") or []) if isinstance(o, dict)][:40]
+            return b_revise(body["prior"], dict(body.get("changes") or {}), case=case, outputs=outs)
+        return b_review(case)
+
     # ------------------------------------------------------------ Platform 4.68.0: AI 요청 관측 (AI-01, ADR 069)
     async def observe_compare(request: Request, project_id: str, message: str, label: str) -> str:
         """비교 실행: 코파일럿과 같은 경로로 한 번 답하고, 이 실행만 질문 · 답변 글을 남긴다. 관측 기록 ID 를 돌려준다."""
@@ -5524,12 +5549,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/api/admin/work-profiles", dependencies=[Depends(need("manage_users_permissions"))])
     async def admin_list_work_profiles() -> dict[str, Any]:
-        profiles = engine.work_profiles.list_profiles()
+        # Platform 4.87.0 (5.0 C5): 팀장 · 관리자 화면에 개인별 제안 수락 성향을 보이지 않는다. 가중치는 본인 제안 순서에만 쓴다
+        profiles = [engine.work_profiles.lead_view(p) for p in engine.work_profiles.list_profiles()]
         return {"items": profiles, "profiles_dir": str(engine.work_profiles.profiles_dir)}
 
     @app.post("/api/admin/work-profiles/refresh", dependencies=[Depends(need("manage_users_permissions"))])
     async def admin_refresh_work_profiles(request: Request) -> dict[str, Any]:
-        items = engine.work_profiles.refresh_all_profiles()
+        items = [engine.work_profiles.lead_view(p) for p in engine.work_profiles.refresh_all_profiles()]
         audit(request, "업무 성향 메모리 갱신", "", f"{len(items)}명 로컬 .md 업데이트")
         return {"ok": True, "count": len(items), "items": items}
 
@@ -5539,7 +5565,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         prof = engine.work_profiles.update_lead_notes(email, notes)
         audit(request, "팀장 업무 지침 메모 저장", "", email)
         team_change("guidance", "업무 지침 메모", engine.changes.name_of(email))
-        return prof
+        return engine.work_profiles.lead_view(prof)
 
     def _require_mail() -> Any:
         if getattr(engine, "mail", None) is None:

@@ -1,9 +1,9 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.91.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · 8c6de6d(#175) 위 · claude/platform-14-rollout
+## Platform 4.91.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · e5e3cb0(#177) 위 · claude/platform-14-rollout
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 30.3, 통합개발기준 4장 14 행 · 2.9 · 2.13 · C4 · C5). [ADR 091](adr/091-rollout-recovery-and-measurement.md).
-번호는 가번호다(Platform 4.91.0 · ADR 091). 12 · 10 · 06 · 07 · 08 · 13 이 먼저 병합되므로 병합 때 다시 매기고 dist 를 다시 빌드한다.
+번호는 가번호다(Platform 4.91.0 · ADR 091). 06 · 07 · 08 · 13 이 먼저 병합되므로 병합 때 다시 매기고 dist 를 다시 빌드한다.
 새 모듈 `core/rollout.py`(스위치 · 징후 · 화면 세대) · `core/rollout_routes.py`(관문 · 주소) · `core/rollout_metrics.py` · `core/rollout_audit.py`,
 화면 `components/RolloutNotice.tsx`(안내 띠 · 화면 세대 고르기) · `components/RolloutAdmin.tsx` · `lib/rollout.ts` · `api/rollout.ts`.
 06 · 07 · 08 · 10 · 12 의 쓰기 주소는 정규식으로 미리 묶어 그 파일을 건드리지 않았다. 병합 뒤 주소가 바뀌었으면 `SWITCHES` 의 정규식만 맞춘다.
@@ -19,6 +19,41 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 
 여러 프로세스가 같은 DB 를 볼 때 스위치 캐시(3초). 06 · 07 · 08 · 10 · 12 병합 후의 실제 주소 대조.
 범위 밖: 징후 자동 탐지, 돌려받은 draft 를 각 화면 입력칸에 다시 채우기, 「연결 전」 지표(07 · 08 · 02/03 · 12 · 15 기록과 잇기), 실무 관찰(2.9 ⑤), 운영 배포.
 다음 행동: 배포 뒤 관리 화면에서 「개인방 쓰기」를 시범 명단만으로 바꿔 명단 밖 계정이 읽기만 되는지 보고, 다시 모두 사용으로 돌린다. 「과제 열람 점검」을 한 번 돌려 열리지 않는 과제가 없는지 본다.
+## Platform 4.88.0 · Engine 4.29.0 · 화면별 AX · 선택 문단 · 범위 고정 · 선임 연구원(B) 읽기 전용 검토 · Claude Code · e3fe756(#176) 위 · claude/platform-10-screen-ax
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 10(+ 차수 조정안으로 옮긴 B 읽기 전용 검토 핵심), 통합개발기준 2.2 · 2.3 · 2.10 · 2.11 · 4장 10행. [ADR 090](adr/090-screen-ax-and-senior-review.md).
+3차(06 · 10 · 12 · 23) 병렬이다. 05(#174) · 웹 반응성(#171) · 코파일럿 기억(#169) · 공개 자료 검색(#168) · 09(#172) · 23(#175) · 12(#176)이 먼저 병합되어 그 위로 옮겼다. 12(#176)가 4.87.0 · ADR 089 를 쓰므로 Platform 4.88.0 · Engine 4.29.0 · ADR 090 으로 미리 매겼다. #169 의 지시문 기억 중 개인 기억은 개념 질문(S08)에서 뺀다. 늦게 병합하는 쪽이 다시 매기고 dist 를 다시 빌드한다.
+새 모듈 `core/copilot_surfaces.py`(탭 13 · 화면 단일 목록), `core/copilot_target.py`(대상 해석 · 재조회 · 고정), `core/copilot_roles.py`(27.2 규칙), `core/senior_review.py`(B 출력 계약 · 질문 선택 · 자기 정정 · 계산기 3종),
+`POST /api/copilot/review`(읽기 전용, 단위 23 평가용). 화면: `lib/copilotSurfaces.ts` · `lib/axSelection.ts` · `components/CopilotAxBar.tsx`, 코파일럿 머리의 역할 · 대상 · 고정 · 역할 선택 줄, 검토 펼침.
+공유 파일은 작게 바꿨다: `core/copilot.py`, `core/api_server.py`(주소 하나), `GlobalCopilot.tsx`, `api/client.ts`, `ProjectWorkspace.tsx`(한 줄), `Workspace.tsx`(개요서 문단 표시), `hooks/useConversations.ts`, `styles/instruments.css`.
+
+자동: `tests/test_platform_4880_screen_ax.py`(단일 목록과 화면 탭 · 화면 사본 일치 · 13탭 이동과 권한 · S17 화면별 근거 · 역할 표 12문장 · S08 개인 맥락 제외 · 수동 역할 한 번 ·
+개요서 문단 · 계획 단계 재조회와 바뀜 · 사라짐 · 탭 이동 시 선택 버림과 고정 시 유지 · 고정 한 줄 · 볼 수 없는 과제 · 탭의 선택 버림 · 명시 과제와 선택이 어긋나면 먼저 묻기 ·
+S02 수치(13.33 · 11.97 · 9.9 · 11.9 · 0.189 · 354.2)와 질문 하나 · 질문 선택 규칙 · S05 철회와 28.3 결과 표 · 30.1 대조 ① 단가만 바뀌면 재검토 없음 · 측정 위치가 다르면 보류 ·
+S10 공차 있음 · 없음 · S16 영향 문장만 · 대화 글 수치 읽기 · 대화에서 선택 문단 → B 답과 모델 0회(관측 기록) · S04 고정 중 일정 질문은 A · 지시문의 화면 · 역할 · B 계약 · 검토 주소 권한),
+기존 `tests/test_platform_4290_changes.py`(검토 주소를 「읽거나 미리 보기만 함」으로 분류) 갱신, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`.
+전체 pytest 결과는 PR 본문과 CI 를 따른다(`watchdog` 이 필요한 파일은 이 작업의 설치 허락 범위 밖이라 로컬에서 빼고 돌렸다).
+
+미검증: 실제 모델 응답(계산기 밖 B 질문에서 출력 계약을 지키는지), 실제 브라우저에서 글 끌어 고르기 · 누르기 선택 · 고정 · 역할 줄 표시(이 작업 환경에 브라우저 확인 없음), 운영 서버.
+범위 밖: 설계함 J2 · 시험 대조 · 펌웨어 빌드 선택 대상의 서버 재조회(단위 13 · 18), 주간보고 화면 연결(단위 15), 자율 연구원(C) 실행기(단위 11 의 범위 카드 위), 평가 기록(단위 23), 선제 제안 순위 변경(단위 14 · 24).
+다음 행동: 배포 뒤 과제 개요서의 목적 문단을 눌러 「현재 선택」이 뜨는지, 「300mAh면 되겠지?」처럼 물어 선임 연구원 답과 「근거 · 다음 확인」이 보이는지, 고정 뒤 다른 과제로 옮겨 한 줄 표시가 나오는지 본다.
+
+## Platform 4.87.0 · 팀장 전용 결정 · 지원 · 근거 화면 · Claude Code · 8c6de6d(#175) 위 · claude/5.0-12-lead-desk
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 12(9장 · 12.1 · 18.1 「지원 · 근거 확인과 본인 정정, 직원 자동 점수 없음」), 통합개발기준 C5. [ADR 089](adr/089-lead-desk-decision-support-evidence.md).
+3차 병렬(06 · 10 · 12 · 23). 번호는 main(#175, Platform 4.86.0 · Engine 4.28.0 · ADR 087, ADR 088 은 #168) 다음이다. 뒤에 병합하는 쪽이 번호를 다시 맞추고 dist 를 다시 빌드한다.
+새 모듈 `core/lead_desk.py`(여는 조건 · 요약 · 팀원 근거 · 지원 약속 · 1:1 메모 · 정정 저장), `core/lead_routes.py`(주소), 화면 `pages/LeadDeskPage.tsx` · `components/MyLeadEvidenceCard.tsx` · `api/lead.ts`.
+공유 파일은 작게 바꿨다: `api_server.py`(설치 두 줄 · 업무 성향 응답 세 곳), `rbac.py`(권한 한 줄), `work_profiles.py`(`lead_view` · .md 가중치 줄 제거), `plan_architect.py`(읽기 함수 하나),
+`api/client.ts`(`req` 내보내기 · 권한 이름), `AppShell.tsx` · `App.tsx` · `MorePage.tsx` · `MySettingsPage.tsx` 한두 줄, `AdminConsole.tsx`(「제안 반응」 줄 삭제), 변경 이력 시험 목록 두 묶음.
+
+자동: `tests/test_platform_4870_lead_desk.py`(여는 조건: 관리자 권한만 · 권한 없는 팀장 · 미리보기 · 비활성 거절 · 역할 회수 즉시 403, 요약 섹션 순서 · 볼 수 없는 과제 미포함 · 공통 원인 묶음 ·
+막힌 단계 · 자료 불충분 · 주간보고 N/M, 팀원 카드에 점수 · 순위 · 활동 문장 · 수락 성향 없음과 이름 순 · 숨은 기여 · 자료 부족 표시, 정정 요청 한 건 · 사유 없는 판단 거절 · 반영 뒤 요약 제외와 근거판 보존,
+지원 약속 한 건 · 미응답 유지 · 받는 사람에게 팀장 정보 없음 · 조율 제안 → 내 결정 → 새 기한, 1:1 메모 작성자만, C5 관리 콘솔 응답의 가중치 제거),
+기존 `tests/test_platform_4290_changes.py`, `npx tsc --noEmit`, `npm run build`. 이 작업 환경에는 worker 의존성(watchdog 등)이 없어 그 모듈을 읽는 시험 22개 파일은 모으지 못했다. 전체 결과는 CI 를 따른다.
+
+미검증: 실제 팀 자료(실제 과제 · 병목 · 협조 요청)에서 섹션과 건수가 맞는지, 실제 브라우저 화면(PC · 휴대폰), 운영 서버.
+범위 밖: 팀장 AX 대화(「이번 주 내가 결정할 일을 영향 순으로」, 단위 10 이후), 세 안 비교(일정 유지 · 검토자 분산 · 범위 조정), 협조 요청 자동 발송, 후임 인계, 여러 팀 소속.
+다음 행동: 배포 뒤 팀장 계정으로 「팀 운영」을 열어 실제 과제의 먼저 풀 일과 건수를 보고, 팀원 계정 내 설정에서 근거 하나를 정정 요청해 팀장 판단이 다음 요약에 반영되는지 본다.
 ## Engine 4.28.0 · AX 평가 세트와 비교 기록 · Claude Code · 492340a(#172) 위 · claude/engine-23-ax-eval
 
 RD-AX 5.0 보조 단위 23(통합개발기준 4.1 · 2.8 · 2.9, 통합설계안 v1.2 17.2 · 26.3 · 30.1 · 30.2). [ADR 087](adr/087-ax-eval-set.md). 3차(06 · 10 · 12 · 23) 병렬이며 엔진 전용이다.

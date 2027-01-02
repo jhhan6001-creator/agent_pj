@@ -764,7 +764,8 @@ export type Perm =
   | "propose_rules" | "report_bottlenecks" // v0.85
   | "edit_project_plans" // 3.1.0 과제 계획
   | "create_ideas" // 4.25.0 새 아이디어방 만들기 (팀원 포함)
-  | "manage_reference_vault"; // 코어 PR 2: 팀장 전용 사내 기준 자료실
+  | "manage_reference_vault" // 코어 PR 2: 팀장 전용 사내 기준 자료실
+  | "view_team_operations"; // 4.87.0: 팀 운영(팀장 전용 결정 · 지원 · 근거, 5.0 단위 12)
 
 // 코어 PR 2: 팀장 전용 사내 기준 자료실 (외부 AI 미전송)
 export interface VaultItem {
@@ -1076,6 +1077,24 @@ export interface QuickAskResponse {
 // Engine 3.0.0: 전역 AI 코파일럿 (SSE). 서버는 메일을 보내거나 기록을 바꾸지 않는다 — 초안 모달 · 확인 버튼으로 돌려준다
 export interface CopilotViewContext {
   route: string; project_id?: string; project_tab?: string; active_stage_id?: string; selected_item_id?: string;
+  /** 4.88.0 (ADR 090): 고른 문단 · 행. 종류 · 번호 · 보이던 글만 보낸다. 서버가 원본을 다시 읽는다 */
+  selection?: { kind: string; id: string; text?: string; label?: string; project_id?: string; tab?: string };
+  /** 질문 대상을 고정했는가. here 는 지금 보고 있는 화면 */
+  pinned?: boolean; here?: { route: string; project_id?: string; tab?: string };
+  /** 이번 요청만의 역할 선택: auto(자동) · A(정리만) · B(깊이 검토) · C(작업 맡기기) */
+  role_mode?: "auto" | "A" | "B" | "C";
+}
+/** 4.88.0 (ADR 090): 이번 답을 맡은 역할과 질문 대상 */
+export interface CopilotAx {
+  role: "A" | "B" | "C"; label: string; reason: string; manual?: boolean; hold?: boolean; screen?: string; scope_line?: string; pinned?: boolean;
+  target?: { kind?: string; id?: string; label?: string; verified?: boolean; changed?: boolean; note?: string; rev?: string };
+}
+/** 선임 연구원(B)의 읽기 전용 검토 — 검증된 계산기로 끝난 경우(모델 0회) */
+export interface CopilotReview {
+  kind: string; verdict: string; recommendation: string; opinion: string; evidence: { kind: string; text: string }[];
+  weakest_assumption?: string; alternative?: { text: string; status: string } | null;
+  min_check?: { step: string; what: string; fixed?: string; observe?: string }; question?: string | null;
+  life?: { status: string; basis_rev?: string; uncertainty?: string[]; reopen_on?: string[] }; model_calls?: number;
 }
 export interface CopilotNavigate { type: "navigate"; route: string; project_id?: string; tab?: string; highlight_id?: string }
 export interface CopilotConfirm { type: "confirm_action"; label: string; description?: string; method: "POST" | "PATCH"; path: string; body: Record<string, any> }
@@ -1105,7 +1124,8 @@ export type CopilotEvent =
   | { event: "client_action"; data: CopilotAction }
   | { event: "background_job"; data: CopilotJob }
   | { event: "error"; data: { message: string } }
-  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string; tier?: string; recovery?: string; /** 이 답의 지시문에 넣은 기억 수 */ memories?: number } };
+  | { event: "role"; data: CopilotAx }
+  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string; tier?: string; recovery?: string; /** 이 답의 지시문에 넣은 기억 수 */ memories?: number; ax?: CopilotAx; review?: CopilotReview } };
 export interface CopilotChatBody {
   message: string; session_id?: string; view_context: CopilotViewContext; history: { role: "user" | "assistant"; content: string }[];
 }
@@ -1208,7 +1228,7 @@ export interface CopilotTelemetryEvent {
 export interface WorkProfile {
   email: string; display_name: string; discipline: string; role: string;
   preferred_channel: string; work_rhythm: string;
-  strengths: string[]; bottleneck_patterns: string[]; action_weights: Record<string, number>;
+  strengths: string[]; bottleneck_patterns: string[]; /** 4.87.0 (C5): 팀장 · 관리자 응답에서 뺐다 */ action_weights?: Record<string, number>;
   lead_notes: string; profile_md: string; updated_at: string;
 }
 export interface MailAccount {
@@ -1548,7 +1568,8 @@ async function postPartFile<T>(url: string, file: File): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-async function req<T>(method: string, url: string, body?: unknown, requestId?: string): Promise<T> {
+/** 4.87.0: 기능별 API 파일(api/lead.ts)도 같은 요청 함수를 쓴다 */
+export async function req<T>(method: string, url: string, body?: unknown, requestId?: string): Promise<T> {
   let res: Response;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
