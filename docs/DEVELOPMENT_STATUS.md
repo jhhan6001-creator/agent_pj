@@ -1,5 +1,24 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.88.0 · Engine 4.29.0 · 화면별 AX · 선택 문단 · 범위 고정 · 선임 연구원(B) 읽기 전용 검토 · Claude Code · e3fe756(#176) 위 · claude/platform-10-screen-ax
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 10(+ 차수 조정안으로 옮긴 B 읽기 전용 검토 핵심), 통합개발기준 2.2 · 2.3 · 2.10 · 2.11 · 4장 10행. [ADR 090](adr/090-screen-ax-and-senior-review.md).
+3차(06 · 10 · 12 · 23) 병렬이다. 05(#174) · 웹 반응성(#171) · 코파일럿 기억(#169) · 공개 자료 검색(#168) · 09(#172) · 23(#175) · 12(#176)이 먼저 병합되어 그 위로 옮겼다. 12(#176)가 4.87.0 · ADR 089 를 쓰므로 Platform 4.88.0 · Engine 4.29.0 · ADR 090 으로 미리 매겼다. #169 의 지시문 기억 중 개인 기억은 개념 질문(S08)에서 뺀다. 늦게 병합하는 쪽이 다시 매기고 dist 를 다시 빌드한다.
+새 모듈 `core/copilot_surfaces.py`(탭 13 · 화면 단일 목록), `core/copilot_target.py`(대상 해석 · 재조회 · 고정), `core/copilot_roles.py`(27.2 규칙), `core/senior_review.py`(B 출력 계약 · 질문 선택 · 자기 정정 · 계산기 3종),
+`POST /api/copilot/review`(읽기 전용, 단위 23 평가용). 화면: `lib/copilotSurfaces.ts` · `lib/axSelection.ts` · `components/CopilotAxBar.tsx`, 코파일럿 머리의 역할 · 대상 · 고정 · 역할 선택 줄, 검토 펼침.
+공유 파일은 작게 바꿨다: `core/copilot.py`, `core/api_server.py`(주소 하나), `GlobalCopilot.tsx`, `api/client.ts`, `ProjectWorkspace.tsx`(한 줄), `Workspace.tsx`(개요서 문단 표시), `hooks/useConversations.ts`, `styles/instruments.css`.
+
+자동: `tests/test_platform_4880_screen_ax.py`(단일 목록과 화면 탭 · 화면 사본 일치 · 13탭 이동과 권한 · S17 화면별 근거 · 역할 표 12문장 · S08 개인 맥락 제외 · 수동 역할 한 번 ·
+개요서 문단 · 계획 단계 재조회와 바뀜 · 사라짐 · 탭 이동 시 선택 버림과 고정 시 유지 · 고정 한 줄 · 볼 수 없는 과제 · 탭의 선택 버림 · 명시 과제와 선택이 어긋나면 먼저 묻기 ·
+S02 수치(13.33 · 11.97 · 9.9 · 11.9 · 0.189 · 354.2)와 질문 하나 · 질문 선택 규칙 · S05 철회와 28.3 결과 표 · 30.1 대조 ① 단가만 바뀌면 재검토 없음 · 측정 위치가 다르면 보류 ·
+S10 공차 있음 · 없음 · S16 영향 문장만 · 대화 글 수치 읽기 · 대화에서 선택 문단 → B 답과 모델 0회(관측 기록) · S04 고정 중 일정 질문은 A · 지시문의 화면 · 역할 · B 계약 · 검토 주소 권한),
+기존 `tests/test_platform_4290_changes.py`(검토 주소를 「읽거나 미리 보기만 함」으로 분류) 갱신, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`.
+전체 pytest 결과는 PR 본문과 CI 를 따른다(`watchdog` 이 필요한 파일은 이 작업의 설치 허락 범위 밖이라 로컬에서 빼고 돌렸다).
+
+미검증: 실제 모델 응답(계산기 밖 B 질문에서 출력 계약을 지키는지), 실제 브라우저에서 글 끌어 고르기 · 누르기 선택 · 고정 · 역할 줄 표시(이 작업 환경에 브라우저 확인 없음), 운영 서버.
+범위 밖: 설계함 J2 · 시험 대조 · 펌웨어 빌드 선택 대상의 서버 재조회(단위 13 · 18), 주간보고 화면 연결(단위 15), 자율 연구원(C) 실행기(단위 11 의 범위 카드 위), 평가 기록(단위 23), 선제 제안 순위 변경(단위 14 · 24).
+다음 행동: 배포 뒤 과제 개요서의 목적 문단을 눌러 「현재 선택」이 뜨는지, 「300mAh면 되겠지?」처럼 물어 선임 연구원 답과 「근거 · 다음 확인」이 보이는지, 고정 뒤 다른 과제로 옮겨 한 줄 표시가 나오는지 본다.
+
 ## Platform 4.87.0 · 팀장 전용 결정 · 지원 · 근거 화면 · Claude Code · 8c6de6d(#175) 위 · claude/5.0-12-lead-desk
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 12(9장 · 12.1 · 18.1 「지원 · 근거 확인과 본인 정정, 직원 자동 점수 없음」), 통합개발기준 C5. [ADR 089](adr/089-lead-desk-decision-support-evidence.md).

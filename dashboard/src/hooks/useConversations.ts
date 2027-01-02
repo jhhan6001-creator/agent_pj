@@ -57,6 +57,7 @@ export function useConversations<M extends { id: number }>(scope: string, accoun
   return {
     msgs: mine?.msgs ?? (EMPTY as M[]), draft: mine?.draft ?? "", setDraft, append, patch, begin, end, stop, sessions,
     running, unread, markUnread, markRead, has: (s: string) => !!convs[s]?.msgs.length,
+    /** 4.88.0: 다른 범위에 쓰다 만 질문(「P17에 쓰던 질문이 있습니다」) */ draftOf: (s: string) => convs[s]?.draft ?? "",
   };
 }
 const EMPTY: never[] = [];

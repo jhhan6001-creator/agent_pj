@@ -43,6 +43,7 @@ import { backToHome, useEntryState } from "../lib/viewState";
 import { gateText, gateWord, needsAnswer } from "../lib/gate";
 import { revealElement } from "../lib/motion";
 import { flashHighlight, pendingTabFor, PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
+import { useSelectionCapture } from "../lib/axSelection";
 import ProjectGpsBanner from "../components/ProjectGpsBanner";
 import LastRunStrip, { LastRunText } from "../components/LastRunStrip";
 import RunHealthPanel from "../components/RunHealthPanel";
@@ -95,6 +96,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     return () => window.removeEventListener(PROJECT_TAB_EVENT, onTab);
   }, [projectId]);
   useEffect(() => { reportProjectView(projectId, sub); }, [projectId, sub]);
+  useSelectionCapture(projectId, sub); // 4.88.0 (ADR 090): 고른 문단 · 행을 코파일럿의 「현재 선택」으로
   const [lessons, setLessons] = useState("");
   const [promoting, setPromoting] = useState(false);
   const [ideaGo, setIdeaGo] = useState<{ at: IdeaSpot; say?: string } | null>(null); // 머리의 계기판 · 개요서의 질문에서 아이디어방의 그 자리로
