@@ -982,9 +982,21 @@ class SlackAdapter:
         self.observe({**event, "channel": channel}, pid, client)
         return self.engine.ax.slack_message(channel, ts)
 
+    @staticmethod
+    def _reserved(message: str) -> bool:
+        """4.82.0: 이미 정해진 명령(발화 · 발의 · 요약 · 병목 보고 · 긴급업무)은 조회 분기에 넣지 않는다."""
+        return bool(SPARK.match(message) or PROMOTE_WORDS.search(message) or SUMMARY_WORDS.match(message)
+                    or BOTTLENECK_WORDS.match(message) or URGENT_WORDS.match(message))
+
     # ------------------------------------------------------------ 핸들러
     def _register(self) -> None:
         app = self.app
+        from .slack_lookup import PICK, SlackLookup
+        self.lookup = SlackLookup(self)  # 4.82.0: 현황 질문 조회 분기
+
+        @app.action(re.compile(rf"^{PICK}_\d+$"))
+        async def on_lookup_pick(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await self.lookup.on_pick(ack, body, client)
 
         @app.event("app_mention")
         async def on_mention(event: dict[str, Any], client: Any, body: dict[str, Any]) -> None:
@@ -1007,6 +1019,20 @@ class SlackAdapter:
                 await self.procedures.handle(client, channel, thread_ts, user, message, place="channel")
                 return
             main = channel == self.bridge.channel
+            # 4.82.0 (ADR 082, 5.0 단위 03): 현황 질문은 아이디어방 · 과제 · 연구 의뢰를 만들기 전에 가른다.
+            # 공통 현황으로 본인에게만 답하고, 새 스레드 과제 · 채널 과제를 만들지 않는다
+            if not event.get("files") and not message.startswith("내자료참고") and not self._reserved(message):
+                intent = self.lookup.wants(message)
+                if intent is not None:
+                    if main:
+                        tp = f"{channel}:{event['thread_ts']}" if event.get("thread_ts") else ""
+                    else:
+                        tp = channel
+                    if tp and not self.engine.bb.project_exists(tp):
+                        tp = ""
+                    if await self.lookup.handle(client, channel=channel, thread_ts=thread_ts, user=user, text=message,
+                                                place="channel", thread_pid=tp, intent=intent):
+                        return
             title = "개인 자료 비교" if message.startswith("내자료참고") else message
             pid = self.track_thread(channel, thread_ts, title) if main else channel
             if main and message.startswith("내자료참고"):
