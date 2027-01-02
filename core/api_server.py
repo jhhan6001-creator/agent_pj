@@ -2885,6 +2885,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_fw_flash(app, engine, fw_store=app.state.fw_build, ensure_visible=ensure_visible, who=lambda r: request_user(r.state) or "local",
                      audit=audit, can_read=pc_reads, identify=identify_device, offline_after=OFFLINE_AFTER,
                      toolchains=toolchains)
+    from .fw_make import install as install_fw_make  # Engine 4.20.0: 핀표 · 조건표로 펌웨어 만들기 (FW-03, ADR 073)
+    install_fw_make(app, engine, fw_store=app.state.fw_build, ensure_visible=ensure_visible, who=lambda r: request_user(r.state) or "local",
+                    audit=audit, manager=toolchains)
     from .lab_routes import install as install_lab  # Platform 4.67.0: 시험 결과 대조 (LAB-01, ADR 068)
     install_lab(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit)
     from .assistant_routes import install as install_assistant  # Platform 4.71.0: 개인 비서 일정 (PA-01, ADR 072)

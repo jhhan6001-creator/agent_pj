@@ -162,7 +162,9 @@ def clean_bindings(raw: Any) -> list[dict[str, Any]]:
             raise ValueError(f"{sig}: 기능은 {', '.join(FUNCTIONS)} 중 하나입니다.")
         v = b.get("voltage_v")
         level = str(b.get("active_level") or "")
-        out.append({"signal_id": sig, "pin": str(b.get("pin") or "").strip().upper()[:6], "function": fn,
+        pull = str(b.get("pull") or "")
+        extra = {"pull": pull} if pull in ("up", "down", "none") and fn in ("gpio_in", "exti") else {}  # 4.72.0: 입력 내부 저항(선택)
+        out.append({**extra, "signal_id": sig, "pin": str(b.get("pin") or "").strip().upper()[:6], "function": fn,
                     "resource": str(b.get("resource") or "").strip().upper()[:20],
                     "active_level": level if level in ("high", "low") else "",
                     "voltage_v": float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None,

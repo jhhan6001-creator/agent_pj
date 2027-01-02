@@ -4,6 +4,21 @@
 
 PR #13의 병목 필터는 현행 API에 있다. 진단기는 운영 HTML에서 루트가 약 6KB 뒤에 있어 읽기 범위를 조정했다. PR #61에서 동일 버전의 다른 빌드를 배포 성공으로 오인하지 않도록 커밋 대조를 가져왔다. 기존 운영 배포 정책과 설치된 런처 설정은 그대로다. PR #87·#90의 계획·시안은 현재 트리와 일치한다. #32·#34의 구형 구독 클라이언트는 가져오지 않았다. 진단과 배포 판정 시험 2건을 추가했다.
 
+## Engine 4.20.0 · Platform 4.72.0 · 핀표 · 조건표로 펌웨어 만들기 · Claude Code · 08529c0(#158) 위 · claude/engine-4200-fw-make
+
+전 분야 통합 상세실행계획안의 FW-03. [ADR 073](adr/073-fw-make-from-tables.md). 새 모듈 `core/fw_make.py`(조건표 정리 · 판 차이 · 핀 대조 · 조합 · 필수 시험 · HEX 재검사 · 주소),
+기본 모듈 `core/fw_modules/`(rules · port gd32f3x0 · main), `fw_build.clean_bindings` 의 선택 칸 `pull`, 화면 `components/fw/FwMake.tsx` · `styles/fw-make.css`(과제 「펌웨어」 탭).
+
+자동: `tests/test_engine_4200_fw_make.py`(질문 · 고칠 칸 · 메모는 열쇠 밖 · 판 차이와 다시 볼 시험 · 계획안 시간축 · 쓰는 핀만 대조 · 디버그 핀 · 설정 표만 생성 · 보드 묶음 판별 ·
+네 가지 조건표의 필수 시험 · 모듈을 고장 낸 네 경우 실패 · ELF 대조 · 보존 영역 · 벡터 · 기록 후보 이유 · 판 번호 · 참고 결과 · 재사용 · 내려받기 · 보드 묶음과 등록으로 기록 후보 ·
+보존 영역 변경 뒤 막기 · 대조 안 한 핀 · 컴파일러 없음). 대상 빌드 시험은 arm-none-eabi-gcc 가 있을 때만 돈다(이 작업 환경은 Ubuntu 패키지 13.2.1 로 돌렸고, CI 에는 없어 건너뛴다).
+`npm run build`, `design-lint --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 보드에 기록한 동작(버튼 · LED 시간), 실제 제조사 시작 파일(`startup_gd32f3x0.s`) · system 파일과의 빌드(합성 시작 파일로만 확인), 기본 포트 모듈의 레지스터 주소와
+내부 8 MHz 시간 기준, IAR 빌드, 실제 브라우저 화면(이 작업 환경에 Chromium 이 없다), 운영 서버.
+범위 밖: 자연어 사양을 조건표로 정리하기(03장 AI 경로), 센서 · 통신 · PWM 모듈, 한 입력의 짧게 · 길게 누름 나누기, 회로 연결표(ADR 067)에서 핀표 자동 채우기.
+다음 행동: 보드 담당이 시작 파일 · system 파일만 든 보드 묶음을 올리고, 가상 예시(R03)로 만든 HEX 를 예비 시험판에 기록해 켜짐 1,030 ms · 꺼짐 4,030 ms 를 계측과 대조한다.
+
 ## Engine 4.19.0 · Platform 4.71.0 · 개인 비서 일정(장비 예약 제외) · Claude Code · a89b18f(#157) 위 · claude/engine-4190-assistant-schedule
 
 전 분야 통합 상세실행계획안의 PA-01 가운데 일정 부분(2027-01-02 결정으로 장비 예약 제외). [ADR 072](adr/072-assistant-schedule.md).

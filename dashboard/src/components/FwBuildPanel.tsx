@@ -1,4 +1,5 @@
 // Platform 4.23.0 · 펌웨어 검증 빌드(계획안 3장, ADR 046): 「이 판본 빌드」 한 번으로 기준 고정부터 검토 묶음까지
+//  4.72.0 (ADR 073): 소스 없이 핀표 · 조건표로 만드는 「펌웨어 만들기」를 보드 기록 위에 둔다.
 //  4.30.0 (ADR 050): 판본 띠(소스 · 대상) → 결과와 세 가지 증거 | 진행한 단계 → 보드 설정. 다음에 할 일 하나만 채운 단추로 둔다.
 //  · PC 시험 · 대상 빌드 · 실보드 시험은 서로 대신하지 않는다. 실보드 시험은 늘 「미확인」이다.
 //  · 실패하거나 컴파일러가 없으면 그 실행에는 실행 파일이 없다(과거 HEX 를 보이지 않음).
@@ -12,6 +13,7 @@ import { fwMove, pinSummary, runLine, runState } from "../lib/bench";
 import { revealElement } from "../lib/motion";
 import { BoardForm, PinTable } from "./fw/FwBoard";
 import FwFlash from "./fw/FwFlash";
+import FwMake from "./fw/FwMake";
 import { ChangeFacts, Fixes, Proofs, RunTrail } from "./fw/FwResult";
 import FwSourceForm from "./fw/FwSourceForm";
 import { IconBuild, IconDownload, IconEdit, IconUpload } from "./icons/AxIcons";
@@ -159,6 +161,7 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
           </div>
         </>}
       </section>
+      {board && !adding && <FwMake projectId={projectId} board={name} tick={tick} toast={toast} />}
       {board && !adding && <FwFlash projectId={projectId} board={name} mcu={board.mcu_part} tick={tick} toast={toast} />}
       {!setup && <section ref={boardCard} className="card" aria-label="보드 설정" tabIndex={-1}>
         <div className="sec-h"><h2>보드 설정</h2>{names.length > 1 && <span className="sec-n">{name}</span>}
