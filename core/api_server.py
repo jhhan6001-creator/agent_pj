@@ -2887,6 +2887,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                      toolchains=toolchains)
     from .lab_routes import install as install_lab  # Platform 4.67.0: 시험 결과 대조 (LAB-01, ADR 068)
     install_lab(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit)
+    from .assistant_routes import install as install_assistant  # Platform 4.71.0: 개인 비서 일정 (PA-01, ADR 072)
+    install_assistant(app, engine, ctx_of=ctx_of, identity=identity, project_filter=project_filter, audit=audit)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
@@ -3358,6 +3360,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                                       "expected_resolve_date": r["expected_resolve_date"], "overdue": r["overdue"],
                                       "alert": r["alert"], "owner_email": r["owner_email"],
                                       "reported_by": r.get("reported_by", ""), "created_at": r.get("reported_at", "")}})
+        if "meeting" in want:  # 4.71.0 (ADR 072): 비서로 잡은 시각 있는 일정. 주인 · 참석자에게만 보인다
+            me_email = identity(ctx)
+            if me_email:
+                events += [ev for ev in app.state.assistant_calendar_rows(me_email, s, e, visible, names)
+                           if not project_id or ev["extendedProps"]["project_id"] == project_id]
         open_rows = [r for r in bn_store.list(project_id=project_id, statuses=("open", "escalated"))
                      if visible(r["project_id"])]
         who = {v for ev in events for k, v in ev["extendedProps"].items()
@@ -5029,6 +5036,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         out = await asyncio.to_thread(engine.proactive_store.forget_user, em, include_directives=not keep_directives)
         out["suggestion_events"] = await asyncio.to_thread(engine.commitments.store.forget_user, em)
         out.update(await asyncio.to_thread(engine.work_profiles.forget_learning, em))
+        out.update(await asyncio.to_thread(engine.assistant.forget_user, em))  # 4.71.0: 개인 카드 · 습관 답 · 숨김 (저장한 일정은 남긴다)
         return {"ok": True, "deleted": out}
 
     @app.post("/api/copilot/seen", dependencies=[Depends(rate_limited)])

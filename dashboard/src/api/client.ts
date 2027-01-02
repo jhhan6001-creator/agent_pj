@@ -956,6 +956,8 @@ export interface NextActionItem {
     | "answer_commitment";
   needs_mail?: boolean;
   payload: Record<string, any>; project_id: string; badge: string; score: number; weight: number;
+  /** 4.71.0 (ADR 072): 제안 근거 지문. [이번만 닫기]는 이 값이 바뀌면 다시 보인다 */
+  evidence?: string;
   profile_hint?: string;
   directive_matched?: boolean; // 4.2.0 내 상시 지시와 맞는 제안
   quick_prompt?: string; // 4.2.0 개인 AI 가 다듬은 바로 실행 문장
@@ -1500,6 +1502,47 @@ async function generateThumb(projectId: string, preset: string, signal: AbortSig
   }
   return res.blob();
 }
+
+
+// ---------------------------------------------------------------- 4.71.0 개인 비서 일정 (PA-01, ADR 072). 장비 예약은 범위 밖
+export type Span = [string, string];
+export interface AssistantPrefs {
+  work: Span[]; workdays: number[]; focus: [number, string, string][]; prefer: Span[]; quiet: string[]; personal: boolean;
+  _saved: string[]; _updated_at: string;
+}
+export type HideMode = "once" | "until" | "kind";
+export interface AssistantHide { id: string; mode: HideMode; mode_label: string; suggestion_key: string; suggestion_type: string; label: string; until: string; via: string; created_at: string; expires: string }
+export interface AssistantMemory { kind: "pref" | "offer" | "hide"; id: string; what: string; used_for: string; expires: string; source: string }
+export interface AssistantOffer { key: string; text: string; span: Span; seen: string }
+export interface TeamMember { email: string; name: string; discipline: string }
+export interface AssistantHome {
+  prefs: AssistantPrefs; hides: AssistantHide[]; memory: AssistantMemory[]; offer: AssistantOffer | null; team: TeamMember[];
+  parts: Record<string, Span>; hide_modes: Record<HideMode, string>; scopes: Record<RepeatScope, string>;
+}
+export type RepeatScope = "this" | "following" | "all";
+export interface WhenRead { date: string; choices: { date: string; label: string }[]; part: string; window: string[]; duration_min: number; label: string; ask: string }
+export interface SlotCandidate { date: string; start: string; end: string; label: string; preferred: boolean; focus: string[]; why: string }
+export interface SlotResult {
+  date: string; day_label: string; window: Span; duration_min: number; prep_min: number; candidates: SlotCandidate[];
+  short: { start: string; end: string; why: string }[]; gaps: { start: string; end: string; who: string[]; why: string }[];
+  unknown: string[]; off: { name: string; why: string }[];
+  people: { email: string; name: string; me: boolean; known: boolean; busy?: { start: string; end: string; why: string }[] }[];
+  choose: { role: string; options: TeamMember[]; why: string }[]; rechecked_at: string;
+}
+export interface PaEventBody {
+  title: string; date: string; start: string; end: string; attendees: string[]; project_id?: string; place?: string; agenda?: string;
+  alarm_min?: number; repeat?: { count: number }; skip_dates?: string[]; idem_key?: string; prep_min?: number;
+}
+export interface PaEvent {
+  id: string; owner: string; title: string; project_id: string; date: string; start: string; end: string; label: string; attendees: string[];
+  place: string; agenda: string; alarm_min: number; status: "confirmed" | "cancelled"; series_id: string; seq: number; exception: boolean;
+  created_at: string; updated_at: string; cancelled_at: string;
+}
+export interface PaPreview {
+  title: string; owner: { email: string; name: string }; attendees: { email: string; name: string; known: boolean }[]; place: string; agenda: string;
+  alarm_min: number; project_id: string; project_name: string; dates: { date: string; label: string; skipped: boolean }[]; time: string; sends: string; equipment: string;
+}
+export interface PaConflict { message: string; conflicts: { date: string; email: string; why: string }[]; alternatives: SlotCandidate[] }
 
 export const api = {
   generateThumb,
@@ -2111,7 +2154,22 @@ export const api = {
   toolchainPin: (toolId: string, body: { url: string; sha256: string; archive?: string; version?: string }) =>
     req<{ url: string; sha256: string; archive: string; version: string }>("PUT", `/api/admin/toolchains/${enc(toolId)}/pin`, body),
   toolchainPolicy: (auto_provision_open_tools: boolean) =>
-    req<{ auto_provision_open_tools: boolean }>("PUT", "/api/admin/toolchains/policy", { auto_provision_open_tools }),
+    req<{ auto_provision_open_tools: boolean }>("PUT", "/api/admin/toolchains/policy", { auto_provision_open_tools }),  // 4.71.0 개인 비서 일정 (PA-01, ADR 072)
+  assistantHome: () => load<AssistantHome>("/api/me/assistant", "prefs", "hides", "memory"),
+  assistantPrefs: (prefs: Partial<Omit<AssistantPrefs, "_saved" | "_updated_at">>) => req<AssistantPrefs>("PUT", "/api/me/assistant/prefs", { prefs }),
+  assistantHide: (body: { mode: HideMode; suggestion_key?: string; suggestion_type?: string; evidence?: string; until?: string; label?: string; via?: string }) =>
+    req<AssistantHide>("POST", "/api/me/assistant/hide", body),
+  assistantUnhide: (id: string) => req<{ released: string }>("DELETE", `/api/me/assistant/hide/${enc(id)}`),
+  assistantOffer: (key: string, accept: boolean) => req<{ key: string; accepted: boolean; prefs: AssistantPrefs }>("POST", "/api/me/assistant/offer", { key, accept }),
+  assistantForget: (kind: AssistantMemory["kind"], id: string) => req<{ memory: AssistantMemory[] }>("DELETE", `/api/me/assistant/memory?kind=${enc(kind)}&id=${enc(id)}`),
+  scheduleRead: (text: string) => req<WhenRead>("POST", "/api/me/schedule/read", { text }),
+  scheduleFind: (body: { date: string; part?: string; window?: Span; duration_min: number; prep_min?: number; attendees: string[]; roles?: string[]; project_id?: string }) =>
+    req<SlotResult>("POST", "/api/me/schedule/find", body),
+  schedulePreview: (body: PaEventBody) => req<PaPreview>("POST", "/api/me/schedule/preview", body),
+  scheduleCreate: (body: PaEventBody) => req<{ created: boolean; duplicate: string; events: PaEvent[]; skipped?: string[] }>("POST", "/api/me/schedule/events", body),
+  scheduleCancel: (id: string, scope: RepeatScope) => req<{ cancelled: PaEvent[]; already: boolean; kept_exceptions: PaEvent[] }>("POST", `/api/me/schedule/events/${enc(id)}/cancel`, { scope }),
+  scheduleMove: (id: string, body: { date?: string; start: string; end: string; scope: RepeatScope }) =>
+    req<{ moved: PaEvent[]; kept_exceptions: PaEvent[] }>("POST", `/api/me/schedule/events/${enc(id)}/move`, body),
 };
 
 type Named = { project_name?: string; project_code?: string };
