@@ -5,6 +5,7 @@
 - 필수 값이 표에 없으면 「자료 필요」, 조건을 벗어나면 「제외」로 수치와 함께 사유를 남긴다. 싸도 정격 · 높이가 모자라면 권장하지 않는다.
 - 승인 상태와 조달 정보(재고 · 가격 · 납기)는 따로 표시한다. 조달 값은 표에 적힌 확인 시각 기준이며, 없으면 미확인이다.
 - 계산은 단순 직류 · 최악 조건 근사다. 코어 손실 · 온도 곡선 · 제조사 적용식이 다르면 해당 문서를 따른다고 결과에 적는다.
+- 4.76.0 (ADR 077): 대장 올리기 · 판 · 회로 사례는 parts_ledger 가 맡는다. 출처 없는 기준 전압은 쓰지 않고, 생산 상태가 단종이면 제외한다.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from fastapi import File, HTTPException, Request, UploadFile
+from fastapi import HTTPException, Request
 
 from . import change_log
 from .db_utils import connect, retry_locked
@@ -159,6 +160,8 @@ def screen(part: dict[str, Any], role: str, need: dict[str, Any], req: dict[str,
     checks: list[dict[str, Any]] = []
     if part["approval"] in ("banned", "eol"):
         checks.append({"name": "사용 상태", "status": "fail", "detail": APPROVAL_KO[part["approval"]]})
+    elif part.get("lifecycle") == "eol":  # 4.76.0: 승인품이라도 제조사가 단종했으면 제외
+        checks.append({"name": "사용 상태", "status": "fail", "detail": "단종"})
     if req["footprints"]:
         ok = part["footprint"] in req["footprints"]
         checks.append({"name": "풋프린트", "status": "pass" if ok else ("need_data" if not part["footprint"] else "fail"),
@@ -212,8 +215,13 @@ def screen(part: dict[str, Any], role: str, need: dict[str, Any], req: dict[str,
             "reasons": [c["detail"] for c in (fail or gap)], "checks": live, "loss_W": loss,
             "supply": {"price_krw": part["price_krw"], "price_qty": part["price_qty"], "stock": part["stock"],
                        "lead_weeks": part["lead_weeks"], "checked_at": part["checked_at"] or ""},
-            "evidence": {"datasheet": part["datasheet"], "page": part["datasheet_page"]},
+            "evidence": {"datasheet": part["datasheet"], "page": part["datasheet_page"],
+                         **{k: part[k] for k in ("source_rev", "source_table", "conditions", "grade", "lifecycle") if part.get(k)}},
             "footprint": part["footprint"], "height_mm": part["height_mm"]}
+
+
+def _sourced(part: Optional[dict[str, Any]]) -> bool:
+    return bool(part and (part.get("source_doc") or part.get("datasheet")))
 
 
 def rank_key(s: dict[str, Any]) -> tuple[Any, ...]:
@@ -252,7 +260,14 @@ def recommend(library: list[dict[str, Any]], body: dict[str, Any]) -> dict[str, 
     elif fit_drivers:
         chosen_driver = by_mpn[fit_drivers[0]["mpn"].upper()]
     vref = req["vref_V"] or (chosen_driver or {}).get("vref_V")
+    held = ""
+    if not req["vref_V"] and vref is not None and not _sourced(chosen_driver):
+        # 4.76.0 (ADR 077): 출처 문서가 없는 기준 전압으로는 계산하지 않는다
+        vref, held = None, f"구동 IC {chosen_driver['mpn']}의 기준 전압 {chosen_driver['vref_V']:g} V에 출처 문서가 없어 감지 저항 계산을 보류했습니다."
     need = ratings(req, topo, vref)
+    if held:
+        need["why"]["sense_resistor"] = held
+        need["notes"] = list(need["why"].values())
     roles: dict[str, Any] = {"driver_ic": _role(drivers, None, current.get("driver_ic"))}
     for role in ("inductor", "sense_resistor"):
         if role not in need:
@@ -319,37 +334,9 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[..., Any], ctx_of
             audit: Callable[..., None]) -> PartLibrary:
     lib = PartLibrary(engine.settings.db_path)
 
-    def summary(d: dict[str, Any]) -> dict[str, Any]:
-        rows = d["rows"]
-        return {"count": len(rows), "by_category": {c: sum(1 for r in rows if r["category"] == c) for c in CATEGORIES},
-                "approved": sum(1 for r in rows if r["approval"] == "approved"), "uploaded_by": d["uploaded_by"],
-                "uploaded_at": d["uploaded_at"], "source_name": d["source_name"], "categories": CATEGORIES}
-
-    @app.get("/api/parts/library")
-    async def parts_library(request: Request) -> dict[str, Any]:
-        if not ctx_of(request).can("view_artifacts"):
-            raise HTTPException(403, "부품표를 볼 권한이 없습니다.")
-        return summary(lib.get())
-
-    @app.post("/api/parts/library")
-    async def parts_library_upload(request: Request, file: UploadFile = File(...)) -> dict[str, Any]:
-        ctx = ctx_of(request)
-        if not (ctx.can("manage_rules") or ctx.can("approve_gates")):
-            raise HTTPException(403, "팀 부품표는 팀장 · 기준 관리자가 올립니다.")
-        data = await file.read(5 * 1024 * 1024 + 1)
-        if len(data) > 5 * 1024 * 1024:
-            raise HTTPException(400, "부품표가 너무 큽니다 (5MB 이하).")
-        try:
-            text = data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = data.decode("cp949", "replace")
-        try:
-            rows, skipped = parse_library(text)
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
-        out = summary(lib.replace(rows, who(request), file.filename or "parts.csv"))
-        audit(request, "팀 부품표 교체", "", f"{len(rows)}행 · 건너뜀 {len(skipped)}행")
-        return {**out, "skipped": skipped[:50]}
+    # 4.76.0 (ADR 077): 부품표 보기 · 올리기는 출처가 있는 대장(parts_ledger)이 맡는다. 주소는 그대로다.
+    from .parts_ledger import install as install_ledger
+    install_ledger(app, engine, lib, ensure_visible=ensure_visible, ctx_of=ctx_of, who=who, audit=audit, recommend=recommend)
 
     @app.post("/api/projects/{project_id}/parts/recommend")
     async def parts_recommend(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:

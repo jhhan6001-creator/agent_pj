@@ -3,8 +3,9 @@
 //  · 품번은 팀 부품표에서만 고른다. 없으면 빈자리로 둔다.
 //  · 제외 · 자료 필요 사유를 값과 함께 보인다. 승인 상태와 조달 정보(확인한 날)를 나눠 보인다.
 //  · 검토자가 채택하기 전까지 승인 BOM 은 바뀌지 않는다.
+//  4.76.0 (ADR 077): 대장은 올리기 전에 미리 보고(열 · 단위 · 충돌 · 자료 필요), 올릴 때마다 판 번호가 붙는다. 결과 아래에 회로 사례(H02).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, fmtNear, type PartLibrarySummary, type PartRecommendation } from "../api/client";
+import { api, fmtNear, type LedgerReport, type PartLibrarySummary, type PartRecommendation } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { partBody } from "../lib/bench";
 import { useSessionState } from "../lib/viewState";
@@ -12,6 +13,8 @@ import FilePick from "./FilePick";
 import { IconUpload } from "./icons/AxIcons";
 import { Fold } from "./motion";
 import { knit } from "../lib/text";
+import LedgerPreview from "./parts/LedgerPreview";
+import PartCases from "./parts/PartCases";
 import PartForm from "./parts/PartForm";
 import { Assumptions, PickCells, ROLE_ORDER, RoleTable, VoltPlot } from "./parts/PartResult";
 import { PersonTag } from "./People";
@@ -32,6 +35,7 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
+  const [seen, setSeen] = useState<LedgerReport | null>(null); // 고른 파일의 미리 보기. 파일을 바꾸면 지운다
   const load = useCallback(() => { api.partLibrary().then((r) => setLib(typeof r?.count === "number" ? r : null)).catch(() => setLib(null)); }, []);
   useEffect(load, [load]);
 
@@ -42,14 +46,19 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
     try { setRes({ got: await api.recommendParts(projectId, partBody(form)), from: body, form }); }
     catch (e) { setErr((e as Error).message); setRes(null); } finally { setBusy(false); }
   };
+  const look = async () => {
+    if (!file || sending) return;
+    setSending(true); setErr("");
+    try { setSeen(await api.previewPartLibrary(file)); } catch (e) { setErr((e as Error).message); } finally { setSending(false); }
+  };
   const replace = async () => {
     if (!file || sending) return;
     setSending(true); setErr("");
     try {
       const r = await api.uploadPartLibrary(file);
-      setLib(r); setFile(null); setRes(null);
+      setLib(r); setFile(null); setRes(null); setSeen(null);
       if (!r.skipped?.length) setOpen(false);
-      toast(`부품표 ${r.count}행을 올렸습니다${r.skipped?.length ? `(건너뜀 ${r.skipped.length}행)` : ""}.`, "ok");
+      toast(`부품 대장 ${r.version ? `${r.version}판 ` : ""}${r.count}행을 올렸습니다${r.skipped?.length ? `(건너뜀 ${r.skipped.length}행)` : ""}.`, "ok");
     } catch (e) { setErr((e as Error).message); } finally { setSending(false); }
   };
   const got = res?.got, empty = lib?.count === 0;
@@ -63,15 +72,20 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
         {err && <p role="alert" className="rig-err">{err}</p>}
         <Fold open={open} lazy>
           <div className="rig-form">
-            <div className="wide"><FilePick label="팀 부품표" accept=".csv" file={file} onPick={setFile} disabled={sending} hint="category와 mpn 열이 있는 CSV를 끌어다 놓으세요" /></div>
+            <div className="wide"><FilePick label="팀 부품 대장" accept=".csv" file={file} onPick={(f) => { setFile(f); setSeen(null); }} disabled={sending} hint="분류 · 품번 열이 있는 CSV를 끌어다 놓으세요. 단위는 열 이름 괄호에 적습니다(예: 포화 전류 (mA))" /></div>
+            {seen && <div className="wide"><LedgerPreview r={seen} /></div>}
             {!!lib?.skipped?.length && <div className="wide part-skipped"><Word tone="warn" shape="warn">{lib.skipped.length}행을 건너뛰었습니다</Word><ul>{lib.skipped.slice(0, 5).map((s) => <li key={s}>{s}</li>)}</ul></div>}
-            <div className="wide goal-end"><small>모든 과제가 함께 쓰는 표입니다. {empty ? "" : "올리면 지금 표 전체를 바꿉니다."}</small><button type="button" className="btn-primary" disabled={!file || sending} onClick={() => void replace()}>{sending ? "올리는 중" : empty ? "부품표 올리기" : "이 표로 교체"}</button></div>
+            <div className="wide goal-end"><small>모든 과제가 함께 쓰는 대장입니다. 이전 판은 지우지 않고, 새 추천은 새 판을 씁니다.</small>
+              {seen ? <button type="button" className="btn-primary" disabled={!file || sending || !seen.kept} onClick={() => void replace()}>{sending ? "올리는 중" : `${seen.version_next ?? 1}판으로 올리기`}</button>
+                : <button type="button" className="btn-primary" disabled={!file || sending} onClick={() => void look()}>{sending ? "읽는 중" : "미리 보기"}</button>}</div>
           </div>
         </Fold>
         {lib === null && <div className="versions-row"><div className="versions"><span className="versions-name">부품표</span><Word tone="warn" shape="warn">불러오지 못했습니다</Word><button type="button" className="btn-quiet" onClick={load}>다시 불러오기</button></div></div>}
         {lib && <div className="versions-row"><div className="versions"><span className="versions-name">부품표</span>
-          {empty ? <Word tone="warn" shape="warn">아직 올린 표가 없습니다</Word> : <b className="versions-chip">{lib.source_name || "팀 부품표"}</b>}
+          {empty ? <Word tone="warn" shape="warn">아직 올린 표가 없습니다</Word> : <b className="versions-chip">{lib.version ? `${lib.version}판 · ` : ""}{lib.source_name || "팀 부품표"}</b>}
           <div className="shelf-meta versions-note">{empty ? <span>필요한 정격만 계산합니다</span> : <><span className="num">{lib.count.toLocaleString("ko-KR")}행</span>{lib.approved ? <span className="num">사내 승인 {lib.approved.toLocaleString("ko-KR")}행</span> : <span><Word tone="warn" shape="warn">사내 승인 부품 없음</Word></span>}
+            {!!lib.no_source && <span><Word tone="warn" shape="warn">출처 없음 {lib.no_source.toLocaleString("ko-KR")}행</Word></span>}
+            {!!lib.gaps && <span><Word tone="warn" shape="warn">자료 필요 {lib.gaps.toLocaleString("ko-KR")}행</Word></span>}
             {lib.uploaded_by && <PersonTag email={lib.uploaded_by} />}{lib.uploaded_at && <span className="num">{fmtNear(lib.uploaded_at)}</span>}</>}</div></div></div>}
         <div className="rig-body">
           <div className="rig-main">
@@ -93,6 +107,7 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
           <Assumptions res={got} />
         </section>
       )}
+      <PartCases projectId={projectId} res={got ?? null} body={res ? JSON.parse(res.from) as Record<string, any> : null} />
     </div>
   );
 }

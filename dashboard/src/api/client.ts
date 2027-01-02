@@ -492,7 +492,33 @@ export interface PartRecommendation {
   library: { rows: number; approved: number; note: string }; caveats: string[]; requirement: Record<string, any>;
 }
 export interface PartLibrarySummary { count: number; by_category: Record<string, number>; approved: number; uploaded_by: string; uploaded_at: string;
-  source_name: string; categories: Record<string, string>; skipped?: string[] }
+  source_name: string; categories: Record<string, string>; skipped?: string[];
+  /** 4.76.0 (ADR 077): 대장 판 번호(판 없이 올린 이전 표는 null) · 최근 판 · 출처 없음 · 자료 필요 행 수 */
+  version?: number | null; versions?: { version: number; source_name: string; uploaded_by: string; uploaded_at: string; count: number }[];
+  no_source?: number; gaps?: number; report?: LedgerReport }
+// Platform 4.76.0: 부품 대장 미리 보기 · 회로 사례(H02) 등록 · 다시 돌리기 · 검토 (ADR 077)
+export interface LedgerColumn { column: string; field: string; label: string; unit_from: string; unit_to: string; factor: number;
+  state: "ok" | "unmapped" | "duplicate" | "unit_unknown" }
+export type LedgerCount = "skipped" | "bad_numbers" | "duplicates" | "conflicts" | "eol" | "no_checked_at" | "no_source" | "gaps" | "unmapped";
+export interface LedgerReport { columns: LedgerColumn[]; read: number; kept: number; skipped: string[]; bad_numbers: string[]; duplicates: string[];
+  conflicts: { mpn: string; lines: number[]; fields: string[] }[]; eol: string[]; no_checked_at: string[]; no_source: string[];
+  gaps: { mpn: string; missing: string[] }[]; counts: Record<LedgerCount, number>;
+  diff?: { added: string[]; removed: string[]; changed: string[]; counts: { added: number; removed: number; changed: number } };
+  version_now?: number | null; version_next?: number }
+export type CasePlace = "recommended" | "alternative" | "need_data" | "excluded";
+export interface CaseCand { role: string; mpn: string; place: CasePlace; reasons: string[] }
+export interface CaseExpect { mpn: string; role: string; outcome: CasePlace; reason: string; outcome_label: string; got: CasePlace | null; got_label: string;
+  got_reasons: string[]; state: "match" | "differ" | "reason_differs" | "not_in_ledger" }
+export interface CaseReview { reviewer: string; at: string; ledger_version: number | null; fingerprint: string; verdict: "agree" | "disagree"; note: string;
+  marks: { role: string; mpn: string; mark: "ok" | "wrong"; note: string }[] }
+export interface CaseReplay { at: string; by: string; ledger_version: number | null; fingerprint: string; same_conditions: boolean; same_candidates: boolean;
+  conditions: { item: string; before: unknown; after: unknown }[];
+  candidates: { role: string; mpn: string; before: { place: CasePlace; reasons: string[] } | null; after: { place: CasePlace; reasons: string[] } | null }[];
+  unregistered: string[]; expect_check: CaseExpect[] }
+export interface PartCase { id: string; code: string; title: string; module: string; body: Record<string, any>; created_by: string; created_at: string;
+  ledger_version: number | null; fingerprint: string; snapshot: { conditions: Record<string, any>; candidates: CaseCand[] };
+  expect_check: CaseExpect[]; last: CaseReplay | null; reviews: CaseReview[]; reviewed: CaseReview | null }
+export interface PartCases { cases: PartCase[]; version: number | null; can: { register: boolean; review: boolean } }
 export interface RevisionMeta { artifact_id: string; version: number; status: string; author: string; created_at: string; headline: string }
 export interface RevisionDiff {
   current: RevisionMeta; base: RevisionMeta | null; bases: RevisionMeta[]; changes: RevisionChange[]; read_keys: string[];
@@ -1458,6 +1484,22 @@ export type AiRoute = { route: string; label: string; n: number; budget: AiBudge
 export type AiObserveHome = { days: number; cases: AiCase[]; recent: AiRequest[]; routes: AiRoute[]; summary: AiPerResult;
   access: { tokens: boolean; judge: boolean; run: boolean }; p95_min: number; target_saving: number };
 
+/** 4.76.0: 부품 대장 CSV 를 한 파일로 보낸다(올리기 · 미리 보기 공용) */
+async function postPartFile<T>(url: string, file: File): Promise<T> {
+  const fd = new FormData();
+  fd.append("file", file);
+  const headers: Record<string, string> = {};
+  if (devRole()) headers["X-Dev-Role"] = devRole();
+  const res = await fetch(`${API_BASE_URL}${url}`, { method: "POST", credentials: "same-origin", headers, body: fd });
+  if (!res.ok) {
+    const raw = await res.text();
+    let msg = raw;
+    try { msg = JSON.parse(raw).detail || raw; } catch { /* 글 그대로 */ }
+    throw new Error(msg || `올리기 실패 (${res.status})`);
+  }
+  return res.json() as Promise<T>;
+}
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   let res: Response;
   const headers: Record<string, string> = {};
@@ -1657,20 +1699,15 @@ export const api = {
   specDiff: (projectId: string) => load<SpecDiff>(`/api/projects/${enc(projectId)}/spec-diff`, "charter", "rows"),
   // 4.24.0: 부품 추천
   partLibrary: () => req<PartLibrarySummary>("GET", "/api/parts/library"),
-  uploadPartLibrary: async (file: File) => {
-    const fd = new FormData();
-    fd.append("file", file);
-    const headers: Record<string, string> = {};
-    if (devRole()) headers["X-Dev-Role"] = devRole();
-    const res = await fetch(`${API_BASE_URL}/api/parts/library`, { method: "POST", credentials: "same-origin", headers, body: fd });
-    if (!res.ok) {
-      const raw = await res.text();
-      let msg = raw;
-      try { msg = JSON.parse(raw).detail || raw; } catch { /* 글 그대로 */ }
-      throw new Error(msg || `올리기 실패 (${res.status})`);
-    }
-    return res.json() as Promise<PartLibrarySummary>;
-  },
+  uploadPartLibrary: (file: File) => postPartFile<PartLibrarySummary>("/api/parts/library", file),
+  // 4.76.0: 올리기 전 미리 보기(저장하지 않는다) · 회로 사례
+  previewPartLibrary: (file: File) => postPartFile<LedgerReport>("/api/parts/library/preview", file),
+  partCases: (projectId: string) => req<PartCases>("GET", `/api/projects/${enc(projectId)}/parts/cases`),
+  addPartCase: (projectId: string, body: { code: string; title: string; conditions: Record<string, any>; expect: { mpn: string; role: string; outcome: CasePlace; reason: string }[] }) =>
+    req<PartCase>("POST", `/api/projects/${enc(projectId)}/parts/cases`, body),
+  replayPartCase: (projectId: string, caseId: string) => req<PartCase>("POST", `/api/projects/${enc(projectId)}/parts/cases/${enc(caseId)}/replay`),
+  reviewPartCase: (projectId: string, caseId: string, body: { verdict: "agree" | "disagree"; fingerprint: string; note: string; marks: CaseReview["marks"] }) =>
+    req<PartCase>("POST", `/api/projects/${enc(projectId)}/parts/cases/${enc(caseId)}/review`, body),
   recommendParts: (projectId: string, body: Record<string, any>) =>
     req<PartRecommendation>("POST", `/api/projects/${enc(projectId)}/parts/recommend`, body),
   // 4.23.0: 펌웨어 검증 빌드

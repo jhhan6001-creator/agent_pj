@@ -1,0 +1,40 @@
+/* Platform 4.76.0 · 부품 대장 미리 보기와 회로 사례 (ADR 077). 표 · 낱말 · 단추는 부품 추천의 모양을 그대로 쓴다 */
+.ledger-preview { display: grid; gap: 0.85rem; padding: 0.9rem 0 0.2rem; border-top: 1px solid rgb(var(--c-line)); }
+.ledger-lead { font-size: 0.9333rem; line-height: 1.65; word-break: keep-all; color: rgb(var(--c-fg)); }
+.ledger-lead > span { margin-left: 0.5rem; color: rgb(var(--c-fg-secondary)); }
+.ledger-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.35rem 1.25rem; }
+.ledger-counts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; min-height: 2rem; border-bottom: 1px solid rgb(var(--c-line)); }
+.ledger-counts dt { font-size: 0.8667rem; line-height: 1.6; color: rgb(var(--c-fg-secondary)); }
+.ledger-counts dd { font-size: 0.9333rem; color: rgb(var(--c-fg)); }
+.ledger-counts > div[data-zero] dd { color: rgb(var(--c-fg-muted)); }
+.ledger-fix { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.75rem 1.5rem; }
+.ledger-few > h4 { font-size: 0.8667rem; line-height: 1.6; font-weight: 600; color: rgb(var(--c-fg-secondary)); }
+.ledger-few li, .ledger-few small { font-size: 0.8667rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg)); }
+.ledger-few small { color: rgb(var(--c-fg-muted)); }
+.cases > li + li { border-top: 1px solid rgb(var(--c-line)); }
+.case { display: grid; gap: 0.7rem; padding: 0.95rem 1.25rem 1.05rem; }
+.case-h { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; }
+.case-h > h3 { display: flex; align-items: baseline; gap: 0.6rem; font-size: 1rem; line-height: 1.5; font-weight: 600; word-break: keep-all; color: rgb(var(--c-fg-strong)); }
+.case-h > h3 > span { font-weight: 400; color: rgb(var(--c-fg-secondary)); }
+.case-h > .sec-acts { margin-left: auto; }
+.case-note { padding: 0.9rem 1.25rem 1rem; font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; color: rgb(var(--c-fg-secondary)); }
+.case .case-note { padding: 0; }
+.case-last > p { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.9rem; font-size: 0.9333rem; color: rgb(var(--c-fg-secondary)); }
+.case-diff, .case-reviews { display: grid; gap: 0.2rem; margin-top: 0.4rem; }
+.case-diff > li, .case-reviews > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; font-size: 0.9333rem; line-height: 1.6;
+  word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg)); }
+.case-diff small, .case-reviews small { flex-basis: 100%; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.case-new, .case-review { display: grid; gap: 0.75rem; padding: 0.95rem 1.25rem 1.1rem; border-top: 1px solid rgb(var(--c-line)); }
+.case .case-review { padding-inline: 0; }
+.case-new-h { display: grid; grid-template-columns: auto minmax(0, 8rem) auto minmax(0, 1fr); align-items: center; gap: 0.5rem 0.75rem; }
+.case-pick { display: grid; gap: 0.25rem; }
+.case-pick > legend { margin-bottom: 0.35rem; font-size: 0.9333rem; font-weight: 600; color: rgb(var(--c-fg-secondary)); }
+.case-pick > label { display: flex; align-items: flex-start; gap: 0.6rem; min-height: 2rem; font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg)); }
+.case-pick > label > input { margin-top: 0.3rem; }
+.case-pick small { display: block; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); word-break: keep-all; overflow-wrap: anywhere; }
+.case-review > .goal-end, .case-new > .goal-end { gap: 0.6rem; }
+@media (max-width: 767.98px) {
+  .case, .case-note, .case-new, .case-review { padding-inline: 1rem; }
+  .case-new-h { grid-template-columns: minmax(0, 1fr); }
+  .case-pick > label { min-height: 44px; }
+}

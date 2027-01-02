@@ -380,7 +380,8 @@ export const PART_GROUPS: { name: string; fields: PartField[] }[] = [
   { name: "전원", fields: [{ key: "vin_min_V", name: "최저 입력", unit: "V", need: true }, { key: "vin_max_V", name: "최고 입력", unit: "V", need: true }] },
   { name: "LED", fields: [{ key: "led_count", name: "직렬 수", unit: "개", need: true }, { key: "i_led_A", name: "목표 전류", unit: "A", need: true },
     { key: "vf_max_V", name: "Vf 최대", unit: "V", need: true }, { key: "vf_min_V", name: "Vf 최소", unit: "V" }] },
-  { name: "회로 조건", fields: [{ key: "fsw_kHz", name: "스위칭 주파수", unit: "kHz" }, { key: "vref_V", name: "감지 기준 전압", unit: "V", hint: "IC 값" }] },
+  { name: "회로 조건", fields: [{ key: "fsw_kHz", name: "스위칭 주파수", unit: "kHz" }, { key: "vref_V", name: "감지 기준 전압", unit: "V", hint: "IC 값" },
+    { key: "headroom_V", name: "제어 여유", unit: "V", hint: "기본 1.0" }] }, // 4.76.0: 사례 H02 는 0.8 V
   { name: "제약", fields: [{ key: "max_height_mm", name: "허용 높이", unit: "mm" }, { key: "footprints", name: "허용 풋프린트", hint: "쉼표로 구분" }] },
   { name: "지금 쓰는 부품", fields: [{ key: "inductor", name: "인덕터 품번" }, { key: "sense_resistor", name: "감지 저항 품번" }] },
 ];
