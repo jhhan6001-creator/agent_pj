@@ -1,18 +1,18 @@
 {
   "bundle": "rdax-beauty-med-v1",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "theme": "optical-bench-light",
   "domain": "beauty-medical-device-advanced-rd",
-  "total_assets": 22,
-  "total_kb": 425.57,
+  "total_assets": 34,
+  "total_kb": 587.47,
   "assets": [
     {
-      "path": "/assets/rdax-beauty-med-v1/presets/rf_handpiece.webp",
+      "path": "/assets/rdax-beauty-med-v1/presets/biosensor_probe.webp",
       "width": 512,
       "height": 512,
-      "bytes": 16192,
+      "bytes": 16842,
       "kind": "preset",
-      "label": "고주파(RF) 바이폴라 · 사파이어 핸드피스"
+      "label": "생체임피던스 · 미세전류 피부 진단 프로브"
     },
     {
       "path": "/assets/rdax-beauty-med-v1/presets/hifu_transducer.webp",
@@ -31,22 +31,6 @@
       "label": "광테라피(LED·VCSEL) 마이크로렌즈 어레이"
     },
     {
-      "path": "/assets/rdax-beauty-med-v1/presets/peltier_cooling.webp",
-      "width": 512,
-      "height": 512,
-      "bytes": 21742,
-      "kind": "preset",
-      "label": "펠티어 크라이오 쿨링 · 사파이어 열제어 모듈"
-    },
-    {
-      "path": "/assets/rdax-beauty-med-v1/presets/biosensor_probe.webp",
-      "width": 512,
-      "height": 512,
-      "bytes": 16842,
-      "kind": "preset",
-      "label": "생체임피던스 · 미세전류 피부 진단 프로브"
-    },
-    {
       "path": "/assets/rdax-beauty-med-v1/presets/medical_pcb_module.webp",
       "width": 512,
       "height": 512,
@@ -55,10 +39,66 @@
       "label": "의료·뷰티기기 고밀도 구동 및 RF 차폐 보드"
     },
     {
+      "path": "/assets/rdax-beauty-med-v1/presets/microneedle_injector.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 15968,
+      "kind": "preset",
+      "label": "마이크로니들 RF · 정밀 약물 전달 인젝터 카트리지"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/oral_sonic_brush.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 13006,
+      "kind": "preset",
+      "label": "구강 케어 · 전도성 브러시 · 음파 진동 디바이스"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/peltier_cooling.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 21742,
+      "kind": "preset",
+      "label": "펠티어 크라이오 쿨링 · 사파이어 열제어 모듈"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/plasma_ozone_tip.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 10794,
+      "kind": "preset",
+      "label": "플라즈마 · 갈바닉 이온 세라믹 쿼츠 프로브"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/rf_handpiece.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 16192,
+      "kind": "preset",
+      "label": "고주파(RF) 바이폴라 · 사파이어 핸드피스"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/presets/wearable_neck_mask.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 8594,
+      "kind": "preset",
+      "label": "웨어러블 LED · 미세전류 넥케어 및 두피 아크 기기"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/spots/bom_erp_procurement.webp",
+      "width": 720,
+      "height": 405,
+      "bytes": 13962,
+      "kind": "spot",
+      "label": "승인 BOM 부족량 · 이카운트 구매 품의 검수 트레이"
+    },
+    {
       "path": "/assets/rdax-beauty-med-v1/spots/cad_housing_fit.webp",
       "width": 720,
       "height": 405,
-      "bytes": 14060,
+      "bytes": 19112,
       "kind": "spot",
       "label": "인체공학 핸드피스 하우징 · 기판 기구 정합 분해도"
     },
@@ -66,9 +106,33 @@
       "path": "/assets/rdax-beauty-med-v1/spots/clinical_prism_research.webp",
       "width": 720,
       "height": 405,
-      "bytes": 6990,
+      "bytes": 19884,
       "kind": "spot",
       "label": "광학 프리즘 피부층 투과 · 심층 문헌 근거 실험대"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/spots/fw_gdlink_probe.webp",
+      "width": 720,
+      "height": 405,
+      "bytes": 11042,
+      "kind": "spot",
+      "label": "GD32 보드 · GD-Link SWD 기록 및 검증 실험대"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/spots/lab_scope_fixture.webp",
+      "width": 720,
+      "height": 405,
+      "bytes": 14324,
+      "kind": "spot",
+      "label": "오실로스코프 프로브 · 시료 측정 허용 범위 대조 지그"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/spots/part_reel_ledger.webp",
+      "width": 720,
+      "height": 405,
+      "bytes": 16068,
+      "kind": "spot",
+      "label": "SMD 부품 릴 · 승인 품번 대장 및 판본 트레이"
     },
     {
       "path": "/assets/rdax-beauty-med-v1/auth-caustic-phone.webp",
@@ -103,6 +167,14 @@
       "label": "empty_artifacts"
     },
     {
+      "path": "/assets/rdax-beauty-med-v1/empty/empty_bom.webp",
+      "width": 640,
+      "height": 480,
+      "bytes": 8936,
+      "kind": "empty",
+      "label": "empty_bom"
+    },
+    {
       "path": "/assets/rdax-beauty-med-v1/empty/empty_broken.webp",
       "width": 640,
       "height": 480,
@@ -125,6 +197,14 @@
       "bytes": 12192,
       "kind": "empty",
       "label": "empty_flow"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/empty/empty_lab.webp",
+      "width": 640,
+      "height": 480,
+      "bytes": 12346,
+      "kind": "empty",
+      "label": "empty_lab"
     },
     {
       "path": "/assets/rdax-beauty-med-v1/empty/empty_locked.webp",
@@ -167,6 +247,14 @@
       "label": "empty_search"
     },
     {
+      "path": "/assets/rdax-beauty-med-v1/empty/empty_team.webp",
+      "width": 640,
+      "height": 480,
+      "bytes": 22374,
+      "kind": "empty",
+      "label": "empty_team"
+    },
+    {
       "path": "/assets/rdax-beauty-med-v1/empty/empty_track.webp",
       "width": 640,
       "height": 480,
@@ -175,12 +263,20 @@
       "label": "empty_track"
     },
     {
-      "path": "/assets/rdax-beauty-med-v1/empty/empty_team.webp",
+      "path": "/assets/rdax-beauty-med-v1/guides/guide_gdlink_safety.webp",
+      "width": 640,
+      "height": 360,
+      "bytes": 11238,
+      "kind": "guide",
+      "label": "GD-Link SWD 연결 · 출력 부하 분리 안전 점검"
+    },
+    {
+      "path": "/assets/rdax-beauty-med-v1/guides/guide_pc_connect.webp",
       "width": 640,
       "height": 480,
-      "bytes": 22374,
-      "kind": "empty",
-      "label": "empty_team"
+      "bytes": 11556,
+      "kind": "guide",
+      "label": "내 PC와 AX 서버를 잇는 광학 페어링 브리지"
     }
   ]
 }

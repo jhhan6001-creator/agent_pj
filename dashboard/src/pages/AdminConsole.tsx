@@ -212,7 +212,7 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
       </Card>
 
       <Card title="과제 공개 범위" right={testToggle}>
-        {projects.length === 0 ? ready ? <Empty compact>과제가 없습니다.</Empty> : <SkeletonRows rows={2} cols={[2, 16]} /> : projects.map((p) => (
+        {projects.length === 0 ? ready ? <Empty art="track" compact>과제가 없습니다.</Empty> : <SkeletonRows rows={2} cols={[2, 16]} /> : projects.map((p) => (
           <div key={p.project_id} className="set-row !py-2.5">
             <span className="flex items-center gap-3"><ProjectThumb id={p.project_id} size={32} /><span className="min-w-0">{p.project_name}{p.channel_name && <small>{p.channel_name}</small>}</span></span>
             <label className="flex cursor-pointer items-center gap-2.5 text-sm text-fg-muted">{p.is_private ? "팀장만 보기" : "팀 모두 보기"}
@@ -225,7 +225,7 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
       {/* Engine 2.8: 팀장 PC 로컬 전용 개인별 업무 성향 메모리 */}
       <Card title="업무 성향 메모리" right={<ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={refreshProfiles}>모두 새로 정리</ActionButton>}>
         <p className="measure px-5 pb-1 pt-3 text-sm text-fg-muted max-md:px-4">자주 쓰는 채널 · 잘하는 일 · 반복되는 병목처럼 일한 기록만 이 PC의 <code>{profiles?.profiles_dir ?? "workspace/_profiles"}</code> 에 모읍니다. 성격은 적지 않고 관리자만 볼 수 있습니다.</p>
-        {!profiles ? <LoadState what="업무 성향 기록을" lost={lost} retry={load} rows={2} /> : profiles.items.length === 0 ? <Empty compact>아직 모은 기록이 없습니다. 「모두 새로 정리」를 누르면 지금까지의 활동으로 처음 정리합니다.</Empty>
+        {!profiles ? <LoadState what="업무 성향 기록을" lost={lost} retry={load} rows={2} /> : profiles.items.length === 0 ? <Empty art="team" compact>아직 모은 기록이 없습니다. 「모두 새로 정리」를 누르면 지금까지의 활동으로 처음 정리합니다.</Empty>
           : <ul className="divide-y divide-line px-5 max-md:px-4">{profiles.items.map((p) => <ProfileRow key={p.email} p={p} onSave={(note) => saveLeadNote(p.email, note)} />)}</ul>}
       </Card>
     </div>
@@ -354,7 +354,7 @@ function CopilotQuality() {
         { key: "missed", label: "놓친 고객 약속", value: missed, unit: "건", note: missed ? "첫 제안에서 빠짐" : undefined, tone: "warn", title: "기한을 넘겼는데 첫 번째 제안에 올리지 않은 고객 약속입니다" },
         { key: "model", label: "최근 학습", value: model ? fmtDay(model.trained_at) : "", note: model ? (model.model_id === "rejected" ? "더 낫지 않아 기존 모델 유지" : "새 모델 적용") : "자료를 모으는 중" },
       ]} />
-      {data.rows.length === 0 ? <Empty compact>아직 보여 준 제안이 없습니다.</Empty> : (
+      {data.rows.length === 0 ? <Empty art="ai" compact>아직 보여 준 제안이 없습니다.</Empty> : (
         <div className="overflow-x-auto border-t border-line">
           <table className="w-full text-sm">
             <thead className="thead-band"><tr className="border-b border-line"><th scope="col" className="th !pl-5">제안</th><th scope="col" className="th" data-tucked>보인 자리</th><th scope="col" className="th th-num" data-tucked>보인 횟수</th><th scope="col" className="th th-num">24시간 안에 실행</th><th scope="col" className="th th-num !pr-5">보고 지나침</th></tr></thead>

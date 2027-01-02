@@ -157,10 +157,29 @@ export const EmptyBrokenPage = (a: ArtProps) => (
   </Art>
 );
 
+/** 측정 · 시험 대기 — 시료 자리에 불이 켜진 계측 스탠드 */
+export const EmptyLabBench = (a: ArtProps) => (
+  <Art label="시료 측정을 기다리는 계측대" {...a}>
+    <R x="30" y="84" width="100" height="14" rx="4" />
+    <P d="M50 84V30h44v14" />
+    <C cx="94" cy="76" r="16" stroke={DIM} />
+    <Light x={94} y={76} />
+  </Art>
+);
+
+/** 부품 · BOM 대기 — 첫 칸에 불이 켜진 부품 정리함 */
+export const EmptyBomTray = (a: ArtProps) => (
+  <Art label="첫 부품을 기다리는 정리함" {...a}>
+    <R x="30" y="30" width="100" height="64" rx="6" />
+    <P d="M30 62h100M63 30v64M97 30v64" stroke={DIM} />
+    <Light x={46} y={46} />
+  </Art>
+);
+
 const FALLBACK = {
   track: EmptyTrackRail, flow: EmptyFlowNodes, artifacts: EmptyArtifacts, team: EmptyTeamActivity, schedule: EmptySchedule,
   done: EmptyNoSuggestions, ai: EmptyAiDisconnected, locked: EmptyNoPermission, offline: EmptyOffline, search: EmptySearchResult,
-  pending: EmptyPending, broken: EmptyBrokenPage,
+  pending: EmptyPending, broken: EmptyBrokenPage, lab: EmptyLabBench, bom: EmptyBomTray,
 } as const;
 export type EmptyArtKind = keyof typeof FALLBACK;
 
@@ -168,6 +187,7 @@ const descriptions: Record<EmptyArtKind, string> = {
   track: "빈 광학 레일", flow: "연결 전 노드", artifacts: "빈 서류 트레이", team: "빈 회의석",
   schedule: "탁상 달력", done: "완료 표시", ai: "광섬유 커넥터", locked: "잠긴 상자",
   offline: "분리된 전원선", search: "돋보기", pending: "시료 트레이", broken: "금이 간 슬라이드",
+  lab: "빈 계측 실험대", bom: "빈 부품 정리함",
 };
 
 function studioArt(kind: EmptyArtKind) {

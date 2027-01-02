@@ -1,8 +1,8 @@
 {
   "bundle": "rdax-tactile-assets-v1",
   "theme": "Optical Bench (Light-Only, Cool Slate H250)",
-  "total_assets": 29,
-  "total_kb": 166.11,
+  "total_assets": 20,
+  "total_kb": 140.97,
   "assets": [
     {
       "path": "textures/tex_anodized_slate.webp",
@@ -48,102 +48,6 @@
       "kb": 6.89,
       "quality": 78,
       "tileable": true
-    },
-    {
-      "path": "auth-optical-bench-light.webp",
-      "category": "artwork",
-      "w": 960,
-      "h": 1200,
-      "kb": 16.12,
-      "quality": 84
-    },
-    {
-      "path": "ui/panel_studio_hero_9slice.webp",
-      "category": "ui",
-      "w": 512,
-      "h": 512,
-      "kb": 2.18,
-      "quality": 88,
-      "slice_px": 48,
-      "border_width_px": 24,
-      "radius_px": 16
-    },
-    {
-      "path": "ui/panel_card_bench_9slice.webp",
-      "category": "ui",
-      "w": 384,
-      "h": 384,
-      "kb": 1.59,
-      "quality": 88,
-      "slice_px": 36,
-      "border_width_px": 18,
-      "radius_px": 12
-    },
-    {
-      "path": "ui/btn_primary_rest.webp",
-      "category": "ui",
-      "w": 256,
-      "h": 96,
-      "kb": 0.9,
-      "quality": 88,
-      "slice_px": 24,
-      "border_width_px": 12,
-      "radius_px": 8
-    },
-    {
-      "path": "ui/btn_primary_hover.webp",
-      "category": "ui",
-      "w": 256,
-      "h": 96,
-      "kb": 0.92,
-      "quality": 88,
-      "slice_px": 24,
-      "border_width_px": 12,
-      "radius_px": 8
-    },
-    {
-      "path": "ui/btn_primary_press.webp",
-      "category": "ui",
-      "w": 256,
-      "h": 96,
-      "kb": 0.92,
-      "quality": 88,
-      "slice_px": 24,
-      "border_width_px": 12,
-      "radius_px": 8
-    },
-    {
-      "path": "ui/btn_secondary_rest.webp",
-      "category": "ui",
-      "w": 256,
-      "h": 96,
-      "kb": 0.87,
-      "quality": 88,
-      "slice_px": 24,
-      "border_width_px": 12,
-      "radius_px": 8
-    },
-    {
-      "path": "ui/btn_secondary_hover.webp",
-      "category": "ui",
-      "w": 256,
-      "h": 96,
-      "kb": 0.89,
-      "quality": 88,
-      "slice_px": 24,
-      "border_width_px": 12,
-      "radius_px": 8
-    },
-    {
-      "path": "ui/btn_secondary_press.webp",
-      "category": "ui",
-      "w": 256,
-      "h": 96,
-      "kb": 0.77,
-      "quality": 88,
-      "slice_px": 24,
-      "border_width_px": 12,
-      "radius_px": 8
     },
     {
       "path": "ui/seg_track_sunken_9slice.webp",

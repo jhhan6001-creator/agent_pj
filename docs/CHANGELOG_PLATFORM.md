@@ -1,5 +1,16 @@
 # RD-AX Platform 변경 이력
 
+## 4.78.0 · Antigravity (Gemini) · 광학 실험대 3D 스튜디오 에셋 18종 제작 · 빈 화면 전수 연결 · FW 타이밍 도해 · Connect 밝은 설치 배너
+
+Engine 4.23.0 · Connect 0.16.0 유지. Blender 5.3 Cycles GPU(OptiX) 투명 알파(1px 무테두리, ADR 061 · ADR 063 · ADR 050) 규격 준수.
+
+- **공학 · 구매 스팟 3D 일러스트 6종(`rdax-beauty-med-v1/spots/`)**: 기존 불투명 2D 스팟 2종(`cad_housing_fit`, `clinical_prism_research`)을 투명 알파 Blender 3D로 교체하고, 신규 공학·구매 탭 4곳(`fw_gdlink_probe` 보드 기록, `lab_scope_fixture` 시험 대조, `part_reel_ledger` 팀 부품 대장, `bom_erp_procurement` 구매 품의)에 `StudioSpotCard`를 연결했다.
+- **완료 결과물 3D 아이콘 4종(`ai-fx-v1/result_{lab,bom,flash,image}.webp`)**: 백그라운드 작업함과 코파일럿 완료 알림에서 계측·시험, 부품·구매, HEX·보드 기록, 시각 에셋 결과를 공용 상자 대신 전용 3D 아이콘으로 표시한다.
+- **빈 화면(`Empty`) 17곳 전수 연결 + 신규 2종(`empty_lab`, `empty_bom`)**: 그림 없이 글자만 나오던 `<Empty>` 17곳을 모두 도메인에 맞는 3D 스튜디오 일러스트(선화 폴백 포함)에 연결했다.
+- **연결 · 안전 · 타이밍 도해 3종**: 내 AI 연결(`GuideConnect`)을 3D 광학 페어링 브리지(`guide_pc_connect.webp`)로 업그레이드하고, 보드 기록 안전 점검 도해(`guide_gdlink_safety.webp` — SWD 연결 · 출력 부하 분리) 및 펌웨어 만들기 조건표의 실시간 예상 타이밍 파형(`FwTimingPreview.tsx`, RD-AX 5.0 24.5절)을 추가했다.
+- **뷰티 · 의료기기 과제 프리셋 4종 확장**: 구강/은사 전도성 음파 브러시(`oral_sonic_brush`), 마이크로니들 RF 인젝터(`microneedle_injector`), 플라즈마 쿼츠 팁(`plasma_ozone_tip`), 웨어러블 넥·두피 아크(`wearable_neck_mask`)를 더해 총 10종 프리셋 자동 매칭을 지원한다.
+- **Connect 설치 배너 밝은 테마 통일 및 주간보고 샘플 양식**: Windows 설치 마법사 배너(`installer-side-164x314`, `installer-header-150x57` PNG/BMP)를 `#F5F8FA` 밝은 실험대 테마로 갱신하고, 주간보고 취합 화면에서 바로 내려받을 수 있는 기본 샘플 양식(`weekly_sample_template.pptx`)을 추가했으며, 더 쓰이지 않던 구형 전술 UI 이미지 9개를 정리했다.
+
 ## 4.77.0 · Claude Code · 계정 · 자료 경계: 같은 PC 에서 계정을 바꾸면 앞 사람의 흔적을 지우고 첫 화면부터 연다
 
 Engine 4.23.0 · Connect 0.16.0 유지. [ADR 078](adr/078-account-data-boundary.md). 새 라이브러리 없음. RD-AX 5.0 통합설계안 작업 단위 01.

@@ -14,6 +14,7 @@ import RunDialog from "./lab/RunDialog";
 import LoadState from "./LoadState";
 import { PersonTag } from "./People";
 import { Empty, Word } from "./ui";
+import StudioSpotCard from "./StudioSpotCard";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type Editing = { plan?: LabPlan; from?: LabPlan } | null;
@@ -147,7 +148,10 @@ export default function LabPanel({ projectId, tick, toast }: { projectId: string
         <div className="sec-h"><h2>시험 대조</h2><span className="sec-n num">{home.plans.length}</span>
           {home.access.edit && <div className="sec-acts"><button type="button" className={home.plans.length ? "btn-ghost" : "btn-primary"} onClick={() => setEditing({})}><Plus className="h-4 w-4" strokeWidth={1.75} />측정 설계 열기</button></div>}</div>
         {err && <p role="alert" className="rig-err">{err}</p>}
-        {!home.plans.length ? <Empty compact title="아직 측정 설계가 없습니다">시험 번호, 측정 채널, 허용 범위를 정하고 승인한 뒤 계측 파일을 넣으면 시료마다 통과 · 실패 · 미판정으로 나눕니다.</Empty>
+        {!home.plans.length ? <>
+          <StudioSpotCard spot="labScopeFixture" />
+          <Empty art="lab" compact title="아직 측정 설계가 없습니다">시험 번호, 측정 채널, 허용 범위를 정하고 승인한 뒤 계측 파일을 넣으면 시료마다 통과 · 실패 · 미판정으로 나눕니다.</Empty>
+        </>
           : <p className="sec-note lab-pad">시료마다 마지막 결과를 보입니다. 기준 단위와 시간 단위를 대조하고, 원본 파일은 올린 그대로 보관합니다.</p>}
       </section>
       {home.plans.map((p) => <PlanCard key={p.id} projectId={projectId} home={home} p={p} busy={busy} onRun={() => setRunning(p)} onEdit={() => setEditing({ plan: p })}

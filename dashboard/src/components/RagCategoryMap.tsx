@@ -106,7 +106,7 @@ export default function RagCategoryMap({ tick, projects, toast, extra }: {
       {sel && stats && (
         <Card className="archive" title={<>{stats.tier_labels[sel.tier]} · {stats.categories[sel.category] ?? sel.category} {docs && <span className="sec-n num">{docs.length}</span>}</>}
           right={<CloseButton label="문서 목록 닫기" className="-mr-2" onClick={() => { setSel(null); setOpenId(""); }} />}>
-          {!docs ? <LoadState what="문서 목록을" lost={shelf.lost} retry={shelf.load} cols={[16, 4]} /> : docs.length === 0 ? <Empty compact>이 분류에는 문서가 없습니다.</Empty> : (
+          {!docs ? <LoadState what="문서 목록을" lost={shelf.lost} retry={shelf.load} cols={[16, 4]} /> : docs.length === 0 ? <Empty art="artifacts" compact>이 분류에는 문서가 없습니다.</Empty> : (
             <div className="archive-body">
               <ul className="shelf min-w-0">
                 {docs.map((d) => (
@@ -150,7 +150,7 @@ function Chunks({ doc, editable, toast }: { doc: RagCatalogDoc; editable: boolea
     catch (e: any) { toast(e.message, "err"); return false; }
   };
   if (!chunks) return <LoadState what="문서 조각을" lost={lost} retry={load} cols={[12]} />;
-  if (!chunks.length) return <Empty compact>읽을 조각이 없습니다.</Empty>;
+  if (!chunks.length) return <Empty art="search" compact>읽을 조각이 없습니다.</Empty>;
   return (
     <ul className="divide-y divide-line px-5 max-md:px-4">
       {chunks.map((c) => {

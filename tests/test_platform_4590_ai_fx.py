@@ -31,7 +31,7 @@ import * as f from './dashboard/src/components/fx/fxClips.ts';
 const names = [...Object.keys(f.FX_CLIPS), ...Object.keys(f.FX_STILLS)];
 console.log(JSON.stringify(names.map((n) => [f.srcOf(n), f.sizeOf(n), f.clipOf(n)?.n ?? 1])));""")
     files = {p.name for p in ASSETS.glob("*.webp")}
-    assert {src.rsplit("/", 1)[1] for src, _, _ in out} == files and len(files) == 35
+    assert {src.rsplit("/", 1)[1] for src, _, _ in out} == files and len(files) == 39
     for src, (w, h), n in out:
         assert src.startswith("/assets/ai-fx-v1/")
         with Image.open(ASSETS / src.rsplit("/", 1)[1]) as im:
@@ -79,10 +79,10 @@ console.log(JSON.stringify([f([r('answer', 5)]), f([r('error', 5)]), f([r('gate'
 def test_result_pictures():
     out = run_ts("""
 import { artOfFiles, artOfKind } from './dashboard/src/components/fx/fxClips.ts';
-console.log(JSON.stringify([['research', 'report', 'ppt', 'plan', 'command', 'urgent', null].map(artOfKind),
-  [['a.pptx'], ['a.kicad_sch', 'a.pdf'], ['main.c'], ['case.STL'], ['보고서.docx'], ['a.zip'], []].map(artOfFiles)]));""")
-    assert out[0] == ["result_research", "result_report", "result_ppt", "result_plan", "result_other", "result_other", "result_other"]
-    assert out[1] == ["result_ppt", "result_circuit", "result_firmware", "result_housing", "result_report", "result_other", None]
+console.log(JSON.stringify([['research', 'report', 'ppt', 'plan', 'lab', 'bom', 'flash', 'image', 'command', 'urgent', null].map(artOfKind),
+  [['a.pptx'], ['a.kicad_sch', 'a.pdf'], ['main.c'], ['fw.hex'], ['case.STL'], ['meas.csv'], ['thumb.webp'], ['보고서.docx'], ['a.zip'], []].map(artOfFiles)]));""")
+    assert out[0] == ["result_research", "result_report", "result_ppt", "result_plan", "result_lab", "result_bom", "result_flash", "result_image", "result_other", "result_other", "result_other"]
+    assert out[1] == ["result_ppt", "result_circuit", "result_firmware", "result_flash", "result_housing", "result_lab", "result_image", "result_report", "result_other", None]
 
 
 def test_office_shows_only_what_just_changed():

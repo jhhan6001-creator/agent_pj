@@ -114,7 +114,14 @@ export default function WeeklyCollectPanel({ toast }: { toast: Toast }) {
             <div><dt>올린 때</dt><dd>{fmtTime(tpl.uploaded_at)} · 지문 <code>{tpl.sha256}</code></dd></div>
             <div><dt>자리</dt><dd>{tpl.mode === "textbox" ? "「실 적」 · 「계 획」 글상자" : tpl.mode === "table" ? "과제 · 실적 · 계획 표" : "찾지 못함"} · {tpl.slides}쪽</dd></div>
           </dl>
-        ) : <p className="px-5 py-3 text-sm text-fg-muted max-md:px-4">등록한 양식이 없습니다. Slack App Home의 [양식 올리기]로 쓰던 주간보고 PPT를 올려 주세요.</p>}
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 max-md:px-4">
+            <p className="text-sm text-fg-muted">등록한 양식이 없습니다. Slack App Home의 [양식 올리기]로 쓰던 주간보고 PPT를 올려 주세요.</p>
+            <a className="btn-ghost" href="/assets/templates/weekly_sample_template.pptx" download="선행연구팀_주간업무보고_샘플양식.pptx">
+              <IconDownload className="h-4 w-4" />기본 샘플 양식 받기
+            </a>
+          </div>
+        )}
         {setup.issues.length > 0 && <ul className="weekly-issues border-t border-line">{setup.issues.map((i) => <li key={i.key}><Word tone="warn" shape="warn">확인</Word> {i.text}</li>)}</ul>}
         {setup.map && (
           <ul className="roster border-t border-line" style={{ "--cols": "minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 8.5rem" } as CSSProperties}>

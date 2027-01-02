@@ -11,6 +11,7 @@ import { driftText, holdCount, incomingText, JOB_KO, lineState, money, netText, 
 import LoadState from "./LoadState";
 import { SheetDialog, useSheet } from "./SheetDialog";
 import { Empty, Word } from "./ui";
+import StudioSpotCard from "./StudioSpotCard";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const today = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
@@ -232,7 +233,7 @@ function CaseView({ projectId, home, full, ec, busy, act, onEdit, onTable, onEco
             <button type="button" className="btn-quiet" onClick={onEdit}>건 고치기</button></div>}</div>
         <p className="sec-note pur-pad">{r.stock_as_of ? `재고 조회 ${r.stock_as_of.replace("T", " ").slice(0, 16)}${c.data.stock?.source ? ` · ${c.data.stock.source}` : ""}` : "재고를 아직 넣지 않았습니다."}
           {!r.bom_current && " · 지금 승인 기준판과 다른 판본입니다."}{r.two_cases && " · 입고가 불확실해 지연되는 경우로 셉니다."}</p>
-        {!r.lines.length ? <Empty compact title="BOM 줄이 없습니다">승인 기준판에 품번이 있는 부품이 없거나, 직접 올린 BOM 이 비었습니다.</Empty>
+        {!r.lines.length ? <Empty art="bom" compact title="BOM 줄이 없습니다">승인 기준판에 품번이 있는 부품이 없거나, 직접 올린 BOM 이 비었습니다.</Empty>
           : <div className="m-table-wrap"><table className="rig-table pur-table"><caption className="sr-only">BOM · 재고 · 입고 · 견적 대조</caption>
             <thead><tr><th className="th">품목</th><th className="th">ERP 품목</th><th className="th num">총소요 − 가용 − 확정 입고</th><th className="th num">구매 제안</th><th className="th num">공급가액</th><th className="th">상태</th></tr></thead>
             <tbody>{r.lines.map((ln) => <LineRow key={ln.key} ln={ln} canChoose={edit && !locked} onChoose={(code) => choose(ln.key, code)} />)}</tbody></table></div>}
@@ -312,7 +313,10 @@ export default function PurchasePanel({ projectId, tick, toast }: { projectId: s
         <p className="sec-note pur-pad">{ec?.configured ? `이카운트 ${ec.mode_label} 연결 · 조회는 바로, 구매 입력은 ${ec.write ? "검수 뒤 승인하면 등록" : "관리자가 등록을 켜기 전까지 꺼짐"}`
           : `이카운트 연결 설정이 없습니다${ec?.missing.length ? `(${ec.missing.join(", ")})` : ""}. 표 파일로 대조하고 품의 초안만 만듭니다.`}
           {ec?.last_error && ` · 최근 오류: ${ec.last_error}`}</p>
-        {!home.cases.length ? <Empty compact title="아직 구매 건이 없습니다">보드를 고르고 제작 대수를 적으면, 승인 BOM 에서 창고 재고와 입고 예정을 빼고 부족한 부품만 품의 초안으로 만듭니다.</Empty>
+        {!home.cases.length ? <>
+          <StudioSpotCard spot="bomErpProcurement" />
+          <Empty art="bom" compact title="아직 구매 건이 없습니다">보드를 고르고 제작 대수를 적으면, 승인 BOM 에서 창고 재고와 입고 예정을 빼고 부족한 부품만 품의 초안으로 만듭니다.</Empty>
+        </>
           : home.cases.length > 1 && <div className="pur-cases" role="tablist" aria-label="구매 건">{home.cases.map((x) => <button key={x.id} type="button" role="tab" aria-selected={x.id === pick}
             className={x.id === pick ? "btn-ghost" : "btn-quiet"} onClick={() => { setPick(x.id); setFull(null); }}>{x.title || `${x.board} ${x.builds}대분`}{x.external_no && ` · ERP ${x.external_no}`}</button>)}</div>}
       </section>

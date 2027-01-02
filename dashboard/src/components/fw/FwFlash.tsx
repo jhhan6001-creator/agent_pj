@@ -11,6 +11,8 @@ import { LoadFail } from "../LoadState";
 import { Fold } from "../motion";
 import { PersonTag } from "../People";
 import { Dots, Word } from "../ui";
+import { GuideGdlinkSafety } from "../GuideArt";
+import StudioSpotCard from "../StudioSpotCard";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
@@ -75,6 +77,16 @@ export default function FwFlash({ projectId, board, mcu, tick, toast }: { projec
       {home.enabled && !home.engine && supported && <p className="rig-care"><Word tone="warn" shape="warn" wrap>서버에 기록 엔진이 없습니다</Word><span>관리자 「공학 툴체인」에서 OpenOCD를 설치하면 허용된 PC가 받아 씁니다.</span></p>}
       {reg?.basis && !sameLabel(reg.basis, reg.rev) && <p className="rig-care"><Word tone="warn" shape="warn" wrap>{`지금 과제 기준은 ${reg.basis}입니다`}</Word><span>연결할 기판에 인쇄된 판본을 확인하세요.</span></p>}
       {!home.enabled && supported && <p className="rig-care"><Word tone="warn" shape="warn">기록 기능이 꺼져 있습니다</Word><span>HEX 등록과 내려받기는 그대로 쓸 수 있습니다.</span></p>}
+      {!hexes.length && !jobs.length && <StudioSpotCard spot="fwGdlinkProbe" />}
+      {supported && (hexes.length > 0 || moving) && (
+        <div className="mx-5 my-2 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-canvas px-4 py-2.5 max-md:mx-4">
+          <GuideGdlinkSafety size={136} />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-xs font-semibold text-fg-strong">기록 전 보드 안전 확인</p>
+            <p className="break-keep text-xs text-fg-muted">GD-Link SWD 4핀과 기판 실크 판본을 맞추고, 히터 · 전극 · 모터 같은 출력 부하는 분리한 상태에서 기록하세요.</p>
+          </div>
+        </div>
+      )}
       {hexes.length > 0 && <ul className="flash-list" aria-label="기록용 HEX">
         {hexes.map((h) => <HexRow key={h.id} h={h} lead={lead} busy={busy} url={api.flashHexUrl(projectId, h.id)} stale={h.rev !== reg?.rev}
           onDecide={(ok, note) => act(() => api.decideFlashHex(projectId, h.id, ok, note), ok ? "이 HEX를 승인했습니다." : "승인을 거뒀습니다.")}>

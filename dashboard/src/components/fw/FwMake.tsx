@@ -13,6 +13,7 @@ import { Disclosure } from "../motion";
 import { PersonTag } from "../People";
 import { Word } from "../ui";
 import { RunTrail } from "./FwResult";
+import FwTimingPreview from "./FwTimingPreview";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const EMPTY: FwSpec = { debounce_ms: 30, rules: [] };
@@ -131,6 +132,7 @@ export default function FwMake({ projectId, board, tick, toast }: { projectId: s
           <label><span className="label">보드 묶음 (시작 파일 · 클록)</span><select className="input" value={template} onChange={(e) => setTemplate(e.target.value)}>
             <option value="">없음 · 참고용 결과</option>{usable.map((t) => <option key={t.id} value={t.id}>{`${t.revision} · ${t.startup === "vendor" ? "제조사 시작 파일" : "시작 파일 없음"}`}</option>)}</select></label>
         </div>
+        {spec.rules[0] && <FwTimingPreview rule={spec.rules[0]} debounceMs={spec.debounce_ms} actionLabel={home.actions[spec.rules[0].action]} />}
         {questions.length > 0 && <ul className="fw-asks fw-make-pad" aria-label="정할 칸">{questions.map((q) => (
           <li key={`${q.rule}:${q.field}`}><p>{knit(q.ask)}</p>{q.choices.length > 0 && <div className="fw-make-row">{q.choices.map((c) => <button key={c.value} type="button" className="btn-ghost" onClick={() => answer(q.rule, q.field, c.value)}>{c.label}</button>)}</div>}</li>
         ))}</ul>}

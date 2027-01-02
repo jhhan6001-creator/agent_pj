@@ -81,12 +81,17 @@ def test_room_falls_back_to_line_art():
 
 def test_studio_pictures_have_clean_edges():
     """옛 그림은 그림자가 가장자리에서 잘려 흰 화면에 회색 사각형이 보였다."""
-    files = sorted([*(STUDIO / "presets").glob("*.webp"), *(STUDIO / "empty").glob("*.webp")])
-    assert len(files) == 18
+    files = sorted([
+        *(STUDIO / "presets").glob("*.webp"),
+        *(STUDIO / "empty").glob("*.webp"),
+        *(STUDIO / "spots").glob("*.webp"),
+        *(STUDIO / "guides").glob("*.webp"),
+    ])
+    assert len(files) == 32
     for f in files:
         with Image.open(f) as im:
             a, (w, h) = im.getchannel("A"), im.size
         assert max(a.crop(b).getextrema()[1] for b in ((0, 0, w, 1), (0, h - 1, w, h), (0, 0, 1, h), (w - 1, 0, w, h))) == 0, f.name
         assert a.getextrema()[1] == 255, f.name
     # 이름이 같아 브라우저가 옛 그림을 쓰지 않도록 주소에 판을 붙인다
-    assert read("lib/beautyMedAssets.ts").count(".webp${STUDIO_REV}`") == 6 and "empty_${kind}.webp${STUDIO_REV}`" in read("components/EmptyArt.tsx")
+    assert read("lib/beautyMedAssets.ts").count(".webp${STUDIO_REV}`") == 18 and "empty_${kind}.webp${STUDIO_REV}`" in read("components/EmptyArt.tsx")

@@ -15,7 +15,7 @@ import LoadState, { NotFresh } from "../components/LoadState";
 import { Empty, PageHeader } from "../components/ui";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
 import { flashHighlight } from "../lib/copilotBus";
-import { BEAUTY_MED_SPOTS } from "../lib/beautyMedAssets";
+import StudioSpotCard from "../components/StudioSpotCard";
 import { EVIDENCE_GROUPS, evidenceGroup, evidenceRows, groupEvidence, replaced } from "../lib/evidence";
 import { useFlip } from "../lib/flip";
 
@@ -123,15 +123,7 @@ function EvidenceTab({ projects, tick, onOpen, toast }: {
         </div>
       </div>
       </>}
-      {blank && (
-        <div className="studio-spot-card" aria-hidden="true">
-          <div className="studio-spot-media"><img src={BEAUTY_MED_SPOTS.clinicalPrismResearch.url} alt="" loading="lazy" decoding="async" draggable={false} /></div>
-          <div className="min-w-0 space-y-1">
-            <p className="text-t4 font-semibold text-fg-strong">{BEAUTY_MED_SPOTS.clinicalPrismResearch.title}</p>
-            <p className="break-keep text-t4-sub text-fg-muted">{BEAUTY_MED_SPOTS.clinicalPrismResearch.caption}</p>
-          </div>
-        </div>
-      )}
+      {blank && <StudioSpotCard spot="clinicalPrismResearch" />}
       {!items ? <LoadState what="근거를" lost={lost} retry={load} rows={6} cols={[2, 20, 6, 10]} />
         : narrowed && !rows.length && !old.length ? (
           <Empty art="search" title="조건에 맞는 근거가 없습니다" action={<button type="button" className="btn-ghost" onClick={clear}>조건 지우기</button>}>

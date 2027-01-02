@@ -1,5 +1,14 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.78.0 · 광학 실험대 3D 에셋 18종 · 빈 화면 전수 연결 · FW 타이밍 도해 · Connect 밝은 배너 · Antigravity (Gemini) · 0cac75a(#164) 위 · feat/platform-4780-studio-assets
+
+Blender 5.3.1 Cycles(OptiX GPU) 스튜디오 리그로 4.63~4.76 신규 공학·구매·연결 영역의 시각 에셋 공백을 일괄 해소하고 전 화면 연결을 마쳤다(ADR 050 · 061 · 063 준수, 모든 투명 WebP 1px 테두리 알파=0).
+- `rdax-beauty-med-v1` (`v3.0.0`, 34종): 스팟 6종(`cad_housing_fit`, `clinical_prism_research` 3D 투명 교체 + `fw_gdlink_probe`, `lab_scope_fixture`, `part_reel_ledger`, `bom_erp_procurement`), 과제 프리셋 4종 추가(`oral_sonic_brush`, `microneedle_injector`, `plasma_ozone_tip`, `wearable_neck_mask` — 총 10종), 빈 화면 2종 추가(`empty_lab`, `empty_bom` — 총 14종, `art` 없던 `<Empty>` 17곳 전수 배정), 안내 도해 2종(`guide_pc_connect`, `guide_gdlink_safety`).
+- `ai-fx-v1` (39종): `result_{lab,bom,flash,image}.webp` 4종 추가 및 `fxClips.ts` / `bgJobs.ts` 매핑 확장.
+- `FwTimingPreview.tsx` (`FwMake` 조건표 흔들림 인정 · 누름 시간 · 출력 유지 파형 실시간 도해), `weekly_sample_template.pptx` (주간보고 취합 기본 샘플 양식 다운로드 연결), `assets/brand/connect/installer-{side-164x314,header-150x57}.{png,bmp}` 밝은 테마 갱신, `rdax-tactile-assets-v1` 미사용 레거시 WebP 9개 정리.
+
+자동: `test_platform_4310_beauty_med_optical.py`, `test_platform_4590_ai_fx.py`, `test_platform_4610_office_room.py`, `test_light_pr3_foundation.py`, `test_platform_4440_weekly_deck.py`, `test_platform_4770_account_scope.py`, `npm run build`, `lint:design --strict`, `lint:impeccable -- --strict`.
+
 ## 구버전 PR 점검 · Codex · 8d49a54 기준
 
 PR #13의 병목 필터는 현행 API에 있다. 진단기는 운영 HTML에서 루트가 약 6KB 뒤에 있어 읽기 범위를 조정했다. PR #61에서 동일 버전의 다른 빌드를 배포 성공으로 오인하지 않도록 커밋 대조를 가져왔다. 기존 운영 배포 정책과 설치된 런처 설정은 그대로다. PR #87·#90의 계획·시안은 현재 트리와 일치한다. #32·#34의 구형 구독 클라이언트는 가져오지 않았다. 진단과 배포 판정 시험 2건을 추가했다.

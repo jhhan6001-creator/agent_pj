@@ -24,7 +24,9 @@ export const FX_STILLS = {
   ax_core: [192, 192], ax_core_wait: [192, 192], my_ai: [192, 128], my_ai_wait: [192, 128], my_ai_fail: [192, 128], prism: [192, 128], lens: [192, 192], gate: [192, 192],
   fx_error_still: [64, 64], fx_wait: [64, 64],
   result_research: [256, 256], result_report: [256, 256], result_ppt: [256, 256], result_plan: [256, 256],
-  result_circuit: [256, 256], result_firmware: [256, 256], result_housing: [256, 256], result_other: [256, 256],
+  result_circuit: [256, 256], result_firmware: [256, 256], result_housing: [256, 256],
+  result_lab: [256, 256], result_bom: [256, 256], result_flash: [256, 256], result_image: [256, 256],
+  result_other: [256, 256],
 } as const satisfies Record<string, readonly [number, number]>;
 export type FxStill = keyof typeof FX_STILLS;
 export type FxName = FxClip | FxStill;
@@ -72,12 +74,46 @@ export function endOfRun(events: readonly { type: string; project_id?: string; k
 }
 
 /** 결과물 그림. 모르는 종류는 공용 상자다 */
-const KIND_ART: Record<string, FxStill> = { research: "result_research", report: "result_report", ppt: "result_ppt", plan: "result_plan" };
+const KIND_ART: Record<string, FxStill> = {
+  research: "result_research",
+  report: "result_report",
+  ppt: "result_ppt",
+  plan: "result_plan",
+  circuit: "result_circuit",
+  hw: "result_circuit",
+  pcb: "result_circuit",
+  firmware: "result_firmware",
+  fw: "result_firmware",
+  fw_make: "result_firmware",
+  flash: "result_flash",
+  board_flash: "result_flash",
+  housing: "result_housing",
+  cad: "result_housing",
+  design: "result_housing",
+  lab: "result_lab",
+  sim: "result_lab",
+  test: "result_lab",
+  bom: "result_bom",
+  parts: "result_bom",
+  part: "result_bom",
+  procure: "result_bom",
+  purchase: "result_bom",
+  image: "result_image",
+  thumb: "result_image",
+  photo: "result_image",
+};
 export const artOfKind = (kind?: string | null): FxStill => KIND_ART[kind ?? ""] ?? "result_other";
 /** 결과에 딸린 파일로 종류를 안다. 파일이 없으면 그림을 붙이지 않는다(글로 온 답은 결과물이 아니다) */
 const EXT_ART: [RegExp, FxStill][] = [
-  [/\.pptx?$/i, "result_ppt"], [/\.(kicad_sch|kicad_pcb|sch|brd|net)$/i, "result_circuit"], [/\.(c|h|cpp|hpp|ino|hex|bin|elf)$/i, "result_firmware"],
-  [/\.(stl|step|stp|3mf|dxf|glb)$/i, "result_housing"], [/\.(docx?|hwpx?|pdf|md)$/i, "result_report"],
+  [/\.pptx?$/i, "result_ppt"],
+  [/\.(kicad_sch|kicad_pcb|sch|brd|net)$/i, "result_circuit"],
+  [/\.(hex|bin|elf)$/i, "result_flash"],
+  [/\.(c|h|cpp|hpp|ino)$/i, "result_firmware"],
+  [/\.(stl|step|stp|3mf|dxf|glb)$/i, "result_housing"],
+  [/_lab_setup\.xlsx$|\.(csv|tsv)$/i, "result_lab"],
+  [/bom.*\.(xlsx?|csv)$/i, "result_bom"],
+  [/\.(png|webp|jpe?g|svg)$/i, "result_image"],
+  [/\.(docx?|hwpx?|pdf|md|xlsx?)$/i, "result_report"],
 ];
 export function artOfFiles(files: readonly string[]): FxStill | null {
   if (!files.length) return null;

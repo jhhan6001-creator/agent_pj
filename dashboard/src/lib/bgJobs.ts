@@ -45,5 +45,9 @@ export function useBgJobs(): BackgroundJob[] {
 }
 
 export const JOB_KIND_LABEL: Record<string, string> = {
-  research: "조사", report: "보고서", ppt: "PPT", plan: "계획", command: "AI 지시", urgent: "긴급업무", other: "AI 작업",
+  research: "조사", report: "보고서", ppt: "PPT", plan: "계획",
+  circuit: "회로 설계", hw: "회로 설계", firmware: "펌웨어", fw: "펌웨어", flash: "보드 기록",
+  housing: "기구 설계", cad: "기구 설계", lab: "시험 대조", sim: "시뮬레이션",
+  bom: "부품 · 구매", parts: "부품 대장", procure: "구매 품의", image: "시각 자료",
+  command: "AI 지시", urgent: "긴급업무", other: "AI 작업",
 };
