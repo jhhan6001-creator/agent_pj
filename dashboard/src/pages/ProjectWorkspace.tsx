@@ -15,6 +15,7 @@ import { BriefView, EvidenceTable, GradeCounts, TrackStepper } from "../componen
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
 import CardBoundary from "../components/CardBoundary";
 import BaselinePanel from "../components/BaselinePanel";
+import ProposalPanel from "../components/ProposalPanel";
 import LabPanel from "../components/LabPanel";
 import AiObservePanel from "../components/AiObservePanel";
 import PurchasePanel from "../components/PurchasePanel";
@@ -55,8 +56,8 @@ import { ViewersNow, LastEdited } from "../components/ProjectPeople";
 import { useSwipeTabs } from "../hooks/useSwipeTabs";
 import { ThumbButton } from "../components/ProjectThumb";
 
-type Sub = "brief" | "plan" | "spec" | "base" | "ecad" | "design" | "fw" | "lab" | "aio" | "buy" | "files" | "flow" | "history";
-const SUBS: Sub[] = ["brief", "plan", "spec", "base", "ecad", "design", "fw", "lab", "aio", "buy", "files", "flow", "history"];
+type Sub = "brief" | "plan" | "spec" | "base" | "props" | "ecad" | "design" | "fw" | "lab" | "aio" | "buy" | "files" | "flow" | "history";
+const SUBS: Sub[] = ["brief", "plan", "spec", "base", "props", "ecad", "design", "fw", "lab", "aio", "buy", "files", "flow", "history"];
 const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
@@ -189,6 +190,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "files", label: "세부 산출물", show: can("view_artifacts") && (!incubating || !!project?.thread_ts), hint: "결과를 검토하는 곳" },
     { id: "flow", label: "AI 분석 흐름도", show: !incubating },
     { id: "base", label: "과제 기준", show: can("view_artifacts") && !incubating, hint: "팀이 함께 쓰는 판본과 변경 영향을 보는 곳", tool: true },
+    { id: "props", label: "검토할 제안", show: can("view_artifacts") && !incubating, hint: "팀원이 보낸 변경 제안을 검토 · 반영하고 결과를 회신하는 곳", tool: true },
     { id: "ecad", label: "회로", show: can("view_artifacts") && !incubating, tool: true },
     { id: "design", label: "설계함", show: can("view_artifacts") && !incubating, hint: "PCB · 기구 파일을 겹쳐 보는 곳", tool: true },
     { id: "fw", label: "펌웨어 빌드", show: can("view_artifacts") && !incubating, hint: "소스 판본을 검증 빌드하는 곳", tool: true },
@@ -487,6 +489,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} /></CardBoundary>}
       {curSub === "spec" && <CardBoundary name="목표 · 입력자료 · 산출물" k={projectId}><ArtifactStudio projectId={projectId} busy={busy} tick={tick} toast={toast} /></CardBoundary>}
       {curSub === "base" && <CardBoundary name="과제 기준" k={projectId}><BaselinePanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "props" && <CardBoundary name="검토할 제안" k={projectId}><ProposalPanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
       {curSub === "lab" && <CardBoundary name="시험 대조" k={projectId}><LabPanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
       {curSub === "aio" && <CardBoundary name="AI 관측" k={projectId}><AiObservePanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
       {curSub === "buy" && <CardBoundary name="구매 품의" k={projectId}><PurchasePanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}

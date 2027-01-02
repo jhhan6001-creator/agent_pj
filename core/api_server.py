@@ -3073,8 +3073,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_status(app, engine, ctx_of=ctx_of, identity=identity, with_test=_with_test)
     from .me_room_routes import install as install_me_rooms  # Platform 4.83.0: 나의 워크스페이스 개인방 · 갈래 · 기억 (5.0 단위 05, ADR 083)
     install_me_rooms(app, engine, ctx_of=ctx_of, identity=identity, rate_limited=rate_limited)
-    from .lead_routes import install as install_lead  # Platform 4.87.0: 팀장 전용 결정 · 지원 · 근거 화면 (5.0 단위 12, ADR 089)
+    from .lead_routes import install as install_lead  # Platform 4.91.0: 팀장 전용 결정 · 지원 · 근거 화면 (5.0 단위 12, ADR 093)
     install_lead(app, engine, ctx_of=ctx_of, identity=identity, audit=audit)
+    from .proposal_routes import install as install_proposals  # Platform 4.91.0: 검토할 제안 · 반영 · 결과 회신 (5.0 단위 08, ADR 093)
+    install_proposals(app, engine, ctx_of=ctx_of, identity=identity, ensure_visible=ensure_visible, can_view=project_filter,
+                      display_name=lambda pid: project_names().get(pid) or display_name(pid), name_of=who_name,
+                      rate_limited=rate_limited)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
