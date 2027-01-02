@@ -79,7 +79,7 @@ export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) 
   useEffect(() => { void load(); }, [load, tick]);
 
   const { rows, rest } = useMemo(() => studioRows(bundle ?? { artifacts: [], files: [] }), [bundle]);
-  if (!projectId) return <Empty>과제를 선택하세요.</Empty>;
+  if (!projectId) return <Empty art="track">과제를 선택하세요.</Empty>;
 
   const slides = bundle?.slides ?? [];
   const loose = slides.length > 0 && !rows.some((r) => r.art.artifact_type === "ppt"); // 문서 없이 슬라이드만 있는 예전 과제
@@ -446,7 +446,7 @@ function GoalCard({ projectId, diff, lost, tick, toast, onSaved, onOpen, canOpen
       </div>
       <SlackDeliveryBar projectId={projectId} tick={tick + deliveryTick} toast={toast} />
       {edit ? <GoalForm projectId={projectId} charter={c} toast={toast} onClose={() => setEdit(false)} onSaved={(failed) => { if (failed) setDeliveryTick((n) => n + 1); setEdit(false); onSaved(); }} /> : empty ? (
-        <Empty compact title="아직 정한 목표가 없습니다" action={canEdit && <button type="button" className="btn-ghost" onClick={() => setEdit(true)}>목표 정하기</button>}>예산과 기간, 성공 기준을 적어 두면 산출물의 추정값을 여기서 바로 견줍니다.</Empty>
+        <Empty art="track" compact title="아직 정한 목표가 없습니다" action={canEdit && <button type="button" className="btn-ghost" onClick={() => setEdit(true)}>목표 정하기</button>}>예산과 기간, 성공 기준을 적어 두면 산출물의 추정값을 여기서 바로 견줍니다.</Empty>
       ) : (
         <>
           {c.core_hypothesis && <p className="goal-thesis"><span>핵심 가설</span>{tie(c.core_hypothesis)}</p>}

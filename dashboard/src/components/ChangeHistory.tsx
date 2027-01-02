@@ -161,7 +161,7 @@ export function ChangeList({ query, tick = 0, withProject = false, onOpen, onPag
   return (
     <div>
       {error && <p className="pb-3"><NotFresh lost={error} /></p>}
-      {!days.size && <Empty>아직 남은 기록이 없습니다. 이제부터 바뀌는 내용이 누가 바꿨는지와 함께 여기에 남습니다.</Empty>}
+      {!days.size && <Empty art="track">아직 남은 기록이 없습니다. 이제부터 바뀌는 내용이 누가 바꿨는지와 함께 여기에 남습니다.</Empty>}
       {[...days].map(([day, rows]) => (
         <section key={day} aria-label={dayText(day)} className="mb-2">
           <h3 className="pb-3 pt-1 text-t4 font-semibold text-fg-strong">{dayText(day)}</h3>

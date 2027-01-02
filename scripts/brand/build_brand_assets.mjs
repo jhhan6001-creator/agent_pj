@@ -232,19 +232,19 @@ async function connect() {
   }
   for (const size of [48, 96]) write(join(CONNECT, `toast-${size}.png`), await render(img(darkSquare, size, size), size, size, { transparent: true }));
   const side = await render(`
-    <div style="position:absolute;inset:0;padding:28px 18px;display:flex;flex-direction:column;gap:18px">
-      ${img(symbolSvg({}), 64, 64, "margin-left:-6px")}
-      <div style="font-size:19px;font-weight:700;letter-spacing:-0.01em;line-height:1.2">RD-AX<br>Connect</div>
-      <div style="font-size:11px;color:#A1A1AA;line-height:1.5">선행연구팀 개인 PC 연동</div>
-      <div style="margin-top:auto">${img(svgText("easytem-logo-horizontal-mono-white.svg"), 110, 20, "opacity:.55")}</div>
-    </div><div style="position:absolute;left:0;top:0;bottom:0;width:3px;background:${TEAL}"></div>`, 164, 314, { bg: BG_DARK });
+    <div style="position:absolute;inset:0;padding:26px 18px;display:flex;flex-direction:column;gap:14px;background:linear-gradient(180deg,#F5F8FA 0%,#EDF3F7 100%)">
+      ${img(vb(32, 32, axPlate(false)), 52, 52)}
+      <div style="font-size:19px;font-weight:700;letter-spacing:-0.015em;line-height:1.18;color:#111922">RD-AX<br><span style="color:#097C82">Connect</span></div>
+      <div style="font-size:11px;color:#4C5663;line-height:1.5">선행연구팀 개인 PC ·<br>GD-Link 보드 연동</div>
+      <div style="margin-top:auto;padding-top:12px;border-top:1px solid #D2D8DF">${img(svgText("easytem-logo-horizontal-color.svg"), 112, 21)}</div>
+    </div><div style="position:absolute;left:0;top:0;bottom:0;width:3px;background:#0C959C"></div><div style="position:absolute;right:0;top:0;bottom:0;width:1px;background:#D2D8DF"></div>`, 164, 314, { bg: BG });
   write(join(CONNECT, "installer-side-164x314.png"), side);
   write(join(CONNECT, "installer-side-164x314.bmp"), await bmpFromPng(side, 164, 314));
   const header = await render(`
-    <div style="position:absolute;inset:0;display:flex;align-items:center;gap:8px;padding:0 10px">
-      ${img(symbolSvg({}), 40, 40, "margin-left:-4px")}
-      <div style="font-size:13px;font-weight:700;line-height:1.1">RD-AX<br><span style="font-weight:500;color:#A1A1AA">Connect</span></div>
-    </div>`, 150, 57, { bg: BG_DARK });
+    <div style="position:absolute;inset:0;display:flex;align-items:center;gap:9px;padding:0 12px;background:#F5F8FA;border-bottom:1px solid #D2D8DF">
+      ${img(vb(32, 32, axPlate(true)), 34, 34)}
+      <div style="font-size:13px;font-weight:700;line-height:1.15;color:#111922">RD-AX<br><span style="font-weight:600;color:#097C82">Connect</span></div>
+    </div>`, 150, 57, { bg: BG });
   write(join(CONNECT, "installer-header-150x57.png"), header);
   write(join(CONNECT, "installer-header-150x57.bmp"), await bmpFromPng(header, 150, 57));
 }

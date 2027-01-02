@@ -263,7 +263,7 @@ function UsageTab({ projects }: { projects: Project[] }) {
       </Card>
 
       <Card title="일자별 비용" right={<Updated at={at} lost={lost} />}>
-        {series.length === 0 ? <Empty compact>이 기간에 기록된 호출이 없습니다.</Empty> : <>
+        {series.length === 0 ? <Empty art="flow" compact>이 기간에 기록된 호출이 없습니다.</Empty> : <>
           <p className="legend px-5 pt-3 max-md:px-4"><span><i className="key" data-line style={{ backgroundColor: TEAL }} aria-hidden />공용 API</span>
             <span><i className="key" data-line style={{ backgroundColor: PERSONAL }} aria-hidden />개인 구독을 API 값으로 환산</span></p>
           <Reveal className="h-60 px-2 pb-3 pt-2">
@@ -362,7 +362,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
         <RunButton armed={armed === "bench"} running={running === "bench"} onClick={start("bench")}>벤치마크 실행</RunButton>
         <RunButton armed={armed === "rec"} running={running === "rec"} onClick={start("rec")}>개선 사이클 실행</RunButton>
       </> : <span className="text-xs font-normal text-fg-muted">실행은 기준 관리 권한이 필요합니다</span>}>
-        {!latest ? <Empty compact>아직 측정한 기록이 없습니다. 한 번 실행하면 엔진 버전을 올릴 때마다 견줄 기준 점수가 생깁니다.</Empty> : <>
+        {!latest ? <Empty art="lab" compact>아직 측정한 기록이 없습니다. 한 번 실행하면 엔진 버전을 올릴 때마다 견줄 기준 점수가 생깁니다.</Empty> : <>
           <div className="cells" style={{ "--col": "17rem" } as CSSProperties}>
             <section>
               <CellHead right={fmtAgo(latest.timestamp)}>최근 점수</CellHead>

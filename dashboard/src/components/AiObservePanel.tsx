@@ -116,7 +116,7 @@ export default function AiObservePanel({ projectId, tick, toast }: { projectId: 
       </section>
 
       {home.cases.length === 0
-        ? <section className="card"><Empty compact title="아직 비교 실행이 없습니다">같은 질문을 두 번 이상 실행하면 답변 · 처리 시간 · 호출 수를 나란히 봅니다.</Empty></section>
+        ? <section className="card"><Empty art="flow" compact title="아직 비교 실행이 없습니다">같은 질문을 두 번 이상 실행하면 답변 · 처리 시간 · 호출 수를 나란히 봅니다.</Empty></section>
         : home.cases.map((c) => <CaseCard key={c.fp} c={c} home={home} busy={busy} onAgain={() => void run(c.input_text, c.label)} onJudge={(r, v) => void judge(r, v)} />)}
 
       {home.routes.length > 0 && <section className="card" aria-label="처리 경로별 요약">

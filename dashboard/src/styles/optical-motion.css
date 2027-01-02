@@ -595,14 +595,12 @@ html[data-hidden] .step[data-state="now"] > .step-n::after {
 .studio-spot-media {
   overflow: hidden;
   border-radius: var(--radius-control);
-  border: 1px solid rgb(var(--c-line-strong));
-  background-color: rgb(var(--c-surface));
   aspect-ratio: 16 / 9;
 }
 .studio-spot-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 @media (prefers-reduced-motion: reduce) {

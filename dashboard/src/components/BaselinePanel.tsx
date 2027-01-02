@@ -177,7 +177,7 @@ export default function BaselinePanel({ projectId, tick, toast }: { projectId: s
         <div className="sec-h"><h2>기준 항목</h2><span className="sec-n num">{c.items.length}</span>
           {edit && <div className="sec-acts"><button type="button" className="btn-ghost" onClick={() => setLinking(true)}>회로 자료 읽기</button>
             <button type="button" className={c.items.length ? "btn-ghost" : "btn-primary"} onClick={() => setShown({})}><Plus className="h-4 w-4" strokeWidth={1.75} />항목 넣기</button></div>}</div>
-        {!c.items.length ? <Empty compact title="아직 항목이 없습니다">부품 위치, 핀, 동작 조건처럼 다른 사람이 기준으로 삼을 값부터 넣습니다. 부품표와 네트리스트가 있으면 「회로 자료 읽기」로 한꺼번에 넣습니다.</Empty>
+        {!c.items.length ? <Empty art="bom" compact title="아직 항목이 없습니다">부품 위치, 핀, 동작 조건처럼 다른 사람이 기준으로 삼을 값부터 넣습니다. 부품표와 네트리스트가 있으면 「회로 자료 읽기」로 한꺼번에 넣습니다.</Empty>
           : <div className="m-table-wrap"><table className="m-cards m-pack rig-table"><caption className="sr-only">{c.baseline.board_rev} {c.baseline.name}의 항목</caption>
             <thead><tr>{["항목", "값과 파일", "검증", "다시 확인할 때"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
             <tbody>{c.items.map((i, n) => { const v = verifiedState(i.verified); return (

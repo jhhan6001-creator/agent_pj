@@ -19,6 +19,7 @@ import PartForm from "./parts/PartForm";
 import { Assumptions, PickCells, ROLE_ORDER, RoleTable, VoltPlot } from "./parts/PartResult";
 import { PersonTag } from "./People";
 import { Word } from "./ui";
+import StudioSpotCard from "./StudioSpotCard";
 
 type Form = Record<string, string>;
 const read = (raw: string): Form => { try { return JSON.parse(raw) as Form; } catch { return {}; } };
@@ -87,6 +88,7 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
             {!!lib.no_source && <span><Word tone="warn" shape="warn">출처 없음 {lib.no_source.toLocaleString("ko-KR")}행</Word></span>}
             {!!lib.gaps && <span><Word tone="warn" shape="warn">자료 필요 {lib.gaps.toLocaleString("ko-KR")}행</Word></span>}
             {lib.uploaded_by && <PersonTag email={lib.uploaded_by} />}{lib.uploaded_at && <span className="num">{fmtNear(lib.uploaded_at)}</span>}</>}</div></div></div>}
+        {!res && !open && <StudioSpotCard spot="partReelLedger" />}
         <div className="rig-body">
           <div className="rig-main">
             <PartForm form={form} onChange={(f) => setRaw(JSON.stringify(f))} onRun={() => void run()} busy={busy} primary={(!res || stale) && !open} action={res ? "다시 추천받기" : "부품 추천받기"}
