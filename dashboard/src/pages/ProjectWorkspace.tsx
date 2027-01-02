@@ -71,6 +71,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [evs, setEvs] = useState<Evidence[] | null>(null);
   const [lost, setLost] = useState<{ flow?: string; brief?: string; plan?: string; ev?: string }>({}); // 읽지 못한 부분과 그 이유
   const [designView, setDesignView] = useState("");
+  const [planarView, setPlanarView] = useState("");
   // 3.0.0: 코파일럿이 「이 과제 ○○ 탭 열어줘」로 연 경우 그 탭으로 시작한다
   useEffect(() => {
     const jump = () => {
@@ -79,6 +80,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       if (id && /^[a-zA-Z0-9_-]+$/.test(id)) { setSub("plan"); flashHighlight("collab-" + id); }
       const view = q.get("design"); // 4.22.0: 설계함 공유 보기
       if (view && /^[a-zA-Z0-9_-]+$/.test(view)) { setSub("design"); setDesignView(view); }
+      const pl = q.get("planar"); // 4.92.0: 평면 검토 기록 공유 주소(5.0 단위 13)
+      if (pl && /^[a-zA-Z0-9_-]+$/.test(pl)) { setSub("base"); setPlanarView(pl); }
     };
     jump();
     window.addEventListener("hashchange", jump);
@@ -488,7 +491,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "plan" && <CardBoundary name="과제 계획" k={projectId}><PlanReviewBoard projectId={projectId} data={planRes} lost={lost.plan} reload={load} onData={setPlanRes} toast={toast}
         onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} /></CardBoundary>}
       {curSub === "spec" && <CardBoundary name="목표 · 입력자료 · 산출물" k={projectId}><ArtifactStudio projectId={projectId} busy={busy} tick={tick} toast={toast} /></CardBoundary>}
-      {curSub === "base" && <CardBoundary name="과제 기준" k={projectId}><BaselinePanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "base" && <CardBoundary name="과제 기준" k={projectId}><BaselinePanel key={projectId} projectId={projectId} tick={tick} toast={toast} planarId={planarView} /></CardBoundary>}
       {curSub === "props" && <CardBoundary name="검토할 제안" k={projectId}><ProposalPanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
       {curSub === "lab" && <CardBoundary name="시험 대조" k={projectId}><LabPanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
       {curSub === "aio" && <CardBoundary name="AI 관측" k={projectId}><AiObservePanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}

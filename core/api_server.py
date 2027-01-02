@@ -2185,6 +2185,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                       design=app.state.design_box, firmware=firmware_store,
                       keep_draft=lambda r, pid, kind, tid, mine, drop=False, **kw: (
                           engine.drafts.drop_target(edit_owner(r), pid, kind, tid) if drop else keep_draft(r, pid, kind, tid, mine, **kw)))
+    from .planar_routes import install as install_planar  # Platform 4.92.0: 차이 행 → 평면 검토 위치 → 재검사 (5.0 단위 13)
+    install_planar(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit,
+                   hidden=lambda r, pid: set() if ctx_of(r).can("view_lead_only_artifacts") else lead_only_ids(pid), accept_once=accept_once,
+                   lead_only=lead_only_ids)
 
     def toolchain_admin(request: Request) -> UserContext:
         ctx = ctx_of(request)
