@@ -118,6 +118,30 @@ MAX_ATTACH_BYTES = 15 * 1024 * 1024  # 메일 첨부 한 건 상한 (초과 파�
 ATTACH_LINE_RE = re.compile(r"세부 자료\(\d+건\)를 함께 첨부드립니다\.")
 
 
+SEND_STALE_SECONDS = 10 * 60  # 「보내는 중」으로 이만큼 멈춰 있으면 결과를 모르는 발송으로 본다
+SEND_STATUS_LABELS = {"draft": "초안", "saved_imap": "임시보관함 저장", "sending": "보내는 중", "sent": "보냄", "failed": "보내지 못함",
+                      "unknown": "발송 결과 미확인"}
+# SMTP 서버가 분명히 거절한 오류: 접수되지 않았으므로 다시 보내도 중복이 아니다
+_REJECTED = (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError, smtplib.SMTPNotSupportedError,
+             smtplib.SMTPHeloError)
+
+
+class MailResultUnknown(ValueError):
+    """4.21.0 (COL-01): 앞선 발송의 결과를 모른다. 보낸편지함에서도 찾지 못했으면 사람이 확인한 뒤에만 다시 보낸다."""
+
+    def __init__(self, message: str, *, checked_sent: bool):
+        super().__init__(message)
+        self.checked_sent = checked_sent
+
+
+class MailInactiveRecipients(ValueError):
+    """4.21.0 (COL-01): 비활성으로 바뀐 팀원 주소가 있다. 전송 직전에 한 번 더 확인받는다."""
+
+    def __init__(self, message: str, *, addresses: list[str]):
+        super().__init__(message)
+        self.addresses = addresses
+
+
 class MailAttachmentError(ValueError):
     """Platform 1.21: 확인 화면의 첨부 목록과 실제 발송 목록이 다르면 발송하지 않는다."""
 
@@ -154,9 +178,12 @@ def _build_mime(
     subject: str,
     body_text: str,
     attachments: Optional[list[Path]] = None,
+    message_id: str = "",
 ) -> email.message.EmailMessage:
     msg = email.message.EmailMessage()
     msg["From"] = from_addr
+    if message_id:  # 4.21.0: 다시 보내도 같은 식별값. 받는 쪽과 보낸편지함에서 같은 메일로 찾는다
+        msg["Message-ID"] = message_id
     if to_addrs:
         msg["To"] = ", ".join(to_addrs)
     if cc_addrs:
@@ -383,6 +410,11 @@ class MailService:
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_contacts_uniq ON mail_contacts(user_email, contact_email);
             """)
+            d_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(mail_drafts)")}
+            # 4.21.0 (COL-01): 발송마다 같은 메시지 식별값 · 발송을 맡은 시각(결과를 못 받았을 때 보낸편지함과 대조)
+            for name in ("message_id", "send_started_at"):
+                if name not in d_cols:
+                    self._conn.execute(f"ALTER TABLE mail_drafts ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
             u_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(user_mail_accounts)")}
             if "signature_text" not in u_cols:
                 self._conn.execute("ALTER TABLE user_mail_accounts ADD COLUMN signature_text TEXT NOT NULL DEFAULT ''")
@@ -840,6 +872,7 @@ class MailService:
         collected = self._collected_files(row)
         # 1.21: 「수집 N · 선택 M · 전송 가능 K」 — 미리보기 목록 = 발송 목록 = 본문 건수
         return {**row, "attachments": checked, "collected_files": collected,
+                "status_label": SEND_STATUS_LABELS.get(row.get("status") or "", row.get("status") or ""),
                 "attachment_summary": {
                     "collected": len(collected) if collected else len(checked),
                     "selected": len(checked),
@@ -1045,6 +1078,8 @@ class MailService:
                               (context_id,))
             if any(r["status"] in ("sent", "sending") for r in rows):
                 raise ValueError("이 회차의 메일은 이미 발송되었습니다. 회신을 기다리는 중입니다.")
+            if any(r["status"] == "unknown" for r in rows):  # 4.21.0: 결과를 모르는 회차에 새 초안을 만들면 두 번 갈 수 있다
+                raise ValueError("이 회차의 메일은 발송 결과를 확인하지 못했습니다. 먼저 그 초안에서 보낸편지함을 확인해 주세요.")
             mine = next((r for r in rows if r["user_email"] == em and r["status"] in ("draft", "saved_imap", "failed")), None)
             now = now_iso()
             if mine and not regenerate:
@@ -1145,14 +1180,47 @@ class MailService:
         )
         return self.get_draft(draft_id, user_email)  # type: ignore[return-value]
 
+    def _find_in_sent(self, acc: dict[str, Any], message_id: str) -> Optional[bool]:
+        """보낸편지함에 이 식별값의 메일이 있는가. 확인하지 못하면 None (있다고도 없다고도 하지 않는다)."""
+        if not message_id:
+            return None
+        try:
+            ctx = ssl.create_default_context()
+            with imaplib.IMAP4_SSL(acc["imap_host"], int(acc["imap_port"]), ssl_context=ctx) as imap:
+                imap.login(acc["mail_email"], acc["password"])
+                folder = _find_imap_folder(imap, want="sent")
+                typ, _ = imap.select(imap_quote(folder), readonly=True)
+                if typ != "OK":
+                    return None
+                typ, data = imap.search(None, "HEADER", "Message-ID", message_id.strip("<>"))
+                if typ != "OK":
+                    return None
+                return bool(data and data[0] and data[0].split())
+        except Exception:  # noqa: BLE001
+            log.debug("보낸편지함 대조 실패", exc_info=True)
+            return None
+
+    def _inactive_members(self, addrs: list[str]) -> list[str]:
+        """받는 사람 중 비활성(퇴사 · 정지 · 휴직 처리)으로 바뀐 등록 팀원의 주소."""
+        off = {(u.get("email") or "").strip().lower() for u in self.engine.ops.list_users() if not u.get("is_active", 1)}
+        return [a for a in (email.utils.parseaddr(x)[1].lower() for x in addrs) if a in off]
+
     def send_draft(self, draft_id: str, user_email: str, *, confirm_send: bool = False,
-                   expected_attachments: Optional[list[str]] = None) -> dict[str, Any]:
-        """사용자가 최종 확인(`confirm_send=True`)한 메일 초안을 SMTP로 발송하고 보낸편지함에 보관한다."""
+                   expected_attachments: Optional[list[str]] = None, resend_unknown: bool = False,
+                   confirm_inactive: bool = False) -> dict[str, Any]:
+        """사용자가 최종 확인(`confirm_send=True`)한 메일 초안을 SMTP로 발송하고 보낸편지함에 보관한다.
+
+        4.21.0 (COL-01): 초안마다 메시지 식별값을 한 번 정해 다시 보낼 때도 쓴다. 서버가 분명히 거절하지 않은 오류(끊김 · 시간 초과)는
+        「발송 결과 미확인」으로 두고, 다음 발송 요청은 먼저 보낸편지함에서 그 식별값을 찾는다. 찾으면 보낸 것으로 적고 다시 보내지 않는다.
+        찾지 못했거나 확인할 수 없으면 사람이 도착하지 않았음을 확인한 뒤(`resend_unknown=True`)에만 다시 보낸다.
+        서버가 접수한 뒤 연결 종료에서 난 오류는 발송 성공으로 둔다."""
         if not confirm_send:
             raise ValueError("외부 오발송 방지를 위해 사용자 확인(confirm_send=true)이 필요합니다.")
         draft = self.get_draft(draft_id, user_email)
         if not draft:
             raise ValueError("메일 초안을 찾을 수 없습니다.")
+        if draft["status"] == "sent":
+            raise ValueError("이미 발송된 메일입니다. 중복 발송을 막기 위해 보내지 않았습니다.")
         # 4.20.0: 주소가 아닌 이름을 조용히 빼고 보내지 않는다. 받는 사람과 참조에 겹친 주소는 한 번만 보낸다
         for label, raw in (("받는 사람", draft["to_addrs"]), ("참조", draft["cc_addrs"])):
             unknown = unresolved_recipients(raw)
@@ -1162,8 +1230,29 @@ class MailService:
         cc_list = _unique_addrs(_parse_addrs(draft["cc_addrs"]), skip=to_list)
         if not to_list:
             raise ValueError("받는 사람(To) 이메일 주소를 1개 이상 입력해 주세요.")
+        inactive = self._inactive_members(to_list + cc_list)
+        if inactive and not confirm_inactive:
+            raise MailInactiveRecipients(f"비활성으로 바뀐 팀원 주소가 있습니다: {', '.join(inactive)}. 그래도 보낼지 확인해 주세요.",
+                                         addresses=inactive)
         att_paths = self.check_attachments(draft, expected_attachments)
         acc = self._load_secret_account(user_email)
+        stale_before = datetime.fromtimestamp(time.time() - SEND_STALE_SECONDS, timezone.utc).isoformat()
+        unclear = draft["status"] == "unknown" or (
+            draft["status"] == "sending" and (draft.get("send_started_at") or draft["updated_at"]) < stale_before)
+        if unclear:
+            found = self._find_in_sent(acc, draft.get("message_id") or "")
+            if found:
+                now = now_iso()
+                self._exec("UPDATE mail_drafts SET status='sent', sent_at=?, error_msg=?, updated_at=? WHERE id=? AND status IN ('unknown', 'sending')",
+                           (now, "보낸편지함에서 앞선 발송을 확인해 다시 보내지 않았습니다.", now, draft_id))
+                out = self.get_draft(draft_id, user_email)
+                out["confirmed_from_sent"] = True  # type: ignore[index]
+                return out  # type: ignore[return-value]
+            if not resend_unknown:
+                raise MailResultUnknown(
+                    "앞선 발송의 결과를 확인하지 못했습니다. " + ("보낸편지함에서 찾지 못했습니다. " if found is False else "보낸편지함을 열지 못했습니다. ")
+                    + "받는 분께 도착했는지 확인한 뒤, 도착하지 않았을 때만 다시 보내 주세요.", checked_sent=found is False)
+        message_id = draft.get("message_id") or email.utils.make_msgid(domain=(acc["mail_email"].rsplit("@", 1)[-1] or None))
         mime = _build_mime(
             from_addr=acc["mail_email"],
             to_addrs=to_list,
@@ -1171,51 +1260,70 @@ class MailService:
             subject=draft["subject"],
             body_text=draft["body_text"],
             attachments=att_paths,
+            message_id=message_id,
         )
         # Platform 4.3.0: 발송 잠금. 동시 클릭 · 재클릭 · 같은 약속 회차의 다른 초안 발송을 원자적으로 막는다
+        # 4.21.0: 결과 미확인 · 멈춘 발송은 사람이 확인한 다시 보내기(resend_unknown)로만 잡는다
+        if resend_unknown:
+            may_take, extra = ("(status NOT IN ('sending', 'sent') OR (status='sending' AND "
+                               "(CASE WHEN send_started_at <> '' THEN send_started_at ELSE updated_at END) < ?))"), (stale_before,)
+        else:
+            may_take, extra = "status NOT IN ('sending', 'sent', 'unknown')", ()
+        started = now_iso()
         claimed = self._exec(
-            "UPDATE mail_drafts SET status='sending', updated_at=? WHERE id=? AND status NOT IN ('sending', 'sent') "
-            "AND NOT (context_type='commitment' AND context_id != '' AND EXISTS (SELECT 1 FROM mail_drafts o "
+            "UPDATE mail_drafts SET status='sending', message_id=?, send_started_at=?, updated_at=? WHERE id=? AND " + may_take
+            + " AND NOT (context_type='commitment' AND context_id != '' AND EXISTS (SELECT 1 FROM mail_drafts o "
             "WHERE o.context_type='commitment' AND o.context_id=mail_drafts.context_id AND o.id != mail_drafts.id "
-            "AND o.status IN ('sending', 'sent')))",
-            (now_iso(), draft_id))
+            "AND o.status IN ('sending', 'sent', 'unknown')))",  # 결과 미확인 회차도 다른 초안으로 다시 보내지 않는다
+            (message_id, started, started, draft_id) + extra)
         if claimed != 1:
             raise ValueError("이미 발송 중이거나 발송된 메일입니다. 중복 발송을 막기 위해 보내지 않았습니다.")
         ctx = ssl.create_default_context()
         port = int(acc["smtp_port"])
+        accepted = False
+        stage = "connect"
         try:
             if port == 465:
                 with smtplib.SMTP_SSL(acc["smtp_host"], port, timeout=20, context=ctx) as smtp:
                     smtp.login(acc["mail_email"], acc["password"])
+                    stage = "data"
                     smtp.send_message(mime, from_addr=acc["mail_email"], to_addrs=to_list + cc_list)
+                    accepted = True
             else:
                 with smtplib.SMTP(acc["smtp_host"], port, timeout=20) as smtp:
                     smtp.ehlo()
                     smtp.starttls(context=ctx)
                     smtp.login(acc["mail_email"], acc["password"])
+                    stage = "data"
                     smtp.send_message(mime, from_addr=acc["mail_email"], to_addrs=to_list + cc_list)
-            # 보낸편지함(Sent) 사본 저장 시도 (실패해도 발송 성공은 유지)
-            try:
-                with imaplib.IMAP4_SSL(acc["imap_host"], int(acc["imap_port"]), ssl_context=ctx) as imap:
-                    imap.login(acc["mail_email"], acc["password"])
-                    sent_folder = _find_imap_folder(imap, want="sent")
-                    imap.append(imap_quote(sent_folder), r"(\Seen)", imaplib.Time2Internaldate(time.time()), mime.as_bytes())
-            except Exception:  # noqa: BLE001
-                log.debug("보낸편지함 IMAP 사본 저장 생략", exc_info=True)
-            now = now_iso()
-            self._exec(
-                "UPDATE mail_drafts SET status='sent', sent_at=?, error_msg='', updated_at=? WHERE id=?",
-                (now, now, draft_id),
-            )
-            try:  # 실제로 보낸 사람이 다음 추천의 「최근」이 된다. 기록에 실패해도 발송 성공은 유지
-                for name, addr in email.utils.getaddresses(to_list + cc_list):
-                    self._upsert_contact(user_email, addr, name, source="sent", inc=1)
-            except Exception:  # noqa: BLE001
-                log.debug("보낸 연락처 기록 생략", exc_info=True)
-            return self.get_draft(draft_id, user_email)  # type: ignore[return-value]
+                    accepted = True
         except Exception as exc:  # noqa: BLE001
-            self._exec(
-                "UPDATE mail_drafts SET status='failed', error_msg=?, updated_at=? WHERE id=?",
-                (str(exc)[:300], now_iso(), draft_id),
-            )
-            raise ValueError(f"메일 발송 실패: {exc}") from exc
+            if not accepted:
+                # 접속 · 로그인 단계나 서버가 분명히 거절한 오류는 보내지 않은 것이다. 본문을 넘기다 끊긴 것은 결과를 모른다
+                state = "failed" if stage == "connect" or isinstance(exc, _REJECTED) else "unknown"
+                self._exec("UPDATE mail_drafts SET status=?, error_msg=?, updated_at=? WHERE id=?",
+                           (state, str(exc)[:300], now_iso(), draft_id))
+                if state == "unknown":
+                    raise MailResultUnknown(f"메일을 넘기는 중 연결이 끊겨 발송 결과를 확인하지 못했습니다({exc}). 다시 누르면 먼저 보낸편지함을 확인합니다.",
+                                            checked_sent=False) from exc
+                raise ValueError(f"메일 발송 실패: {exc}") from exc
+            log.debug("메일 접수 뒤 연결 종료 오류(발송은 성공)", exc_info=True)
+        # 보낸편지함(Sent) 사본 저장 시도 (실패해도 발송 성공은 유지)
+        try:
+            with imaplib.IMAP4_SSL(acc["imap_host"], int(acc["imap_port"]), ssl_context=ctx) as imap:
+                imap.login(acc["mail_email"], acc["password"])
+                sent_folder = _find_imap_folder(imap, want="sent")
+                imap.append(imap_quote(sent_folder), r"(\Seen)", imaplib.Time2Internaldate(time.time()), mime.as_bytes())
+        except Exception:  # noqa: BLE001
+            log.debug("보낸편지함 IMAP 사본 저장 생략", exc_info=True)
+        now = now_iso()
+        self._exec(
+            "UPDATE mail_drafts SET status='sent', sent_at=?, error_msg='', updated_at=? WHERE id=?",
+            (now, now, draft_id),
+        )
+        try:  # 실제로 보낸 사람이 다음 추천의 「최근」이 된다. 기록에 실패해도 발송 성공은 유지
+            for name, addr in email.utils.getaddresses(to_list + cc_list):
+                self._upsert_contact(user_email, addr, name, source="sent", inc=1)
+        except Exception:  # noqa: BLE001
+            log.debug("보낸 연락처 기록 생략", exc_info=True)
+        return self.get_draft(draft_id, user_email)  # type: ignore[return-value]

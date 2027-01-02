@@ -257,7 +257,7 @@ def test_stale_screen_gets_conflict_instead_of_overwriting(client):
     col = new_collab(client)
     assert respond(client, PARK, col["id"], action="accept", expected_version=col["version"]).status_code == 200
     r = respond(client, LEAD, col["id"], action="cancel", expected_version=col["version"])
-    assert r.status_code == 409 and "다른 사람이 먼저" in r.json()["detail"]
+    assert r.status_code == 409 and "다른 사람이 먼저" in r.json()["detail"]["message"]  # 4.21.0: 지금 상태 · 늦게 온 조작을 함께 준다
     assert client.engine.collab.get_collab(col["id"])["status"] == "accepted"
 
 

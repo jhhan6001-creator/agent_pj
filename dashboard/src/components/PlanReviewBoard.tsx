@@ -534,12 +534,17 @@ function Collabs({ projectId, tick, canEdit, people, me, isLead, isPm, toast }: 
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [v, setV] = useState({ assignee_email: "", title: "", due_date: "", description: "" });
+  // 4.73.0 (COL-01): 응답을 못 받아 다시 눌러도 같은 내용이면 같은 번호 → 서버가 한 건만 만든다
+  const attempt = useRef({ key: "", id: "" });
   const send = async () => {
+    const key = JSON.stringify(v);
+    if (attempt.current.key !== key) attempt.current = { key, id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}` };
     setBusy(true);
     try {
-      await api.createCollab(projectId, { ...v, title: v.title.trim(), description: v.description.trim() });
+      const r = await api.createCollab(projectId, { ...v, title: v.title.trim(), description: v.description.trim(), request_id: attempt.current.id });
+      attempt.current = { key: "", id: "" };
       setV({ assignee_email: v.assignee_email, title: "", due_date: "", description: "" }); setOpen(false);
-      toast("협조 요청을 보냈습니다. 받은 사람에게 알림이 갔습니다.", "ok");
+      toast(r.repeated ? "앞서 보낸 협조 요청이 이미 저장되어 있습니다. 새로 만들지 않았습니다." : "협조 요청을 보냈습니다. 받은 사람에게 알림이 갔습니다.", "ok");
       void load();
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
   };

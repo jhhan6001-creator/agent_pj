@@ -19,6 +19,7 @@ import { tie } from "../lib/text";
 import ActionButton from "./ActionButton";
 import { StageAsk, TurnAsk, UnitsAsk } from "./design/DesignAsk";
 import DesignUpload from "./design/DesignUpload";
+import FixAsk from "./design/FixAsk";
 import FitList from "./design/FitList";
 import PlaneStage, { type PlaneHandle, type Pt, type Spot, type View } from "./design/PlaneStage";
 import { IconAlign, IconDownload, IconShare, IconUpload } from "./icons/AxIcons";
@@ -54,6 +55,7 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
   const [pin, setPin] = useState<Pt | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [fixing, setFixing] = useState(false); // 4.73.0: 담당자에게 보완 요청 (이 두 판본 · 이 자리)
   const stage = useRef<PlaneHandle>(null);
   const stageBox = useRef<HTMLDivElement>(null);
   const say = useRef<HTMLTextAreaElement>(null);
@@ -245,7 +247,13 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
                 <div className="design-acts">
                   <button type="button" className={sure && res.verdict !== "fail" ? "btn-primary" : "btn-ghost"} disabled={!ready} onClick={() => void review("checked")}>검토 확인</button>
                   <button type="button" className={sure && res.verdict === "fail" ? "btn-primary" : "btn-ghost"} disabled={!ready} onClick={() => void review("needs_change")}>수정 필요</button>
+                  {(can("edit_project_plans") || can("approve_gates")) && !fixing && <button type="button" className="btn-quiet" disabled={!ready} onClick={() => setFixing(true)}>담당자에게 보완 요청</button>}
                 </div>
+                <Fold open={fixing && ready} lazy>
+                  <FixAsk key={detail!.pair.id} projectId={projectId} pairId={detail!.pair.id} toast={toast} onClose={() => setFixing(false)}
+                    where={[`PCB ${pcb!.revision}`, `하우징 ${mech!.revision}`, items.find((i) => spotKey(i) === picked)?.title].filter(Boolean).join(" · ")}
+                    view={() => { const v = stage.current?.view(), it = items.find((i) => spotKey(i) === picked); return { ...(v && { center: [v.cx, v.cy] as [number, number], zoom: v.zoom }), item_id: it?.id }; }} />
+                </Fold>
               </section>
             </aside>}
             {detail && plan && <Talk key={detail.pair.id} ref={say} detail={detail} ready={ready} picked={picked} pin={pin} onUnpin={() => setPin(null)} onOpen={openComment} open={openNote}
