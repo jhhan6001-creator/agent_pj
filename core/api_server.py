@@ -5658,6 +5658,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(503, "메일 서비스가 초기화되지 않았습니다.")
         return engine.mail
 
+    from .mail_scope import MailScopeError
+    from .mail_scope_routes import install as install_mail_scope  # Platform 4.96.0: 공유 사본 메일 · 공개 범위 확인 (5.0 단위 19, ADR 098)
+    mail_scope_api = install_mail_scope(app, engine, ctx_of=ctx_of, identity=identity, project_filter=project_filter, rbac=rbac,
+                                        require_mail=_require_mail)
+
     @app.get("/api/me/mail/account")
     async def get_my_mail_account(request: Request) -> dict[str, Any]:
         ctx = ctx_of(request)
@@ -6261,6 +6266,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(403, "비활성화된 계정입니다.")
         if str(body.get("context_type") or "") == "commitment":
             return await _generate_commitment_draft(ctx, body, request)
+        if str(body.get("context_type") or "") == "share_snapshot":  # 4.96.0 (단위 19): 공유 사본 → 메일 초안
+            d = await asyncio.to_thread(mail_scope_api.from_share, ctx, body)
+            sc = d.get("scope") or {}
+            audit(request, "공유 사본 메일 초안", sc.get("project_id", ""), f"{sc.get('source', '')} · 재사용 {bool(d.get('reused'))}")
+            return d
         draft = _require_mail().generate_draft(
             identity(ctx),
             context_type=str(body.get("context_type") or "general"),
@@ -6348,6 +6358,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 _require_mail().send_draft, draft_id, identity(ctx), confirm_send=bool(body.get("confirm_send")),
                 expected_attachments=[str(x) for x in expected] if expected is not None else None,
                 resend_unknown=body.get("resend_unknown") is True, confirm_inactive=body.get("confirm_inactive") is True,
+                scope_check=mail_scope_api.checker(ctx), scope_ack=str(body.get("scope_ack") or ""),
             )
             audit(request, "메일 발송 확인" if res.get("confirmed_from_sent") else "메일 발송", "",
                   f"{res['to_addrs'][:40]} · {res['subject'][:40]} · 첨부 {len(res['attachments'])}건")
@@ -6356,6 +6367,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(409, {"message": str(exc), "code": "send_unknown", "checked_sent": exc.checked_sent}) from exc
         except MailInactiveRecipients as exc:
             raise HTTPException(409, {"message": str(exc), "code": "inactive_recipients", "addresses": exc.addresses}) from exc
+        except MailScopeError as exc:  # 4.96.0 (단위 19): 공개 범위 밖 받는 사람 · 철회한 사본은 확인표와 함께 멈춘다
+            raise HTTPException(409, {"message": str(exc), "code": exc.code, "check": exc.check}) from exc
         except MailAttachmentError as exc:
             # 1.21: 확인 화면 첨부 = 실제 발송 첨부가 아니면 보내지 않는다
             raise HTTPException(409, {"message": str(exc), "blocked": exc.blocked, "sendable": exc.sendable}) from exc

@@ -126,8 +126,8 @@ function EcountDialog({ projectId, full, onClose, onDone }: { projectId: string;
   };
   return (
     <SheetDialog sheet={sheet} title="이카운트 구매 입력" kicker={pv ? `${pv.mode} · ${pv.menu}` : "미리보기"} width={720} locked={busy}
-      note={!pv ? "" : !pv.write ? "관리자가 서버 설정에서 등록을 켜야 보낼 수 있습니다" : !pv.can_register ? "등록 권한이 있는 사람이 보냅니다" : "검수한 수량으로 보냅니다"}
-      footer={<button type="button" className="btn-primary" disabled={busy || !pv || !pv.write || !pv.can_register} onClick={() => void send()}>{busy ? "보내는 중" : "보낼 내용 확인"}</button>}>
+      note={!pv ? "" : pv.codes?.needed && !pv.codes.confirmed ? "「구매 코드 확인」을 마친 뒤 보낼 수 있습니다" : !pv.write ? "관리자가 서버 설정에서 등록을 켜야 보낼 수 있습니다" : !pv.can_register ? "등록 권한이 있는 사람이 보냅니다" : "검수한 수량으로 보냅니다"}
+      footer={<button type="button" className="btn-primary" disabled={busy || !pv || !pv.write || !pv.can_register || (!!pv.codes?.needed && !pv.codes.confirmed)} onClick={() => void send()}>{busy ? "보내는 중" : "보낼 내용 확인"}</button>}>
       {err && <p role="alert" className="rig-err">{err}</p>}
       <div className="rig-form pur-form"><label><span className="label">입고 일자</span><input className="input" type="date" value={ioDate} onChange={(e) => setIoDate(e.target.value)} /></label></div>
       {pv && <section className="base-part"><div className="m-table-wrap"><table className="rig-table"><caption className="sr-only">보낼 행</caption>
@@ -186,6 +186,26 @@ function LineRow({ ln, canChoose, onChoose }: { ln: PurchaseLine; canChoose: boo
       <td className="td num" data-label="공급가액">{ln.suggest ? money(ln.supply) : ""}<small>{ln.unit_price ? `단가 ${money(ln.unit_price)} · 직전 대비 ${prevText(ln)}` : ""}</small></td>
       <td className="td" data-label="상태"><Word tone={st.tone}>{st.text}</Word>{ln.holds.map((h) => <small key={h}>{h}</small>)}</td>
     </tr>
+  );
+}
+
+/** 5.0 단위 19: 구매 코드 확인. 품목 · 거래처 · 창고 · 부서 · 비용 코드를 회사 대응표와 한 줄씩 본다. 모두 맞아야 「코드 확인」을 누를 수 있다 */
+function CodesCard({ codes, canConfirm, onConfirm }: { codes: PurchaseFull["result"]["codes"]; canConfirm: boolean; onConfirm: () => void }) {
+  const tone = (s: string) => (s === "ok" ? "accent" : s === "pick" ? "warn" : "danger") as "accent" | "warn" | "danger";
+  return (
+    <section className="card" aria-label="구매 코드 확인">
+      <div className="sec-h"><h2>구매 코드 확인</h2>
+        {codes.confirmed ? <Word tone="accent">확인함 · {fmtNear(codes.confirmed_at)}</Word>
+          : codes.ok ? <Word tone="warn" shape="warn">확인 전</Word> : <Word tone="warn" shape="warn">고칠 코드 {codes.left}줄</Word>}
+        {canConfirm && !codes.confirmed && <div className="sec-acts">
+          <button type="button" className="btn-primary" disabled={!codes.ok} onClick={onConfirm}>코드 확인</button></div>}</div>
+      {codes.stale && !codes.confirmed && <p className="sec-note pur-pad pur-hold">확인한 뒤 코드 · 견적 · 대응표가 바뀌었습니다. 바뀐 줄을 보고 다시 확인해 주세요.</p>}
+      <div className="m-table-wrap"><table className="rig-table"><caption className="sr-only">구매 코드와 회사 대응표 대조</caption>
+        <thead><tr><th className="th">항목</th><th className="th">코드</th><th className="th">대조</th></tr></thead>
+        <tbody>{codes.rows.map((x) => <tr key={`${x.kind}-${x.key}`}><td className="td">{x.label}</td><td className="td mono">{x.value || "비어 있음"}</td>
+          <td className="td"><Word tone={tone(x.status)}>{x.status_label}</Word>{x.note && <small className={x.status === "ok" ? "" : "pur-hold"}> {x.note}</small>}</td></tr>)}</tbody></table></div>
+      <p className="sec-note pur-pad">거래처 · 창고는 「건 고치기」에서 고릅니다. 이카운트 구매 입력은 코드 확인 뒤에 보냅니다.</p>
+    </section>
   );
 }
 
@@ -256,6 +276,7 @@ function CaseView({ projectId, home, full, ec, busy, act, onEdit, onTable, onEco
         {edit && c.draft && !locked && <div className="base-act"><p>이카운트에서 직접 등록했다면 번호를 연결합니다.</p><button type="button" className="btn-ghost" onClick={() => void linkNo()}>ERP 번호 연결</button></div>}
         {locked && <p className="pur-pad"><Word tone="accent">ERP {c.external_no}</Word> <small>{c.external_source === "user" ? "사용자 입력" : "이카운트 응답"} · {fmtNear(c.external_at)}</small></p>}
       </section>
+      {r.codes?.needed && <CodesCard codes={r.codes} canConfirm={edit} onConfirm={() => act(() => api.confirmPurchaseCodes(projectId, c.id, c.version, r.codes.print), "구매 코드를 확인했습니다.")} />}
       <section className="card" aria-label="입고 · 검수">
         <div className="sec-h"><h2>입고 · 검수</h2>
           {edit && <div className="sec-acts"><button type="button" className="btn-quiet" onClick={() => void invoice()}>매입 증빙 적기</button>

@@ -21,11 +21,18 @@ export type PurchaseResult = {
   builds: number; needed_by: string; lines: PurchaseLine[]; money: PurchaseMoney; quote: { id: string; problems: string[]; currency: string } | null;
   quote_compare: { sorted: boolean; order: string[]; differs: string[] }; two_cases: boolean; bom_current: boolean; stock_as_of: string; grade: PurchaseGrade;
   form: { fields: PurchaseField[]; body: string; form_id: string; form_version: string; form_holds: string[]; ready: boolean }; print: string;
+  codes: PurchaseCodes;
 };
+/** 5.0 단위 19: 품의 · 이카운트 양식에 옮길 코드를 회사 대응표와 한 줄씩 대조한 결과. 확인은 지금 줄의 지문(print)에 묶인다 */
+export type PurchaseCodeRow = { kind: "item" | "vendor" | "warehouse" | "cost"; key: string; label: string; value: string;
+  status: "ok" | "pick" | "missing" | "mismatch"; status_label: string; note: string };
+export type PurchaseCodes = { rows: PurchaseCodeRow[]; print: string; ok: boolean; needed: boolean; confirmed: boolean; stale: boolean;
+  confirmed_by: string; confirmed_at: string; left: number };
 export type PurchaseQuote = { id: string; vendor: string; quote_no: string; rev?: string; date: string; currency: string; supply_total: string; tax: string; total: string; file_name?: string };
 export type PurchaseCaseData = {
   title?: string; purpose?: string; builds?: number; needed_by?: string; margins?: Record<string, number>; choose?: Record<string, string>; quote_id?: string;
   form_id?: string; approval_line?: string; vendor_code?: string; warehouse?: string; quotes?: PurchaseQuote[]; bom_source?: string;
+  codes_ok?: { print: string; by: string; at: string };
   stock?: { as_of: string; source?: string; file_name?: string }; receipt_invoice?: { doc_no?: string; date?: string; supply?: string; tax?: string; total?: string; vendor?: string };
 };
 export type PurchaseCase = {
@@ -49,7 +56,8 @@ export type PurchaseHome = {
 export type EcountState = { configured: boolean; missing: string[]; mode: string; mode_label: string; write: boolean; zone: string; key_set: boolean;
   last_ok: string; last_error: string; menus: Record<string, string>; access: { manage: boolean; register: boolean } };
 export type EcountPreview = { menu: string; mode: string; com_code: string; vendor: string; warehouse: string; io_date: string;
-  lines: Record<string, string>[]; received_supply: string; diff: string | null; notes: string[]; attach: string[]; print: string; jobs: PurchaseJob[]; write: boolean; can_register: boolean };
+  lines: Record<string, string>[]; received_supply: string; diff: string | null; notes: string[]; attach: string[]; print: string; jobs: PurchaseJob[]; write: boolean; can_register: boolean;
+  codes?: PurchaseCodes };
 
 const n0 = (x: number) => x.toLocaleString("ko-KR");
 

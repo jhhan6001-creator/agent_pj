@@ -18,7 +18,7 @@ from fastapi import File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
 from .ecount_client import MENU_KO, EcountClient, EcountConfig, EcountError, purchase_lines
-from .erp_purchase import (CASE_TABLES, EDITABLE, GRADE, GRADES, MAP_KINDS, MAX_BYTES, TABLES, ErpConflict, ErpStore, ReadError, bom_from_baseline,
+from .erp_purchase import (_now, CASE_TABLES, EDITABLE, GRADE, GRADES, MAP_KINDS, MAX_BYTES, TABLES, ErpConflict, ErpStore, ReadError, bom_from_baseline,
                            bom_from_rows, case_table, compute, drift, export_csv, export_markdown, export_rows, merge_quote, read_table,
                            receipt_check, receipt_keys, snapshot, validate_map)
 
@@ -233,6 +233,26 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], ensure_v
         changed(project_id)
         return await write(lambda: full(project_id, saved))
 
+    @app.post("/api/projects/{project_id}/purchase/{case_id}/codes")
+    async def purchase_codes(project_id: str, case_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """Engine 4.32.0 (5.0 단위 19): 사람이 본 코드 대조표(print)가 지금과 같고 모든 줄이 대응표와 맞을 때만 「코드 확인」을 남긴다."""
+        seen(request, project_id, "edit_project_plans")
+        c = case_or_404(project_id, case_id)
+        now = await write(lambda: full(project_id, c))
+        codes = now["result"]["codes"]
+        if not codes["needed"]:
+            raise HTTPException(409, "구매할 부품이 없어 확인할 코드가 없습니다.")
+        if not codes["ok"]:
+            raise HTTPException(409, {"message": f"대응표와 맞지 않는 코드 {codes['left']}줄을 먼저 고쳐 주세요.", "code": "codes_left", "rows": codes["rows"]})
+        if str(body.get("print") or "") != codes["print"]:
+            raise HTTPException(409, {"message": "그 사이 코드 · 견적 · 대응표가 바뀌었습니다. 바뀐 줄을 보고 다시 확인해 주세요.", "code": "codes_changed"})
+        mark = {"print": codes["print"], "by": who(request), "at": _now()}
+        saved = await write(lambda: store.update(project_id, case_id, expected_version=int(body.get("expected_version", -1)), by=who(request),
+                                                 changes={"codes_ok": mark}))
+        audit(request, "구매 코드 확인", project_id, saved["title"] or case_id[:8])
+        changed(project_id)
+        return await write(lambda: full(project_id, saved))
+
     @app.post("/api/projects/{project_id}/purchase/{case_id}/external")
     async def purchase_external(project_id: str, case_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
         """사람이 이카운트에서 등록한 뒤 받은 번호를 잇는다(사용자 입력)."""
@@ -366,6 +386,7 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], ensure_v
                 "invoice": inv, "diff": rc["diff"], "notes": rc["notes"], "attach": ["승인 BOM", "견적", f"매입 증빙 {inv.get('doc_no')}"]}
         from .design_ir import semantic_hash
         view["print"] = semantic_hash({"lines": lines, "invoice": inv, "mode": view["mode"], "com": view["com_code"]})[:24]
+        view["codes"] = out["result"]["codes"]  # 5.0 단위 19: 보내기 전에 코드 확인 여부를 같이 보인다
         return view
 
     @app.get("/api/projects/{project_id}/purchase/{case_id}/ecount/purchase")
@@ -390,6 +411,9 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], ensure_v
         view = await write(lambda: purchase_preview(project_id, c, str(body.get("io_date") or _d.today().isoformat())))
         if str(body.get("print") or "") != view["print"]:
             raise HTTPException(409, "보낼 내용이 미리보기와 달라졌습니다. 다시 확인해 주세요.")
+        if view["codes"]["needed"] and not view["codes"]["confirmed"]:  # 5.0 단위 19: 구매 코드 확인 전에는 보내지 않는다
+            raise HTTPException(409, {"message": "구매 코드(품목 · 거래처 · 창고 · 부서 · 비용)를 대응표와 대조해 「코드 확인」을 먼저 해 주세요.",
+                                      "code": "codes_unconfirmed"})
         if not cl().cfg.write:
             raise HTTPException(409, "이카운트 등록이 꺼져 있습니다. 관리자가 서버 설정(ECOUNT_WRITE)을 켜야 합니다.")
         job = await write(lambda: store.job_begin(project_id, case_id, "purchase", request_print=view["print"], by=who(request), mode=cl().cfg.mode))
