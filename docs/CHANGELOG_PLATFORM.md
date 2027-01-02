@@ -1,5 +1,14 @@
 # RD-AX Platform 변경 이력
 
+## 4.80.0 · Claude Code · 공통 과제 현황: 웹 · Slack · AX 가 같은 과제에 같은 미해결 건수를 말한다
+
+Engine 4.23.0 · Connect 0.16.0 유지. [ADR 080](adr/080-project-status-one-query.md). 새 라이브러리 없음. RD-AX 5.0 통합설계안 작업 단위 02.
+
+- 한 과제 현황 주소 `GET /api/projects/{id}/status`: 진행 단계(퍼센트 없음) · 열린 병목과 팀장 개입 · 최근 7일 해소(따로) · 승인 대기 · 다음 일정 · 기준판 ·
+  최신 결과와 최신 승인본 · 마지막 관련 변경 · 조회 시각(KST) · 읽지 못한 영역 · 허용된 행동. 볼 수 없거나 없는 과제는 같은 404 한 문장.
+- 과제 목록 현황 `GET /api/project-status?scope=visible|mine`: 범위 · 건수 · 미해결 병목 합계 · 승인 대기, 주의할 과제 먼저.
+- 웹 과제 목록의 병목 건수, Slack App Home 의 과제 줄(「미해결 병목 N건」), 웹 AX 의 과제 맥락이 같은 집계를 쓴다. 해소된 병목은 세지 않는다.
+- Slack 도 웹과 같은 과제 권한 규칙으로 판정한다(비공개 과제는 권한이 있는 사람만).
 ## 4.79.0 · Claude Code · 요청 번호 · 작업함: 새로 고치거나 두 번 눌러도 작업은 한 건, 서버를 다시 켜도 작업함이 남는다
 
 Engine 4.23.0 · Connect 0.16.0 유지. [ADR 079](adr/079-request-numbers-and-job-refs.md). 새 라이브러리 없음. RD-AX 5.0 통합설계안 작업 단위 04.

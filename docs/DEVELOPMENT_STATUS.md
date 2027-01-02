@@ -1,9 +1,10 @@
 # RD-AX 개발 현황과 인수인계
 
-## Engine 4.25.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · b0fb101(#166) 위 · claude/project-thread-lwpieh
+## Engine 4.25.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · fe8f0dc(#167) 위 · claude/project-thread-lwpieh
 
-공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 082](adr/082-keyless-public-sources.md). Platform 4.79.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
-새 모듈 `core/public_sources.py`, 바꾼 곳 `mcp_servers/web_search_server.py` · `core/mcp_client.py` · `agents/researcher/*` · `core/parts_lookup.py` · `config/holidays_kr.yaml`.
+공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 082](adr/082-keyless-public-sources.md). Platform 4.80.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
+새 모듈 `core/public_sources.py`, 바꾼 곳 `mcp_servers/web_search_server.py` · `core/mcp_client.py` · `agents/researcher/*` · `core/parts_lookup.py` · `config/holidays_kr.yaml` · `adapters/slack_spark.py`.
+Slack 의 문헌 · 특허 검색이 대화 글을 그대로 내보내던 것도 같은 날 사용자 요청으로 고쳤다(짧은 영어 검색어만, 못 만들면 검색 안 함). 시험 `tests/test_engine_4250_slack_queries.py`, 실제 Slack 과 실제 모델은 미검증.
 번호는 병렬 작업(#167, 코파일럿 기억 Engine 4.24.0 · ADR 081)을 피해 Engine 4.25.0 · ADR 082 로 잡았다.
 
 자동: `tests/test_engine_4250_public_sources.py`(합치기 · 철회 제외 · 심사 전 표시 · 나가는 검색어 · 한 곳 장애 · 전부 장애 · 재시도 · PubMed 철회와 DOI · 등급 상한 · FDA 흐름과 장애 ·
@@ -11,9 +12,24 @@ MCP 연결 · 서브에이전트 · 공휴일 누락 검사 · Mouser 미저장)
 실제 확인: 개발 환경에서 이 코드로 PubMed · Crossref · Europe PMC · arXiv 에 일반 검색어를 보내 결과 · 철회 제외(DOI 10.1111/srt.13484 와 그 공지)를 보았다.
 
 미검증: openFDA 실제 응답(개발 환경에서 막힘, 공개된 필드 정의와 합성 응답으로만 시험), 실제 모델이 만드는 검색어의 품질, 실제 과제 보고서, Mouser 키를 쓰는 서버의 조회, 운영 서버.
-범위 밖: 키가 필요한 API(식약처 · KIPRISPlus · 특일 정보 · Digi-Key 대장 연결), 이미 만든 보고서의 등급 재계산, Slack 기술 제안이 대화 글을 PubMed · 특허 검색어로 그대로 보내는 기존 동작,
+범위 밖: 키가 필요한 API(식약처 · KIPRISPlus · 특일 정보 · Digi-Key 대장 연결), 이미 만든 보고서의 등급 재계산, 리서치 계획의 검색어가 비었을 때 지시 앞 80자를 PubMed · 특허 · 웹 검색에 쓰는 기존 동작,
 주말만 세는 영업일 계산(`core/action_policy.py` · `core/handoffs.py` · `core/personal_timing.py`).
 다음 행동: 배포 뒤 과제 하나에서 심층리서치를 돌려 Evidence Matrix 에 doi.org · fda.gov 출처가 붙는지, 「추가 조사 필요」에 FDA 안내가 나오는지 본다. MCP 서버를 따로 켜 둔 PC 는 다시 켜야 새 도구가 보인다.
+
+## Platform 4.80.0 · 공통 과제 현황 조회 · Claude Code · b0fb101(#166) 위 · claude/platform-project-status
+
+RD-AX 5.0 통합설계안 v1.2(주 개발 기준, 단위 02 관련 장은 v1.1 과 같음) 작업 단위 02, 코파일럿 지능 개선안 v1.1 의 「Slack · 모바일 현황」 행 반영. [ADR 080](adr/080-project-status-one-query.md). 단위 04(요청 번호 · 결과 재연결)와 병렬이며 번호는 단위 04(#166) 병합 뒤 다시 매겼다.
+새 모듈 `core/project_status.py`(볼 수 있는 과제 규칙 · 열린 병목 집계 · 한 과제 현황 · 목록 현황 · Slack / AX 표현), `core/status_routes.py`(주소 2개).
+공유 파일은 작게 바꿨다: `core/api_server.py`(`project_filter` 본문 → `can_view_rule`, 목록 병목 집계, 설치 한 줄), `core/copilot.py`(과제 맥락의 병목),
+`adapters/slack_assistant.py`(App Home 과제 줄의 미해결 병목 건수). 화면 소스 변경 없음.
+
+자동: `tests/test_platform_4780_project_status.py`(열린 병목만 · 해소는 따로 · 승인 대기 · 퍼센트 없음 · 변경 번호 · 비공개와 없는 과제 같은 거절 · 조회가 과제를 만들지 않음 · 익명 · 비활성 ·
+계획 단계 · 팀장 전용 산출물 제외 · 한 영역 장애 뒤 나머지 · 목록 범위(visible · mine)와 주의 순서 · 웹 목록 · 현황 주소 · 목록 주소 · Slack 글 · AX 사실의 같은 건수와 해소 뒤 함께 줄어듦 ·
+주소의 404 · 로그인 없음 · 잘못된 범위 · 오래전 해소 · Slack App Home 같은 건수). 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 Slack 워크스페이스의 App Home 표시, 운영 서버 · 실제 과제 자료에서의 응답 시간, 실제 브라우저 화면(화면 소스는 바꾸지 않았다).
+범위 밖: Slack 에서 링크 없이 과제명 · 코드로 찾기와 조회 · 생성 분기(단위 03), 웹 화면의 현황 카드 · 범위 바꾸기 단추(단위 10 · 11), 팀장 브리핑(단위 12).
+다음 행동: 배포 뒤 한 과제의 병목 하나를 해소하고 대시보드 과제 목록 · Slack App Home 의 미해결 건수가 함께 줄어드는지 본다.
 
 ## Platform 4.79.0 · 공통 요청 번호 · 작업-결과 연결표 · Claude Code · 517f327(#165) 위 · claude/platform-04-request-numbers
 
