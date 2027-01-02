@@ -3,7 +3,7 @@
 통합설계안 v1.2 7.2(화면별 역할과 첫 제안 명세)와 통합개발기준 2.3(탭 정의 단일 목록)을 한곳에 둔다.
 열 수 있는 위치 · 표시 이름 · 먼저 읽을 근거 · 허용 행동 · 결과 복귀 위치 · 고를 수 있는 대상 종류를 한 행에 적는다.
 
-- 과제 화면의 탭 13개는 dashboard/src/pages/ProjectWorkspace.tsx 의 subs 와 같은 순서다. 화면 쪽 이름표
+- 과제 화면의 탭 14개는 dashboard/src/pages/ProjectWorkspace.tsx 의 subs 와 같은 순서다. 화면 쪽 이름표
   (dashboard/src/lib/copilotSurfaces.ts)는 이 목록의 사본이며 시험이 두 목록의 일치를 확인한다.
 - 코파일럿의 화면 이동 도구(navigate_to)는 이 목록의 탭만 연다. 권한이 없어 열 수 없는 탭은 도구 후보에서 뺀다.
 - 탭 이동 · 같은 항목 재선택은 모델을 부르지 않는다(27.3). 이 목록은 규칙 판단과 근거 묶음에만 쓴다.
@@ -31,7 +31,7 @@ class Surface:
 
 _VA = "view_artifacts"
 
-# 과제 화면 13영역 — ProjectWorkspace.tsx 의 subs 순서
+# 과제 화면 14영역 — ProjectWorkspace.tsx 의 subs 순서
 PROJECT_SURFACES: tuple[Surface, ...] = (
     Surface("brief", "개요 · 근거", ("선택 문단", "연결 근거", "과제 단계"),
             "대상 사용자가 두 집단입니다. 어떤 조건을 먼저 검증할까요?", "범위 문구의 전후 비교",
@@ -53,6 +53,9 @@ PROJECT_SURFACES: tuple[Surface, ...] = (
     Surface("base", "과제 기준", ("승인판", "작업안", "변경된 속성"),
             "위치 변경이 기구와 조립 도면에 연결됩니다.", "영향 항목",
             ("변경 영향 보기", "승인판 대조"), perm=_VA, idea_ok=False),
+    Surface("props", "검토할 제안", ("받는 곳 · 기준 판", "바꿀 값", "결정 번호", "실제 변경 번호"),
+            "제안한 뒤 같은 칸을 다른 사람이 먼저 고쳤습니다. 세 값을 보고 정해야 합니다.", "세 값 비교와 변경 번호 연결",
+            ("반영 위치 확인", "세 값 비교", "변경 번호 찾기"), perm=_VA, idea_ok=False),
     Surface("ecad", "회로", ("부품", "네트", "요구", "데이터시트"),
             "선택한 대체품은 패키지 확인이 남았습니다.", "부품 비교표",
             ("부품 비교", "정격 확인"), perm=_VA, idea_ok=False),

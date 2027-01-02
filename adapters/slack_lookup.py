@@ -66,7 +66,7 @@ class SlackLookup:
             return True
         rollout = getattr(self.engine, "rollout", None)
         if rollout is not None and not rollout.allowed("slack_lookup", row["email"]):
-            # 4.91.0 (ADR 095, 16.4 표): Slack 현황 답변만 멈춘다. 새 방은 만들지 않고 웹 현황으로 안내한다
+            # 4.93.0 (ADR 095, 16.4 표): Slack 현황 답변만 멈춘다. 새 방은 만들지 않고 웹 현황으로 안내한다
             if not intent.strong:
                 return False
             LOG.info("Slack 조회 분기 place=%s paused", place)

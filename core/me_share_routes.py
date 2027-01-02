@@ -21,7 +21,7 @@ from fastapi.responses import Response
 from . import data_scope as ds
 from .me_assets import USABLE, AssetError
 from .me_rooms import RoomError
-from .me_share import (FIELDS, LEARN, MAX_IMAGES, MAX_TITLE, Draft, ShareError, ShareStore, clean_fields, crop_image, duplicates,
+from .me_share import (DEST_KINDS, FIELDS, LEARN, MAX_IMAGES, MAX_TITLE, Draft, ShareError, ShareStore, clean_fields, crop_image, duplicates,
                        scan, split_sentences, squash, verify_quotes)
 
 log = logging.getLogger(__name__)
@@ -34,6 +34,11 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
 
     store: ShareStore = getattr(engine, "me_share", None) or ShareStore(engine.settings.db_path)
     engine.me_share = store
+    if store.proposals is None:
+        store.proposals = getattr(engine, "proposals", None)  # 단위 08: 과제 목적지는 제안 저장소로 접수한다(ADR 093)
+    rollout = getattr(engine, "rollout", None)
+    if store.project_gate is None and rollout is not None:  # 4.93.0 (단위 14, ADR 095): 과제 목적지는 「과제 반영 제안」 스위치를 따른다
+        store.project_gate = lambda email: rollout.gate("proposals", email)
     rooms = getattr(engine, "me_rooms", None)
     if rooms is not None and store.purge_room not in rooms.purge_hooks:
         rooms.purge_hooks.append(store.purge_room)  # 방 영구 삭제 · 계정 정리 → 본인 전달 기록 · 준비 중 사본만 지운다
@@ -73,7 +78,9 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
         """선택 자료 → 확정할 사본. 발화 · 그림은 본인 방의 것만, 받는 곳은 지금 볼 수 있는 아이디어방만."""
         room_id, turn_id = str(body.get("room_id") or ""), str(body.get("turn_id") or "")
         pid = str(body.get("project_id") or "")
-        if str(body.get("dest_kind") or "idea") != "idea":
+        dest = str(body.get("dest_kind") or "idea")
+        proposals = getattr(engine, "proposals", None)
+        if dest not in DEST_KINDS or (dest == "project" and proposals is None):
             raise ShareError("지금은 아이디어방으로만 보낼 수 있습니다.", 400, "dest_unsupported")
         rooms_store = engine.me_rooms
         try:
@@ -86,14 +93,28 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
         if turn["status"] != "done":
             raise ShareError("끝난 답변에서만 고를 수 있습니다.", 409, "turn_not_done")
         if not pid or not can_view_of(ctx, acct)(pid):
-            raise ShareError("받을 아이디어방을 찾을 수 없거나 볼 권한이 없습니다.", 404, "dest_not_found")
-        if store.idea_stage(pid) not in ("IDEA", "INCUBATING"):
+            raise ShareError("받을 곳을 찾을 수 없거나 볼 권한이 없습니다." if dest == "project" else "받을 아이디어방을 찾을 수 없거나 볼 권한이 없습니다.",
+                             404, "dest_not_found")
+        stage = store.idea_stage(pid)
+        if dest == "idea" and stage not in ("IDEA", "INCUBATING"):
             raise ShareError("정식 과제로 넘어간 곳입니다. 진행 중인 아이디어방을 고르세요.", 409, "not_idea_room")
+        if dest == "project" and stage in ("IDEA", "INCUBATING"):
+            raise ShareError("아직 아이디어방입니다. 아이디어방으로 보내 주세요.", 409, "not_project")
+        target: dict[str, Any] = {}
+        changes: list[dict[str, Any]] = []
+        if dest == "project":
+            from .proposals import ProposalError
+
+            try:  # 반영 위치와 바꿀 값은 서버가 지금 기준판에서 다시 읽는다(화면이 보낸 이전 값은 믿지 않는다)
+                target = proposals._clean_target(pid, body.get("target") or {"kind": "inbox", "label": "검토할 제안(위치 미정)"})
+                changes = proposals._clean_changes(body.get("changes") or [], target)
+            except ProposalError as exc:
+                raise ShareError(str(exc), exc.status, exc.code) from exc
         quotes = verify_quotes(turn["content"], body.get("quotes") or [])
         fields = clean_fields(body.get("fields"), FIELDS)
         learn = clean_fields(body.get("learn"), LEARN, 300)
         title = squash(body.get("title") or "")[:MAX_TITLE] or (quotes[0][:MAX_TITLE] if quotes else "")
-        mode = "attach" if str(body.get("mode") or "new") == "attach" else "new"
+        mode = "attach" if str(body.get("mode") or "new") == "attach" and dest == "idea" else "new"
         parent = None
         if mode == "attach":
             try:
@@ -140,7 +161,7 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
         return Draft(owner=acct, room_id=room_id, turn_id=turn_id, project_id=pid, project_name=name_of(pid), mode=mode,
                      parent_note_id=parent, title=title, fields=fields, quotes=quotes, learn=learn,
                      team_learning=bool(body.get("team_learning")), allow_contacts=bool(body.get("allow_contacts")),
-                     audience=audience, images=crops, image_sizes=sizes, excluded=excluded)
+                     audience=audience, images=crops, image_sizes=sizes, excluded=excluded, dest_kind=dest, target=target, changes=changes)
 
     def preview_sync(acct: str, ctx: Any, body: dict[str, Any]) -> dict[str, Any]:
         d = build(acct, ctx, body)
@@ -153,6 +174,13 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
                  **{f"quotes.{i}": q for i, q in enumerate(d.quotes)}, **{f"learn.{k}": v for k, v in d.learn.items()}}
         flags = scan(parts, other_projects=others, learn_keys=[f"learn.{k}" for k, _ in LEARN])
         text = " ".join([d.title, *d.fields.values(), *d.quotes])
+        if d.dest_kind == "project":  # 단위 08: 같은 과제의 열린 제안과 견주고, 반영 위치 후보(최대 3)를 같이 보인다
+            props = engine.proposals
+            opened = [{"id": x["number"], "body": f"{x['title']}\n{x['proposed_text']}", "author_name": x["proposer_name"],
+                       "created_at": x["created_at"]} for x in props.list(d.project_id, status="open")]
+            out = store.save_preview(d, flags, duplicates(text, opened))
+            out["placements"] = props.placements(d.project_id, text)
+            return out
         dups = duplicates(text, store.idea_notes(d.project_id))
         return store.save_preview(d, flags, dups)
 
@@ -192,7 +220,10 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
         if not res.get("repeated"):
             audit(request, "팀에 제안(공유 사본)", res["project_id"], res["snapshot_label"])
             try:
-                engine.events.broadcast({"type": "idea", "project_id": res["project_id"], "message": "공유 사본 접수"})
+                if res.get("dest_kind") == "project":
+                    engine.events.broadcast({"type": "project", "project_id": res["project_id"], "message": "검토할 제안 갱신"})
+                else:
+                    engine.events.broadcast({"type": "idea", "project_id": res["project_id"], "message": "공유 사본 접수"})
             except Exception:  # noqa: BLE001
                 log.debug("아이디어방 알림 실패", exc_info=True)
         return res

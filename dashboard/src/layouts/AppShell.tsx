@@ -147,7 +147,7 @@ export default function AppShell(props: ShellProps) {
 
 function DesktopShell({ route, go, projects, connected, health, children, toast }: ShellProps) {
   const { me, can } = useAuth();
-  const rollout = useRollout(); // 4.91.0: 이전 화면이면 5.0 메뉴를 숨긴다(자료는 그대로, 안내 띠에서 연다)
+  const rollout = useRollout(); // 4.93.0: 이전 화면이면 5.0 메뉴를 숨긴다(자료는 그대로, 안내 띠에서 연다)
   const isLead = can("manage_rules") || can("manage_users_permissions");
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const incubating = projects.filter((p) => p.lifecycle_stage === "IDEA"); // v0.8 아이디어방

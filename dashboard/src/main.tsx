@@ -23,6 +23,7 @@ import "./styles/memory.css"; // Platform 4.85.0 코파일럿에게 가르친 �
 import "./styles/ai-observe.css";
 import "./styles/purchase.css"; // Engine 4.22.0 구매 품의(ADR 076)
 import "./styles/rooms.css"; // Platform 4.83.0 나의 워크스페이스 개인방(ADR 083)
+import "./styles/proposals.css"; // Platform 4.91.0 검토할 제안 · 결과 회신(ADR 093)
 import "./styles/home-cal.css"; // 4.69.0 첫 화면 일정 · 축약 달력(ADR 070) // Engine 4.17.0 AI 관측(ADR 069)
 import "./styles/ai-fx.css"; // 4.59.0 AI 동작 이펙트(ADR 061)
 import "./styles/motion-response.css"; // 4.30.0 광점 하나: 아이콘 · 단추 · 자리 바꿈 반응(ADR 050). 늘 맨 뒤

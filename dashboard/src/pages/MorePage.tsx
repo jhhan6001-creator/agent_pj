@@ -66,7 +66,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
             <IconHistory className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">변경 이력</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
           </button>
         )}
-        {!rollout.classic && ( // 4.91.0: 이전 화면이면 숨긴다. 5.0 대화는 안내 띠의 「5.0 대화 열기」로 연다
+        {!rollout.classic && ( // 4.93.0: 이전 화면이면 숨긴다. 5.0 대화는 안내 띠의 「5.0 대화 열기」로 연다
           <button className={row} onClick={() => go({ page: "rooms" })}>
             <IconDigest className="h-5 w-5 shrink-0 text-fg-muted" aria-hidden /><span className="flex-1">나의 워크스페이스</span><ChevronRight className="h-4 w-4 text-fg-subtle" aria-hidden />
           </button>

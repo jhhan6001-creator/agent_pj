@@ -189,7 +189,7 @@ class RoomRunner:
             return
         rollout = getattr(self.engine, "rollout", None)
         if rollout is not None and not rollout.allowed("personalization", email):
-            ctx["memories"] = []  # 4.91.0 (ADR 095): 개인화가 멈춘 동안 기억 없이 답한다. 기억 자체는 지우지 않는다
+            ctx["memories"] = []  # 4.93.0 (ADR 095): 개인화가 멈춘 동안 기억 없이 답한다. 기억 자체는 지우지 않는다
         used = [m["memory_id"] for m in ctx["memories"]]
         room = ctx["room"]
         personal, team = await asyncio.to_thread(self.route_facts, email)

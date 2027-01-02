@@ -46,7 +46,7 @@ MAX_TITLE = 60
 MAX_MEMORY_TEXT = 200
 MAX_ROOM_MEMORIES = 20
 HISTORY_TURNS = 8        # 모델에 넘기는 갈래 안의 최근 발화 수(코파일럿 MAX_HISTORY 와 같다)
-KEEP_TURNS_MAX = 60      # 4.91.0: 이전 화면 대화 보관 한도(코파일럿 화면이 남기는 최근 30쌍)
+KEEP_TURNS_MAX = 60      # 4.93.0: 이전 화면 대화 보관 한도(코파일럿 화면이 남기는 최근 30쌍)
 
 NOT_FOUND = "찾을 수 없거나 볼 수 없는 방입니다."
 
@@ -1001,7 +1001,7 @@ class RoomStore:
     @retry_locked
     def keep_conversation(self, owner: str, turns: Iterable[dict[str, Any]], *, title: str = "", request_id: str = "",
                           body_hash: str = "", source: str = "copilot") -> dict[str, Any]:
-        """Platform 4.91.0 (5.0 단위 14, v1.2 16.3): 이전 화면의 임시 대화를 본인이 고를 때만 개인방 하나로 보관한다.
+        """Platform 4.93.0 (5.0 단위 14, v1.2 16.3): 이전 화면의 임시 대화를 본인이 고를 때만 개인방 하나로 보관한다.
         보낸 차례만 한 갈래로 적는다(답을 다시 만들지 않고, 기억을 만들지 않는다). 같은 요청 번호면 처음 만든 방을 돌려준다."""
         if not owner:
             raise RoomError(NOT_FOUND, 404, "not_found")

@@ -1,4 +1,4 @@
-// Platform 4.91.0 · 운영 전환 · 사용자 복구 · 측정 주소 (5.0 단위 14, ADR 095). 공용 client.ts 와 파일을 나눠 병렬 작업과 겹치지 않게 한다
+// Platform 4.93.0 · 운영 전환 · 사용자 복구 · 측정 주소 (5.0 단위 14, ADR 095). 공용 client.ts 와 파일을 나눠 병렬 작업과 겹치지 않게 한다
 import { checkSession, onFetchFailure } from "../lib/apiClient";
 import { API_BASE_URL, ApiError, SESSION_EXPIRED, devRole } from "./client";
 

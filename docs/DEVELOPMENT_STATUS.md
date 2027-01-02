@@ -1,14 +1,14 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.91.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · ce11fbb(#180) 위 · claude/platform-14-rollout
+## Platform 4.93.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · f88919c(#179) 위 · claude/platform-14-rollout
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 30.3, 통합개발기준 4장 14 행 · 2.9 · 2.13 · C4 · C5). [ADR 095](adr/095-rollout-recovery-and-measurement.md).
-번호는 가번호다(Platform 4.91.0 · ADR 095). 08 · 13 이 먼저 병합되므로 병합 때 다시 매기고 dist 를 다시 빌드한다.
+번호는 가번호다(Platform 4.93.0 · ADR 095). 13(Platform 4.92.0 · ADR 094)이 먼저 병합되므로 병합 때 다시 매기고 dist 를 다시 빌드한다.
 새 모듈 `core/rollout.py`(스위치 · 징후 · 화면 세대) · `core/rollout_routes.py`(관문 · 주소) · `core/rollout_metrics.py` · `core/rollout_audit.py`,
 화면 `components/RolloutNotice.tsx`(안내 띠 · 화면 세대 고르기) · `components/RolloutAdmin.tsx` · `lib/rollout.ts` · `api/rollout.ts`.
 06 · 07 · 08 · 10 · 12 의 쓰기 주소는 정규식으로 미리 묶어 그 파일을 건드리지 않았다. 병합 뒤 주소가 바뀌었으면 `SWITCHES` 의 정규식만 맞춘다.
 
-자동: `tests/test_platform_4910_rollout.py`(기본 on · 이유 필수 · 쓰기만 막고 읽기 · 예외 길 통과 · 시범 명단 · 환경 변수 우선 · 징후는 그 경로만 ·
+자동: `tests/test_platform_4930_rollout.py`(기본 on · 이유 필수 · 쓰기만 막고 읽기 · 예외 길 통과 · 시범 명단 · 환경 변수 우선 · 징후는 그 경로만 ·
 화면 세대 선택과 강제 · 작업 관문이 아무것도 안 적음 · 관리 주소 권한 · 새 대화 보존(멈춤 → 423 과 보낸 내용 · 읽기 유지 · 다시 켜면 그대로) ·
 시범 명단 밖 차단 · 이전 화면 복귀와 자료 그대로 · 임시 대화 보관과 같은 번호 한 방 · 새 작업 맡기기 멈춤이 대화 줄 전에 돌려줌 · 자동 개입만 멈춤 ·
 개인화 멈춤(S13) · 징후 주소 · 측정에 글 · 사람 없음과 작은 표본 · 결과당 토큰 산출 불가 · 평가 기록 연결 · 이전 과제 열람 점검과 전후 대조 · Slack 조회 멈춤 한 줄),
@@ -19,6 +19,28 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 
 여러 프로세스가 같은 DB 를 볼 때 스위치 캐시(3초). 06 · 07 · 08 · 10 · 12 병합 후의 실제 주소 대조.
 범위 밖: 징후 자동 탐지, 돌려받은 draft 를 각 화면 입력칸에 다시 채우기, 「연결 전」 지표(07 · 08 · 02/03 · 12 · 15 기록과 잇기), 실무 관찰(2.9 ⑤), 운영 배포.
 다음 행동: 배포 뒤 관리 화면에서 「개인방 쓰기」를 시범 명단만으로 바꿔 명단 밖 계정이 읽기만 되는지 보고, 다시 모두 사용으로 돌린다. 「과제 열람 점검」을 한 번 돌려 열리지 않는 과제가 없는지 본다.
+
+## Platform 4.91.0 · 기존 과제의 반영 위치 · 승인 · 결과 회신 · Claude Code · ce11fbb(#180) 위 · claude/platform-08-proposals
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 08(5.1 · 5.3 · 5.5 · 13.1 · 13.2 · 13.4 · 17장, 통합개발기준 2.2 9단계 · 2.7 · S06). [ADR 093](adr/093-proposals-apply-and-return.md).
+새 모듈 `core/proposals.py`(제안 · 반영 위치 · 상태 전환 · 반영 직전 재확인 · 변경 번호 · 회신함 · 학습 신호), `core/proposal_routes.py`(주소),
+화면 `components/ProposalPanel.tsx`(과제 「검토할 제안」 탭) · `components/RoomProposals.tsx`(개인방 「보낸 제안의 결과」) · `api/proposals.ts` · `lib/proposals.ts` · `styles/proposals.css`.
+공유 파일은 작게 바꿨다: `core/baselines.py`(`put_item` 이 변경 번호를 돌려줌), `core/api_server.py`(설치 세 줄), `ProjectWorkspace.tsx`(탭 한 줄), `MyRoomsPage.tsx`(카드 한 줄), `main.tsx`(스타일 한 줄).
+
+07(#180) 위에 얹었다: `core/me_share.py` 의 `DEST_KINDS` 에 project, `_commit_project`(공유 사본 · `ProposalStore.receive_in` · 전달 기록 한 거래), `origin_of`, 보낸 사본 목록의 PRP 상태, 과제 제안 철회.
+`core/me_share_routes.py` build() 의 과제 분기(반영 위치 · 바꿀 칸은 서버가 다시 읽음, 미리보기에 반영 위치 후보 · 비슷한 열린 제안), `ShareSheet.tsx` 받는 곳 「진행 과제」.
+
+자동: `tests/test_platform_4910_proposals.py` 24건(거래 안 접수 포함) · `tests/test_platform_4910_share_to_project.py` 3건(개인방 → 과제 제안 → 반영 → 검증 → 원래 방 인용 문장, 방에서 철회, 받는 곳 단계 · 대상 확인),(같은 요청 번호 · 다른 내용 거절 · 이전 값은 서버가 읽음 · 반영 위치 정확 일치 · 두 보드면 보드부터 · 문장만 비슷하면 고르지 않음 · 최대 3 ·
+다른 과제 제외 · 한 건 완주와 원래 방 회신(접수 · 결정 · 생성 · 사용 · 검증, 인용 문장에 변경 번호 · 판 · 바뀐 값) · 반영 직전 재확인과 세 값 · 다른 칸 변경은 통과 · 승인판 쓰기 없음 ·
+이미 같은 값 · 변경 번호 붙이기의 여섯 거절과 재사용 거절 · 늦은 단추 · 보완 사본 보존 · 보류 · 반려 사유 · 철회 · 일부 채택 · 합치기와 기여자 회신 · 정정 · 권한 잃은 제안자 · 학습 신호 본문 없음 ·
+변경 이력 · 주소 흐름(팀 화면에 방 · 계정 번호 없음, 팀원 채택 403, 검토자에게 회신함 없음) · 비공개 과제), 기존 `tests/test_engine_4140_baselines.py`,
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 브라우저 화면(이 작업 환경에 Chromium 이 없다), 두 사람이 같은 제안을 동시에 누르는 화면, 실제 팀원 문장에서의 반영 위치 적중, 운영 서버.
+범위 밖: 기존 제안에 근거 추가(과제 목적지의 「붙이기」), 의미 유사도 보조(5.3 ⑤), 기획 본문 · 주간보고 문단의 바로 반영(지금은 변경 번호 붙이기), Slack 에서의 제안 결정(16).
+다음 행동: 배포 뒤 합성 과제(진행 단계)에서 개인방 답 한 건을 「팀에 제안 → 진행 과제」로 보내고, 접수 → 채택 → 반영 → 검증까지 눌러
+개인방에 인용 문장이 오는지 본다.
+
 ## Platform 4.90.0 · 팀에 제안: 공유 사본 · 아이디어방 · 간단한 중복 대조 · Claude Code · 06(#178, 1b7eaeb) + main(e5e3cb0, #177) 위 · claude/platform-07-share-snapshot
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 07(5.1 · 5.2 · 5.3 · 5.5 · 12.1 · 13.1 · 13.2, 통합개발기준 4장 07 행). [ADR 092](adr/092-share-snapshot-idea-room.md).

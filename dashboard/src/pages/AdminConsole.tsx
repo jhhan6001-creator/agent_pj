@@ -62,7 +62,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects, in
     { id: "access", label: "팀원 · 권한 설정", show: can("manage_users_permissions") },
     // Engine 4.18.0 (WR-01, ADR 071): 금요일 취합은 제출본만. 개인 초안은 서버가 보내지 않는다
     { id: "weekly", label: "주간보고 취합", show: can("manage_users_permissions") },
-    // Platform 4.91.0 (5.0 단위 14, ADR 095): 기능별 끄기 · 시범 명단 · 중지 징후 · 전환 측정 · 이전 과제 열람 점검
+    // Platform 4.93.0 (5.0 단위 14, ADR 095): 기능별 끄기 · 시범 명단 · 중지 징후 · 전환 측정 · 이전 과제 열람 점검
     { id: "rollout", label: "운영 전환 · 측정", show: can("manage_users_permissions") },
     // 코어 PR 2: role === lead 와 manage_reference_vault 를 모두 만족할 때만 탭 자체를 렌더한다
     { id: "vault", label: "사내 기준 자료실", locked: true, show: me?.role === "lead" && can("manage_reference_vault") },

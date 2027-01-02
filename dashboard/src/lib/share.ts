@@ -2,29 +2,34 @@
 //  · 고른 문장과 표시한 그림 영역만 사본이 된다. 문장 나누기는 서버(core/me_share.split_sentences)와 같은 규칙이다
 //  · 받는 화면은 서버가 고정한다. 칸 하나라도 고치면 이전 미리보기는 쓸 수 없다(다시 미리 보기)
 
+import type { Placement, ProposalChangeRow, ProposalTarget } from "../api/proposals";
+
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface ShareImage { asset_id: string; rect: Rect; masks: Rect[] }
 export type ShareFields = { problem: string; proposal: string; effect: string; unknowns: string; first_step: string };
 export type LearnFields = { problem: string; missed: string; approach: string; check: string };
 
 export interface ShareFlag { kind: string; field: string; text: string; label: string; blocking: boolean }
-export interface ShareDup { note_id: number; author: string; created_at: string; excerpt: string; shared_words: string[]; snapshot: string; reason: string }
+export interface ShareDup { /** 과제 목적지는 PRP 번호 */ note_id: number | string; author: string; created_at: string; excerpt: string; shared_words: string[]; snapshot: string; reason: string }
 export interface SharePreview {
   preview_id: string; confirm: string; expires_at: string; ready: boolean; team_learning: boolean;
   recipient_view: { title: string; body_md: string; source_label: string; audience: { private: boolean; label: string };
     files: { n: number; width: number; height: number; bytes: number; url: string }[] };
-  destination: { kind: "idea"; project_id: string; project_name: string; mode: "new" | "attach"; note_id: number | null };
+  destination: { kind: "idea" | "project"; project_id: string; project_name: string; mode: "new" | "attach"; note_id: number | null;
+    /** 4.91.0 과제 목적지(단위 08): 반영 위치와 바꿀 값(제안할 때 값은 서버가 읽은 것) */ target?: ProposalTarget; changes?: ProposalChangeRow[] };
   excluded: { other_turns: number; unselected_sentences: number; memories: number; original_images: number; other_files: number };
   flags: ShareFlag[]; blocking: ShareFlag[]; duplicates: ShareDup[];
+  /** 4.91.0 과제 목적지: 반영 위치 후보(최대 3) */ placements?: { candidates: Placement[]; auto: number | null; ask: string };
 }
 export interface ShareResult {
   ok: boolean; handoff_id: string; snapshot_id: number; snapshot_label: string; note_id: number; project_id: string; project_name: string;
   mode: "new" | "attach"; parent_note_id: number | null; status: string; created_at: string; repeated?: boolean;
+  dest_kind?: "idea" | "project"; proposal_id?: string; proposal_number?: string; target?: string;
 }
 export interface Handoff {
   handoff_id: string; room_id: string; turn_id: string; snapshot_label: string; created_at: string; visible: boolean;
-  status: "submitted" | "withdrawn" | "hidden"; status_label: string; project_id?: string; project_name?: string; title?: string;
-  note_id?: number; parent_note_id?: number | null;
+  status: string; /* submitted · withdrawn · hidden, 과제 목적지는 제안 상태(received · applied …) */ status_label: string; project_id?: string; project_name?: string; title?: string;
+  note_id?: number; parent_note_id?: number | null; dest_kind?: "idea" | "project"; proposal_number?: string;
 }
 
 export const FIELD_LABEL: [keyof ShareFields, string, string][] = [

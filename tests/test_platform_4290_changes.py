@@ -548,6 +548,7 @@ flash_begin flash_stop flash_result
 lab_plan_open lab_plan_edit lab_plan_drop lab_plan_approve lab_run
 fw_make_spec fw_make_run fw_make_offer
 part_case_add part_case_review
+proposal_new proposal_act
 """.split()
 NOT_RECORDED = {
     "내 계정만의 설정 · 메일 · 연결 (남에게 보이지 않는 값)": """
@@ -560,10 +561,10 @@ NOT_RECORDED = {
         generate_my_mail_draft update_my_mail_draft save_my_mail_draft_imap send_my_mail_draft save_my_mail_signature
         extract_my_mail_signature test_my_mail_account issue_token revoke_token my_next_action_feedback quick_ask put_prefs
         put_my_worker issue_worker_token upload_avatar delete_avatar put_notify_prefs""",
-    "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read my_job_seen",
+    "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read my_job_seen me_proposal_read",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
                             "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview lab_preview "
-                            "schedule_read schedule_find schedule_preview ecount_check parts_ledger_preview part_case_replay copilot_review",
+                            "schedule_read schedule_find schedule_preview ecount_check parts_ledger_preview part_case_replay copilot_review proposal_places",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue flash_pending flash_file flash_engine_file""",
