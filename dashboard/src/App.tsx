@@ -1,8 +1,11 @@
 // v0.91: 모바일(<768px) 자동 전환 · 복귀 자동 재동기화 · 5초 실행 취소 · Cloudflare 세션 만료 배너
 // v0.85 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 일정 및 달력 · 과제 워크스페이스 · 리서치·근거 DB · 지식·기준 관리 · 내 AI 연결
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { feedAiEvent, resultLine, setBusyProjects } from "./lib/aiActivity";
-import { refreshKind, SOFT_REFRESH_MS } from "./lib/mobileToday";
+import { LIST_POLL_MS, listMark, refreshKind, refreshScope, SOFT_REFRESH_MS } from "./lib/mobileToday";
+import { lazy, warmOnIntent, warmPages } from "./lib/pageFiles";
+import usePoll from "./hooks/usePoll";
+import CardBoundary from "./components/CardBoundary";
 import { useTeamNowFeed } from "./lib/teamNow";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { useSessionExpired } from "./lib/apiClient";
@@ -23,6 +26,11 @@ const LiveOfficePage = lazy(() => import("./pages/LiveOfficePage"));
 const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const HistoryPage = lazy(() => import("./pages/HistoryPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
+/** 4.82.0 (ADR 083): 메뉴에 손이 닿으면 받을 파일 */
+const FILES: Partial<Record<Route["page"], { preload: () => Promise<void> }>> = {
+  project: ProjectWorkspace, calendar: ScheduleCalendarPage, urgent: UrgentTasksPage, research: ResearchDbPage, models: MyAiConnectionPage,
+  settings: MySettingsPage, history: HistoryPage, office: LiveOfficePage, improve: PipelineImprovePage,
+};
 import { Word, clean } from "./components/ui";
 import { StatusMark } from "./components/Glyphs";
 import { Retry } from "./components/LoadState";
@@ -81,6 +89,8 @@ export default function App() {
   const refreshTimer = useRef<number | undefined>(undefined);
   const lastSoft = useRef(0);
   const softTimer = useRef<number | undefined>(undefined);
+  const softPage = useRef(false); // 묶어 둔 알림 가운데 지금 화면을 다시 읽어야 할 것이 있는지
+  const missed = useRef(false); // 숨긴 탭에서 건너뛴 새로 고침이 있는지
   const isMobile = useIsMobile();
 
   useEffect(() => { document.title = "이지템 선행연구팀 AX 현황"; }, []);
@@ -97,21 +107,47 @@ export default function App() {
     window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), TOAST_OUT_MS);
   }
 
+  const mark = useRef(""); // 마지막으로 받은 목록의 시작 · 끝 · 승인 대기 · 병목
   const loadProjects = useCallback(async () => {
     try {
-      setProjects(await api.projects()); setList({ ready: true, lost: "" });
+      const got = await api.projects();
+      mark.current = listMark(got); setProjects(got); setList({ ready: true, lost: "" });
     } catch (e: any) {
       console.warn(e); setList((l) => ({ ...l, lost: l.ready ? "" : e.message })); // 보던 목록이 있으면 그대로 둔다
     }
   }, []);
 
   const bump = useCallback(() => {
+    if (document.hidden) { missed.current = true; return; } // 4.82.0: 안 보는 탭은 다시 볼 때 한 번만 읽는다
     window.clearTimeout(refreshTimer.current);
     refreshTimer.current = window.setTimeout(() => {
       setTick((t) => t + 1);
       loadProjects();
     }, 400);
   }, [loadProjects]);
+
+  /** 목록만 다시 읽는다. 실행의 시작 · 끝이나 승인 대기가 바뀌었으면 화면의 다른 자료도 다시 읽게 한다 */
+  const refreshList = useCallback(async () => {
+    const before = mark.current;
+    await loadProjects();
+    if (before && before !== mark.current) setTick((t) => t + 1);
+  }, [loadProjects]);
+  useEffect(() => {
+    const back = () => {
+      if (document.hidden || !missed.current) return;
+      missed.current = false; softPage.current = false;
+      window.clearTimeout(softTimer.current); softTimer.current = undefined; lastSoft.current = Date.now(); // 이번 한 번이 묶어 둔 것까지 대신한다
+      bump();
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [bump]);
+  /** AI 진행 알림 묶음 하나를 처리한다: 지금 화면과 관계없는 과제의 진행이면 목록만 다시 읽는다 */
+  const softRefresh = useCallback(() => {
+    lastSoft.current = Date.now();
+    const page = softPage.current; softPage.current = false;
+    if (page || document.hidden) bump(); else void refreshList();
+  }, [bump, refreshList]);
 
   const nameOf = useCallback((pid?: string) => projects.find((p) => p.project_id === pid)?.project_name || "과제", [projects]);
 
@@ -152,12 +188,15 @@ export default function App() {
     const kind = refreshKind(e.type);
     if (kind === "none") return;
     if (kind === "soft") {
+      if (document.hidden) { missed.current = true; return; }
+      if (refreshScope(e.type, e.project_id, route.page === "project" ? route.id : "") === "page") softPage.current = true;
       const wait = lastSoft.current + SOFT_REFRESH_MS - Date.now();
       if (wait > 0) { // 창 안에서는 끝에 한 번만 (마지막 변화도 놓치지 않게)
-        if (!softTimer.current) softTimer.current = window.setTimeout(() => { softTimer.current = undefined; lastSoft.current = Date.now(); bump(); }, wait);
+        if (!softTimer.current) softTimer.current = window.setTimeout(() => { softTimer.current = undefined; softRefresh(); }, wait);
         return;
       }
-      lastSoft.current = Date.now();
+      softRefresh();
+      return;
     }
     bump();
   }, () => {
@@ -175,9 +214,16 @@ export default function App() {
   useEffect(() => {
     loadProjects();
     api.health().then(setHealth).catch(() => setHealth(null));
-    const t = window.setInterval(loadProjects, 15000);
-    return () => window.clearInterval(t);
   }, [loadProjects]);
+  usePoll(refreshList, connected ? LIST_POLL_MS.live : LIST_POLL_MS.lost);
+
+  // 4.82.0 (ADR 083): 첫 목록이 뜬 뒤 자주 가는 화면부터 한가할 때 받아 둔다. 크고 드문 화면(기준 관리 · 라이브 오피스)은 손이 닿을 때만
+  useEffect(() => warmOnIntent((hash) => FILES[hashToRoute(hash).page]), []);
+  useEffect(() => {
+    if (!list.ready) return;
+    return warmPages([ProjectWorkspace, UrgentTasksPage, ...(can("view_milestones_meetings") ? [ScheduleCalendarPage] : []),
+      ...(can("view_artifacts") ? [ResearchDbPage] : []), MySettingsPage, MyAiConnectionPage, ...(can("view_team_pulse") ? [HistoryPage] : [])]);
+  }, [list.ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 4.19.0 5장: 같은 화면을 다시 눌러도 조회 · 스크롤을 건드리지 않는다. 새 화면은 맨 위 제목, 뒤로 가면 떠났던 행과 스크롤로
   const here = useRef(routeToHash(route));
@@ -258,9 +304,11 @@ export default function App() {
       </PageEnter>
 
       {/* 3.0.0: 전역 AI 코파일럿 (1.24.0 플로팅 비서 대체). 데스크톱 · 모바일 공통, 모바일에서는 유일한 AI 진입점이다 */}
+      <CardBoundary name="AX 코파일럿" k={routeToHash(route)} quiet>
       <Suspense fallback={null}>
         <GlobalCopilot route={route} nameOf={nameOf} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
       </Suspense>
+      </CardBoundary>
 
       <div className="notes fixed inset-x-3 z-toast flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
         {toasts.map((t) => <ToastItem key={t.id} t={t} onDismiss={() => dismissToast(t.id)} />)}

@@ -134,7 +134,7 @@ const checks = {
     ok("먼 행은 새 자리에서 나타난다", (await mark("업무")).move === "appear" && (await mark("업무")).off === 0, JSON.stringify(await mark("업무")));
     await link(/내 설정/).click();
     ok("다른 묶음이면 원래 묶음 표시가 사라진다", !(await mark("업무")).shown && (await mark("개인 설정")).move === "appear");
-    ok("선택은 한 곳", (await page.locator("nav [aria-current=page]").count()) === 1);
+    ok("선택은 한 곳", (await nav.locator("[aria-current=page]").count()) === 1); // 주 메뉴 안에서만 센다: 내 설정은 자기 목차에도 현재 구역이 있다(4.82.0 부터 바로 그려져 함께 잡혔다)
     ok("장식은 클릭을 가로채지 않는다", (await mark("업무")).hits === "none");
     for (const n of [/현황 홈/, /긴급/, /일정/, /리서치/]) await link(n).click({ noWaitAfter: true });
     await rest(page, 700);

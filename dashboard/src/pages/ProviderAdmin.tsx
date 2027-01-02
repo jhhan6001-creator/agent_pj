@@ -12,6 +12,7 @@ import { Card, Dots, Empty, Soft, Word } from "../components/ui";
 import { api, fmtNear, type HostedEngine, type LocalProvider, type ProviderOverview } from "../api/client";
 import { PersonAvatar } from "../components/People";
 import { useAccount } from "../hooks/useAccount";
+import usePoll from "../hooks/usePoll";
 import { ask } from "../lib/ask";
 
 type Tool = HostedEngine | LocalProvider;
@@ -74,9 +75,9 @@ export default function ProviderAdmin({ toast }: { toast: (t: string, tone?: "in
   }, []);
   useEffect(() => {
     void load();
-    const timer = window.setInterval(load, 30000);
-    return () => { seq.current++; window.clearInterval(timer); };
+    return () => { seq.current++; };
   }, [load]);
+  usePoll(load, 30000);
 
   async function change(email: string, provider: Tool, allowed: boolean, install?: boolean) {
     const on = install ?? allowed;

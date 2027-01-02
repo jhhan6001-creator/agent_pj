@@ -5,12 +5,14 @@
 //  └ 오른쪽 35%: 참여 과제 GPS(포인터 광원 · 진행 막대 9.18) + 내 백그라운드 AI 작업함(실행 중이면 BorderBeam)
 //  모바일(<768px)은 한 줄 순서: 협조 요청 → 첫 패널(+ 오늘 먼저 볼 일) → 집중 TASK → GPS → 작업함. 제목은 두 줄까지(line-clamp-2 break-keep).
 //  메일 버튼은 초안 모달까지만 연다(자동 발송 없음). 「단계 완료 · 다음 전환」은 한 번 더 눌러 확인해야 실행된다.
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Loader2, Send } from "lucide-react";
 import { IconApprove, IconCopy, IconNext, IconResearch, IconStage, IconToday } from "./icons/AxIcons";
 import ActionButton from "./ActionButton";
 import { copyText } from "../lib/clipboard";
+import CardBoundary from "./CardBoundary";
 import { useAuth } from "../context/AuthContext";
+import usePoll from "../hooks/usePoll";
 import { api, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
 import CollabCard from "./CollabCard";
 import { askCopilot, flashHighlight, openCopilot, requestProjectTab, useCopilotStatus } from "../lib/copilotBus";
@@ -39,7 +41,8 @@ export function greetingFor(hour: number): string {
   return "오늘도 수고 많으셨습니다";
 }
 
-export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, onProjects, toast }: {
+export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, onProjects, onRead, toast }: {
+  /** 4.82.0: 데스크를 새로 받은 때(머리의 갱신 시각) */ onRead?: () => void;
   tick: number; mobile?: boolean; onOpen: (projectId: string) => void; onUrgent?: () => void;
   /** 4.19.0: 할 일이 없을 때 「참여 과제 보기」 (모바일은 과제 탭, 없으면 아래 과제 구역으로) */ onProjects?: () => void;
   toast: (t: string, tone?: Tone) => void;
@@ -54,11 +57,12 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   const jobs = useBgJobs();
   const running = jobs.filter((j) => j.status === "running").length;
 
+  const read = useRef(onRead); read.current = onRead;
   const load = useCallback(() => api.morningDesk()
-    .then((d) => { setDesk(d); setErr(null); setBgJobs(d.jobs); })
+    .then((d) => { setDesk(d); setErr(null); setBgJobs(d.jobs); read.current?.(); })
     .catch((e) => setErr({ text: e.message || "잠시 뒤 다시 불러와 주세요.", denied: e?.status === 403 })), []);
   useEffect(() => { void load(); }, [load, tick]);
-  useEffect(() => { const t = window.setInterval(load, 60000); return () => window.clearInterval(t); }, [load]);
+  usePoll(load, 60000);
 
   const [layout] = useDeskLayout();
   const copilot = useCopilotStatus();
@@ -249,7 +253,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   // 모바일은 첫 패널 바로 다음에 「오늘 먼저 볼 일」을 둔다(순서 문자열 {hero}{focus}{gps}{tray}는 그대로)
   // Engine 4.13.0: 주간보고 초안 카드 (맡은 보고 과제가 있을 때만 보인다)
-  const weeklyCard = <WeeklyDraftCard tick={tick} toast={toast} />;
+  const weeklyCard = <CardBoundary name="주간보고 초안"><WeeklyDraftCard tick={tick} toast={toast} /></CardBoundary>;
   const hero = mobile ? <>{heroPanel}{weeklyCard}{briefPanel}</> : heroPanel;
 
   // ---------------------------------------------------------------- 오늘의 집중 TASK
@@ -287,6 +291,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   // ---------------------------------------------------------------- 참여 과제 GPS + AI 작업함
   const gps = (
+    <CardBoundary name="참여 과제 GPS">
     <section className="panel overflow-hidden" data-desk="projects" aria-labelledby="desk-gps-h">
       <div className="sec-h">
         <h2 id="desk-gps-h">참여 과제 GPS</h2>
@@ -302,11 +307,12 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
         </div>
       )}
     </section>
+    </CardBoundary>
   );
 
   const tray = (
     <div className="relative overflow-hidden rounded-2xl" data-desk="jobs-wrap">
-      <BackgroundJobTray onOpen={onOpen} />
+      <CardBoundary name="AI 작업함"><BackgroundJobTray onOpen={onOpen} /></CardBoundary>
       {jobsRunning > 0 && <BorderBeam />}
     </div>
   );
@@ -339,7 +345,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   ) : null;
 
   // 4.69.0 (UX-01): 일정 보기 권한이 있으면 오른쪽 열 맨 위에 「일정」 판
-  const schedule = can("view_milestones_meetings") ? <HomeSchedule tick={tick} onOpen={onOpen} /> : null;
+  const schedule = can("view_milestones_meetings") ? <CardBoundary name="일정"><HomeSchedule tick={tick} onOpen={onOpen} /></CardBoundary> : null;
 
   if (layout === "next") {
     return (

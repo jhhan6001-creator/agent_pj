@@ -1,4 +1,4 @@
-import{r as zt,j as Ze,W as vo,y as Fc}from"./index-C_KvgSRi.js";import{f as Mo}from"./ProjectWorkspace-D2tlk9ed.js";import"./StudioSpotCard-C_Q6CLwI.js";import"./measure-DQpP038P.js";import"./trash-2-DHWvPmTI.js";import"./GuideArt-Dwph72-Z.js";import"./PageTabs-B7j2RW4e.js";import"./ChangeHistory-w8CbxEa0.js";import"./TaskRow-IRrY827b.js";import"./useArmed-MvoKamu_.js";import"./Gauges-vOX29i5J.js";import"./arrow-down-CjHCH4Q3.js";import"./useSwipeTabs-Dwy3UeTm.js";/**
+import{r as zt,j as Ze,W as vo,y as Fc}from"./index-Dvfx2SDl.js";import{f as Mo}from"./ProjectWorkspace-7PUjpaFh.js";import"./StudioSpotCard-ehg8m1JT.js";import"./measure-DQpP038P.js";import"./trash-2-D9PYR-gb.js";import"./GuideArt-Cp_IJErL.js";import"./PageTabs-BDRmXoSl.js";import"./ChangeHistory-zvEvDbvO.js";import"./TaskRow-BMoZuOr0.js";import"./useArmed-TLKqnTjr.js";import"./Gauges-fgnnR_PB.js";import"./arrow-down-M6Tq8iyP.js";import"./useSwipeTabs-CeQB553_.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

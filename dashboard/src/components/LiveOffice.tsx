@@ -282,7 +282,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                   const canOpen = !!project && !!onOpen;
                   const queued = recentQueue(row);
                   return <li key={agent.id}>
-                    <button type="button" className="flex min-h-11 w-full items-center gap-3 rounded-lg py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                    <button type="button" className="flex min-h-[44px] w-full items-center gap-3 rounded-lg py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                       onClick={() => {
                         if (canOpen) { requestProjectTab(row.projectId, "flow"); onOpen?.(row.projectId); }
                         else onSelect(agent.id);
@@ -299,14 +299,14 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                   </li>;
                 })}
               </ul> : <p className="py-2 text-t4 text-fg-muted">{lost ? "실행 기록을 확인하지 못했습니다." : seed ? "지금 확인할 작업이 없습니다." : "실행 상태를 불러오는 중입니다."}</p>}
-              <button type="button" className="btn-quiet min-h-11" aria-expanded={showMap} onClick={() => setShowMap(value => !value)}>
+              <button type="button" className="btn-quiet min-h-[44px]" aria-expanded={showMap} onClick={() => setShowMap(value => !value)}>
                 {showMap ? "오피스 장면 닫기" : "오피스 장면 보기"}
               </button>
               <details className="py-1">
                 <summary className="cursor-pointer py-2 text-t5">전체 에이전트 실행 기록</summary>
                 <ul className="divide-y divide-line">
                   {OFFICE_AGENTS.map(agent => <li key={agent.id}>
-                    <button type="button" className="min-h-11 w-full py-2 text-left text-t5" onClick={() => onSelect(agent.id)}>{agent.label} 실행 기록</button>
+                    <button type="button" className="min-h-[44px] w-full py-2 text-left text-t5" onClick={() => onSelect(agent.id)}>{agent.label} 실행 기록</button>
                   </li>)}
                 </ul>
               </details>

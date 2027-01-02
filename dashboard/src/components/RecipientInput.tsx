@@ -172,7 +172,7 @@ export default forwardRef<RecipientHandle, {
           <ul id={listId} role="listbox" aria-label={`${label} 추천`} className="py-1" aria-busy={state === "loading"}>
             {items.map((p, i) => (
               <li key={p.email} id={`${id}-${i}`} role="option" aria-selected={i === active}
-                className={`flex min-h-[2.75rem] cursor-pointer items-center gap-2 px-3 py-1.5 ${i === active ? "bg-accent-soft" : "hover:bg-surface-hover"}`}
+                className={`flex min-h-[44px] cursor-pointer items-center gap-2 px-3 py-1.5 ${i === active ? "bg-accent-soft" : "hover:bg-surface-hover"}`}
                 onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-fg-strong">{p.name || p.email}</span>

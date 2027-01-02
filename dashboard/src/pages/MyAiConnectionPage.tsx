@@ -15,6 +15,7 @@ import { ProviderMark } from "../components/ProviderMark";
 import { StatusMark, type MarkShape } from "../components/Glyphs";
 import { GuideConnect } from "../components/GuideArt";
 import { useIsMobile } from "../hooks/useIsMobile";
+import usePoll from "../hooks/usePoll";
 import useConnectStatus from "../hooks/useConnectStatus";
 import { jobName, jobSay, keepText, loggedInOn, olderThan, planText, readPc, readProvider, readyDevice, usableProviders, type StopState } from "../lib/connectView";
 import { AUTO_ROUTE, fmtDay, fmtNear } from "../api/client";
@@ -200,7 +201,7 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
 
 function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number }) {
   const { data: c, lost, load } = useLoad(() => api.aiConnection(), [], revision);
-  useEffect(() => { const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load]);
+  usePoll(load, 15000);
 
   const setEngine = async (engine: string) => {
     try { await api.putWorker({ preferred_engine: engine }); load(); toast(engine ? `기본 구독을 ${ENGINE_SHORT[engine]}로 정했습니다.` : "기본 구독을 자동 선택으로 바꿨습니다.", "ok"); }
@@ -800,7 +801,8 @@ function SubscriptionHub({ toast, revision, onOpenPc, onOpenAdv }: { toast: Toas
   const mobile = useIsMobile();
   const [c, setC] = useState<AiConnection | null>(null);
   const load = useCallback(() => { api.aiConnection().then(setC).catch(() => undefined); }, []); // 못 읽으면 보던 값을 둔다. 이 값은 예전 서버 로그인 안내에만 쓴다
-  useEffect(() => { load(); const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load, revision]);
+  useEffect(() => { load(); }, [load, revision]);
+  usePoll(load, 15000);
   const { data: pc, error, refresh } = useConnectStatus(revision);
   const reload = () => { load(); refresh(); };
   const readyPc = readyDevice(pc);
