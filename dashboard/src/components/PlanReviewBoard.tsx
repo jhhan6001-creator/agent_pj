@@ -12,7 +12,7 @@ import { ArrowDown, ArrowUp, Check, ChevronDown, Plus, Send, ThumbsUp, Trash2 } 
 import { IconComment, IconEdit, IconLock, IconMeeting, IconStage } from "./icons/AxIcons";
 import { OpticalPrism } from "./fx";
 import {
-  ApiError, api, dday, DISCIPLINE_LABEL, fmtAgo, fmtDay, type PlanComment, type PlanResponse, type PlanStage, type PlanStageInput, type PlanStageStatus,
+  ApiError, api, dday, DISCIPLINE_LABEL, editConflictOf, fmtAgo, fmtDay, type EditConflictDetail, type EditConflictItem, type PlanComment, type PlanResponse, type PlanStage, type PlanStageInput, type PlanStageStatus,
 } from "../api/client";
 import { ask } from "../lib/ask";
 import { useHighlighted } from "../lib/copilotBus";
@@ -28,6 +28,7 @@ import { SegChoice } from "./SegTabs";
 import { useAuth } from "../context/AuthContext";
 import useLoad from "../hooks/useLoad";
 import AiPulseBanner from "./AiPulseBanner";
+import { EditClash, MyDraftNote } from "./EditClash";
 import PlanDiffList from "./PlanDiffList";
 import { haptic } from "../lib/haptics";
 import CollabCard from "./CollabCard";
@@ -37,13 +38,40 @@ const STATUS_ITEMS = (Object.keys(STATUS_LABEL) as PlanStageStatus[]).map((id) =
 const DISCIPLINES = ["planner", "hw", "fw", "me", "lead"] as const;
 type Person = { email: string; name: string };
 
-function StageForm({ init, people, onSave, onCancel, busy }: {
-  init: PlanStageInput; people: Person[]; onSave: (v: PlanStageInput) => void; onCancel: () => void; busy: boolean;
+const STAGE_KEYS = ["title", "goal", "stage_deliverable", "handoff_criteria", "owner_discipline", "owner_email", "due_date"] as const;
+const pickStage = (x: PlanStageInput): PlanStageInput => Object.fromEntries(STAGE_KEYS.map((k) => [k, (x as any)[k] ?? ""])) as PlanStageInput;
+
+/** 4.86.0 (ADR 086): 편집을 시작할 때의 값(start)을 지켜 두고, 내가 바꾼 칸과 그 시작 값만 보낸다.
+ *  다른 사람이 다른 칸 · 다른 단계를 고쳤으면 합쳐지고, 같은 칸이면 세 값을 보여 준다(입력은 그대로). */
+function StageForm({ init, people, onSave, onCancel, busy, draftTarget }: {
+  init: PlanStageInput; people: Person[]; busy: boolean; onCancel: () => void;
+  onSave: (v: PlanStageInput, start: PlanStageInput) => Promise<EditConflictDetail | null> | void;
+  /** 이미 있는 단계: 남겨 둔 내 초안을 불러올 수 있다 */ draftTarget?: { projectId: string; stageId: string };
 }) {
   const [v, setV] = useState<PlanStageInput>(init);
+  const [start, setStart] = useState<PlanStageInput>(() => pickStage(init));
+  const [clash, setClash] = useState<EditConflictDetail | null>(null);
   const set = (k: keyof PlanStageInput) => (e: { target: { value: string } }) => setV((cur) => ({ ...cur, [k]: e.target.value }));
+  const save = async () => {
+    const d = await onSave(v, start);
+    if (!d) return;
+    if (d.code === "edit_conflict" || d.code === "base_required") {
+      // 다시 저장하면 내 입력으로 바꾼다: 대조 기준을 지금 팀 값으로 옮긴다
+      setStart((s) => ({ ...s, ...Object.fromEntries(d.conflicts.filter((c) => !c.rule).map((c) => [c.field, c.current ?? ""])) }));
+    }
+    setClash(d);
+  };
+  const useCurrent = (c: EditConflictItem) => {
+    setV((cur) => ({ ...cur, [c.field]: c.current ?? "" }));
+    setClash((x) => (x ? { ...x, conflicts: x.conflicts.filter((y) => y.field !== c.field) } : x));
+  };
   return (
     <div className="plan-form">
+      {draftTarget && <MyDraftNote projectId={draftTarget.projectId} kind="plan_stage" targetId={draftTarget.stageId} onLoad={(d) => {
+        setV((cur) => ({ ...cur, ...d.mine }));
+        if (d.base && Object.keys(d.base).length) setStart((s) => ({ ...s, ...d.base }));
+      }} />}
+      {clash && (clash.conflicts.length > 0 || clash.code !== "edit_conflict") && <EditClash detail={clash} onUseCurrent={useCurrent} onClose={onCancel} />}
       <label><span className="label">단계 이름</span>
         <input autoFocus className="input" maxLength={120} value={v.title ?? ""} onChange={set("title")} placeholder="예: GaN 보드 제작 및 발열 측정" /></label>
       <label><span className="label">단계 목표</span>
@@ -65,7 +93,7 @@ function StageForm({ init, people, onSave, onCancel, busy }: {
       </div>
       <div className="plan-form-end">
         <button type="button" className="btn-quiet" onClick={onCancel}>취소</button>
-        <button type="button" className="btn-primary" disabled={busy || !(v.title ?? "").trim()} onClick={() => onSave(v)}><Check className="h-4 w-4" />저장</button>
+        <button type="button" className="btn-primary" disabled={busy || !(v.title ?? "").trim()} onClick={() => void save()}><Check className="h-4 w-4" />{clash?.conflicts.length ? "내 입력으로 저장" : "저장"}</button>
       </div>
     </div>
   );
@@ -303,6 +331,32 @@ export default function PlanReviewBoard({ projectId, data, lost, reload, onData,
   const [rewarded, setRewarded] = useState("");
   const reward = (id: string) => { haptic("success"); setRewarded(id); window.setTimeout(() => setRewarded((cur) => (cur === id ? "" : cur)), 1200); };
   const base = plan?.updated_at ?? "";
+  /** 4.86.0: 문단 저장. 동시 수정 충돌이면 양식을 닫지 않고 세 값을 돌려준다(입력은 서버 개인 초안에도 남음) */
+  const saveEdit = async (fn: () => Promise<PlanResponse>, ok: string): Promise<EditConflictDetail | null> => {
+    setBusy(true);
+    try { onData(await fn()); toast(ok, "ok"); setEditing(""); return null; }
+    catch (e: any) {
+      const d = editConflictOf(e);
+      if (d?.code === "target_gone") { toast(d.message, "err"); setEditing(""); }
+      else if (!d) toast(e.message, "err");
+      if (e instanceof ApiError && e.status === 409) void reload();
+      return d;
+    } finally { setBusy(false); }
+  };
+  const changedOnly = <T extends Record<string, any>>(v: T, start: T) => {
+    const mine = Object.fromEntries(Object.entries(v).filter(([k, x]) => (x ?? "") !== ((start as any)[k] ?? ""))) as Partial<T>;
+    return { mine, base_values: Object.fromEntries(Object.keys(mine).map((k) => [k, (start as any)[k] ?? ""])) };
+  };
+  const [headStart, setHeadStart] = useState<typeof head | null>(null);
+  const [headClash, setHeadClash] = useState<EditConflictDetail | null>(null);
+  const saveHead = async () => {
+    const from = headStart ?? head;
+    const { mine, base_values } = changedOnly(head, from);
+    if (!Object.keys(mine).length) { setEditing(""); return; }
+    const d = await saveEdit(() => api.planUpdate(projectId, { ...mine, base_values }), "최종 산출물을 고쳤습니다.");
+    if (d && d.code !== "target_gone") setHeadStart({ ...from, ...Object.fromEntries(d.conflicts.filter((c) => !c.rule).map((c) => [c.field, c.current ?? ""])) });
+    setHeadClash(d);
+  };
   const byStage = useMemo(() => {
     const m: Record<string, PlanComment[]> = {};
     for (const c of plan?.comments ?? []) (m[c.stage_id || ""] ??= []).push(c);
@@ -361,8 +415,12 @@ export default function PlanReviewBoard({ projectId, data, lost, reload, onData,
       <Stage key={s.stage_id} s={s} reward={rewarded === s.stage_id} agreed={agreed} open={open} talk={talk.filter((c) => !c.resolved).length} fresh={talk.filter((c) => unread.has(c.id)).length}
         onToggle={() => { setShut((cur) => ({ ...cur, [s.stage_id]: open })); if (editing === s.stage_id) setEditing(""); }}>
         {editing === s.stage_id ? (
-          <StageForm init={s} people={people} busy={busy} onCancel={() => setEditing("")}
-            onSave={(v) => run(() => api.planUpdateStage(projectId, s.stage_id, { ...v, base }), "단계를 고쳤습니다.")} />
+          <StageForm init={s} people={people} busy={busy} onCancel={() => setEditing("")} draftTarget={{ projectId, stageId: s.stage_id }}
+            onSave={(v, start) => {
+              const { mine, base_values } = changedOnly(pickStage(v), start);
+              if (!Object.keys(mine).length) { setEditing(""); return; }
+              return saveEdit(() => api.planUpdateStage(projectId, s.stage_id, { ...mine, base_values }), "단계를 고쳤습니다.");
+            }} />
         ) : (
           <>
             <div className="plan-tools">
@@ -408,10 +466,16 @@ export default function PlanReviewBoard({ projectId, data, lost, reload, onData,
             <p className="trail-title">{plan.final_deliverable || <span className="text-warn">최종 산출물을 아직 적지 않았습니다</span>}</p>
             <p className="plan-sub">최종 산출물 · {plan.kind_label}{plan.definition_of_done ? <> · 완료 기준 <span className="text-fg-secondary">{plan.definition_of_done}</span></> : " · 완료 기준 미정"}</p>
           </div>
-          {canEdit && editing !== "header" && <button type="button" className="btn-quiet" onClick={() => setEditing("header")} aria-label="최종 산출물 · 완료 기준 고치기"><IconEdit className="h-4 w-4" />고치기</button>}
+          {canEdit && editing !== "header" && <button type="button" className="btn-quiet" onClick={() => { setHeadStart(head); setHeadClash(null); setEditing("header"); }} aria-label="최종 산출물 · 완료 기준 고치기"><IconEdit className="h-4 w-4" />고치기</button>}
         </div>
         <Fold open={editing === "header"} lazy>
           <div className="plan-form">
+            {editing === "header" && <MyDraftNote projectId={projectId} kind="plan" targetId={projectId} onLoad={(d) => {
+              setHead((h) => ({ ...h, ...d.mine }));
+              if (d.base && Object.keys(d.base).length) setHeadStart((x) => ({ ...(x ?? head), ...d.base }));
+            }} />}
+            {headClash && editing === "header" && <EditClash detail={headClash} onClose={() => setEditing("")}
+              onUseCurrent={(c) => { setHead((h) => ({ ...h, [c.field]: c.current ?? "" })); setHeadClash((x) => (x ? { ...x, conflicts: x.conflicts.filter((y) => y.field !== c.field) } : x)); }} />}
             <SegChoice size="sm" label="최종 산출물 구분" value={head.deliverable_kind} onChange={(k) => setHead((h) => ({ ...h, deliverable_kind: k }))}
               items={[{ id: "tangible", label: "유형 산출물", title: "보드 · 시제품 · 지그" }, { id: "intangible", label: "무형 산출물", title: "보고서 · 특허 · 사양" }]} />
             <label><span className="label">최종 산출물</span>
@@ -420,7 +484,7 @@ export default function PlanReviewBoard({ projectId, data, lost, reload, onData,
               <textarea className="input h-16" maxLength={600} value={head.definition_of_done} onChange={(e) => setHead((h) => ({ ...h, definition_of_done: e.target.value }))} /></label>
             <div className="plan-form-end">
               <button type="button" className="btn-quiet" onClick={() => setEditing("")}>취소</button>
-              <button type="button" className="btn-primary" disabled={busy} onClick={() => run(() => api.planUpdate(projectId, { ...head, base }), "최종 산출물을 고쳤습니다.")}><Check className="h-4 w-4" />저장</button>
+              <button type="button" className="btn-primary" disabled={busy} onClick={() => void saveHead()}><Check className="h-4 w-4" />{headClash?.conflicts.length ? "내 입력으로 저장" : "저장"}</button>
             </div>
           </div>
         </Fold>
@@ -465,7 +529,7 @@ export default function PlanReviewBoard({ projectId, data, lost, reload, onData,
                   {s.stage_deliverable && <p className="plan-sub">산출물 {s.stage_deliverable}</p>}</div></li>
               )) : plan.stages.map(stageRow)}
               {editing === "new" && <li key="new" className="stop"><span className="trail-dot" aria-hidden /><div className="trail-row">
-                <StageForm init={{}} people={people} busy={busy} onCancel={() => setEditing("")} onSave={(v) => run(() => api.planAddStage(projectId, { ...v, base }), "단계를 더했습니다.")} /></div></li>}
+                <StageForm init={{}} people={people} busy={busy} onCancel={() => setEditing("")} onSave={(v) => { void run(() => api.planAddStage(projectId, { ...v, base }), "단계를 더했습니다."); }} /></div></li>}
               {goalRow}
             </ol>
           </section></div>

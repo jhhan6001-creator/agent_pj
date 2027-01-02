@@ -1,5 +1,22 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.86.0 · 동시 수정과 영향 경고 · Claude Code · 01b9728(#168) 위 · claude/platform-09-edit-conflict
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 09(+ 통합개발기준 09 행의 의존 칸 교집합 재검사). [ADR 086](adr/086-concurrent-edits-and-impact.md).
+새 모듈 `core/edit_conflict.py`(세 값 대조 `merge` · 409 본문 `detail` · 옛 요청 허용 범위 `legacy_blocked` · 개인 초안 `EditDrafts` · 칸별 저장자 · `context_ref` / `recheck`),
+헌장 대조의 공통화(`engine.update_charter_tracked`), 계획 헤더 · 단계의 문단 단위 대조와 저장 시점 판 조건(`PlanStore.update_header/update_stage` 의 `base_values` · `_tx(guard=)`),
+기준판 항목의 칸 단위 대조(`BaselineStore.put_item(base=)` · `BaselineEditConflict.linked`), 주소 `/api/me/edit-drafts`,
+화면 `components/EditClash.tsx`(세 값 · 내 초안 불러오기), `ArtifactStudio` 목표 양식 · `PlanReviewBoard` 단계 · 헤더 · `baseline/ItemDialog`.
+
+자동: `tests/test_platform_4860_edit_conflict.py`(숫자 · 빈칸 표기 · 세 값 · 고치지 않은 칸 보존 · 합치면 어긋나는 규칙 · 평균 금지 · 옛 요청 범위 · 응답 모양 · S09 위치/단가 · S16 부하 변경 ·
+관계 미확인 · 표시만 · 삭제 · 초안 주인별 한 건 · 보관 기간 · 다른 문단 병합과 단계 이동 · 같은 문단 세 값 · 지운 단계 복원 안 함 · 헤더 병합 · 저장 시점 판 조건 · 옛 판 비교 유지 ·
+다른 항목 병합 · 같은 항목 다른 칸 병합 · 같은 칸 세 값과 연결된 검사 · 항목 삭제 · 헌장 초안과 남의 초안 비공개 · 헌장 옛 요청 · 계획 주소 · 기준판 주소와 승인 뒤 · 초안 주소),
+기존 `test_platform_1210`(응답 모양 변경 반영), `test_v3_phase2_plan_gps`, `test_engine_4140_baselines`, `test_platform_4640_baseline_card`, `test_platform_4290_changes`(초안 주소 분류),
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 두 사람이 두 브라우저로 같은 문단을 동시에 저장하는 흐름(이 작업 환경에 Chromium 이 없다), 운영 서버, 여러 프로세스가 같은 DB 에 동시에 쓰는 경우의 판 조건(단위 시험은 한 프로세스).
+범위 밖: 주간보고 · 일정 · 부품 목록 편집기의 같은 규칙 적용, 입력 1초 뒤 자동 개인 초안(6.5), 편집 중 표시(15초 갱신 · 45초 만료), AI 작업 결과에 `context_ref` 를 붙여 작업 패널에 「이전 조건」 표시(단위 11 · 13).
+다음 행동: 배포 뒤 두 계정으로 같은 과제 계획을 열어 A 는 1단계 목표, B 는 2단계 담당을 저장해 둘 다 남는지, 이어서 같은 목표를 다르게 저장해 세 값 · 내 초안 불러오기가 보이는지 본다.
 ## Engine 4.27.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · 4fdd24f(#169) 위 · claude/project-thread-lwpieh
 
 공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 088](adr/088-keyless-public-sources.md)(같은 번호를 쓰는 병렬 작업이 여럿이라 비워 둔 번호). Platform 4.85.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.

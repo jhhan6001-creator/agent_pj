@@ -583,6 +583,7 @@ NOT_RECORDED = {
         "ask_procedure rate_procedure_answer close_procedure_review",
     "AI 관측 기록 자체 (비교 실행은 실행자 · 시각을, 판정은 판정자 · 시각을 관측 기록에 함께 남김)": "ai_observe_run ai_observe_verdict",
     "내 비서 카드 · 제안 숨김 · 습관 답 · 기억 지우기 (본인만 보는 값)": "assistant_prefs assistant_hide assistant_unhide assistant_offer assistant_forget",
+    "본인만 보는 개인 초안 (팀 기록은 바뀌지 않음, 4.86.0)": "keep_my_edit_draft drop_my_edit_draft",
     "비서 일정 저장 · 변경 · 취소 (만든 사람 · 시각 · 취소한 사람을 일정 기록에 남기고 감사 기록에도 남김. 취소해도 지우지 않음)":
         "schedule_create schedule_move schedule_cancel",
     "나의 워크스페이스 개인방 · 갈래 · 방 기억 (본인만 보는 개인 자료, 팀 변경 이력에 남기지 않음 — ADR 083)":
