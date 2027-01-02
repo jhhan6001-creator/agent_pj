@@ -10,9 +10,17 @@ Platform 4.79.0 (5.0 작업 단위 04, ADR 079): 작업-결과 연결표(job_ref
 - 요청 번호(request_id) · 원래 실행 번호(run_id) · 결과 종류 · 결과 위치를 함께 둔다. 원본 상태는 원래 실행기가 관리한다.
 - 확인 상태(check_state)는 서버가 정한다: 결과를 실제로 연 때만 seen_at 을 적고, 승인 · 질문이 남은 결과는
   열어도 「검토 필요」로 남긴다(26장 U05).
+
+Platform 4.80.0 (5.0 작업 단위 11, ADR 080): 오른쪽 「내 작업」 패널이 읽는 위임 범위와 중지 · 기준 변경.
+- scope: 맡긴 일의 범위(원래 방 · 대상 · 대상판 · 허용 자료와 공급자 · 산출물 · 검사 기준 · 시간과 호출 한도 · 중지 조건).
+  자율 작업(role C)은 범위가 다 채워져야 선다(v1.2 27.4). 다른 작업은 아는 칸만 적고 빈 칸은 빈 칸으로 보인다.
+- supplement: 선임 검토가 근거 누락을 찾으면 같은 범위에서 한 번만 더 확인한다(두 번째는 거절).
+- invalidate_steps: 입력 판이 바뀌면 영향받은 단계만 무효로 적는다. 결과는 지우지 않고 「기준 변경」으로 반영을 보류한다.
+- stop: 본인 작업 하나를 중단으로 닫는다. 닫힌 작업에는 늦게 온 결과가 아무것도 바꾸지 않는다.
 """
 from __future__ import annotations
 
+import json
 import secrets
 import sqlite3
 import threading
@@ -30,19 +38,49 @@ STOPPED_MESSAGE = "작업을 중단했습니다. 중단 뒤 늦게 도착한 결
 INTERRUPTED_MESSAGE = "서버가 다시 시작되어 작업이 멈췄습니다. 필요하면 다시 지시해 주세요."
 _COLS = ("job_id", "owner", "project_id", "title", "kind", "status", "thread_id", "source", "message", "started_at",
          "finished_at", "result_url", "request_id", "run_id", "result_kind", "needs_review", "seen_at", "interrupted",
-         "updated_at")
+         "updated_at", "scope_json", "supplement_used", "stale_json")
+# 4.80.0 (v1.2 27.4 · 통합개발기준 2.10): 맡긴 일의 범위. 요청자는 작업 주인(owner)이다
+SCOPE_FIELDS = ("origin", "target", "target_rev", "allowed", "output", "check", "limits", "stop_when")
+SCOPE_ROLES = ("A", "B", "C")
+_JSON_COLS = {"scope_json": "scope", "stale_json": "stale_steps"}
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def clean_scope(raw: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """알려진 칸만, 글자는 앞뒤 공백을 지우고 200자까지. 목록은 글자 목록으로. 빈 칸은 뺀다."""
+    out: dict[str, Any] = {}
+    if not isinstance(raw, dict):
+        return out
+    role = str(raw.get("role") or "").strip().upper()
+    if role in SCOPE_ROLES:
+        out["role"] = role
+    for k in SCOPE_FIELDS:
+        v = raw.get(k)
+        if isinstance(v, (list, tuple)):
+            items = [str(x).strip()[:120] for x in v if str(x).strip()][:12]
+            if items:
+                out[k] = items
+        elif v is not None and str(v).strip():
+            out[k] = str(v).strip()[:200]
+    return out
+
+
+def scope_missing(scope: dict[str, Any]) -> list[str]:
+    return [k for k in SCOPE_FIELDS if k not in scope]
+
+
 def check_state(job: dict[str, Any]) -> str:
-    """running · failed · needs_review · seen · to_check — 화면의 오른쪽 글자 하나가 이것을 따른다."""
+    """running · failed · basis_changed · needs_review · seen · to_check — 화면의 오른쪽 글자 하나가 이것을 따른다.
+    basis_changed(4.80.0): 끝난 결과의 입력 판이 바뀌어 일부 단계가 무효다. 결과는 남기고 반영을 보류한다."""
     if job.get("status") == "running":
         return "running"
     if job.get("status") == "failed":
         return "failed"
+    if job.get("stale_steps"):
+        return "basis_changed"
     if job.get("needs_review"):
         return "needs_review"
     return "seen" if job.get("seen_at") else "to_check"
@@ -87,6 +125,11 @@ class BackgroundJobs:
                 "result_url TEXT NOT NULL DEFAULT '', request_id TEXT NOT NULL DEFAULT '', run_id TEXT NOT NULL DEFAULT '', "
                 "result_kind TEXT NOT NULL DEFAULT '', needs_review INTEGER NOT NULL DEFAULT 0, "
                 "seen_at TEXT NOT NULL DEFAULT '', interrupted INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT '')")
+            have = {r[1] for r in self._conn.execute("PRAGMA table_info(job_refs)").fetchall()}
+            for col, ddl in (("scope_json", "TEXT NOT NULL DEFAULT '{}'"), ("supplement_used", "INTEGER NOT NULL DEFAULT 0"),
+                             ("stale_json", "TEXT NOT NULL DEFAULT '[]'")):
+                if col not in have:  # 4.79.0 보관소를 그대로 읽는다
+                    self._conn.execute(f"ALTER TABLE job_refs ADD COLUMN {col} {ddl}")
             self._conn.execute("CREATE INDEX IF NOT EXISTS job_refs_owner ON job_refs(owner, started_at)")
             self._conn.execute("CREATE INDEX IF NOT EXISTS job_refs_request ON job_refs(owner, request_id)")
             now = _now()
@@ -100,6 +143,12 @@ class BackgroundJobs:
             job = dict(r)
             job["needs_review"] = bool(job["needs_review"])
             job["interrupted"] = bool(job["interrupted"])
+            job["supplement_used"] = bool(job.get("supplement_used"))
+            for col, key in _JSON_COLS.items():
+                try:
+                    job[key] = json.loads(job.pop(col) or ("{}" if key == "scope" else "[]"))
+                except (TypeError, ValueError):
+                    job[key] = {} if key == "scope" else []
             if not job["result_url"]:
                 job.pop("result_url")
             self._jobs[job["job_id"]] = job
@@ -110,6 +159,9 @@ class BackgroundJobs:
         vals = [job.get(c, "") for c in _COLS]
         vals[_COLS.index("needs_review")] = 1 if job.get("needs_review") else 0
         vals[_COLS.index("interrupted")] = 1 if job.get("interrupted") else 0
+        vals[_COLS.index("supplement_used")] = 1 if job.get("supplement_used") else 0
+        for col, key in _JSON_COLS.items():
+            vals[_COLS.index(col)] = json.dumps(job.get(key) or ({} if key == "scope" else []), ensure_ascii=False)
         try:
             with self._lock, self._conn:
                 self._conn.execute(
@@ -134,17 +186,27 @@ class BackgroundJobs:
     def _public(job: dict[str, Any]) -> dict[str, Any]:
         out = {k: v for k, v in job.items() if k != "owner"}
         out["check_state"] = check_state(job)
+        out["scope"] = dict(job.get("scope") or {})
+        out["scope_missing"] = scope_missing(out["scope"])
+        out["stale_steps"] = list(job.get("stale_steps") or [])
+        out["supplement_used"] = bool(job.get("supplement_used"))
         return out
 
     def start(self, *, owner: str, project_id: str, title: str, kind: str = "", thread_id: str = "",
-              source: str = "web", request_id: str = "", run_id: str = "") -> dict[str, Any]:
+              source: str = "web", request_id: str = "", run_id: str = "",
+              scope: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """scope(4.80.0): 맡긴 일의 범위. role C(자율 작업)는 SCOPE_FIELDS 가 다 있어야 선다 — 없으면 ValueError."""
+        sc = clean_scope(scope)
+        if sc.get("role") == "C" and scope_missing(sc):
+            raise ValueError("맡길 범위가 비었습니다: " + ", ".join(scope_missing(sc)))
         now = _now()
         job = {"job_id": f"bg_{secrets.token_hex(6)}", "owner": (owner or "").strip().lower(),
                "project_id": project_id or "", "title": (title or "AI 작업").strip()[:120],
                "kind": kind if kind in KINDS else guess_kind(title), "status": "running", "thread_id": thread_id,
                "source": source, "message": "", "started_at": now, "finished_at": "",
                "request_id": (request_id or "")[:80], "run_id": run_id or "", "result_kind": "",
-               "needs_review": False, "seen_at": "", "interrupted": False, "updated_at": now}
+               "needs_review": False, "seen_at": "", "interrupted": False, "updated_at": now,
+               "scope": sc, "supplement_used": False, "stale_steps": []}
         dropped: list[str] = []
         with self._lock:
             self._jobs[job["job_id"]] = job
@@ -192,6 +254,56 @@ class BackgroundJobs:
         for job in stopped:
             self._emit(job)
         return [self._public(j) for j in stopped]
+
+    def stop(self, job_id: str, owner: str, message: str = STOPPED_MESSAGE) -> Optional[dict[str, Any]]:
+        """4.80.0: 본인 작업 하나를 중단으로 닫는다. 남의 작업 · 없는 작업은 None. 이미 끝난 작업은 그대로 돌려준다.
+        실제 실행기를 멈추는 일은 부른 쪽이 먼저 한다(api_server 는 과제 실행을 멈춘 뒤에만 부른다)."""
+        o = (owner or "").strip().lower()
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or not o or job["owner"] != o:
+                return None
+            if job["status"] != "running":
+                return self._public(job)
+            now = _now()
+            job.update(status="failed", result_kind="cancelled", message=message[:300], finished_at=now,
+                       updated_at=now, needs_review=False)
+            self._save(job)
+            out = dict(job)
+        self._emit(out)
+        return self._public(out)
+
+    def supplement(self, job_id: str) -> bool:
+        """v1.2 27.4: 선임 검토(B)가 근거 누락을 찾으면 같은 범위에서 한 번만 더 확인한다. 도는 작업의 첫 요청만 True."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job["status"] != "running" or job.get("supplement_used"):
+                return False
+            job.update(supplement_used=True, updated_at=_now())
+            self._save(job)
+            out = dict(job)
+        self._emit(out)
+        return True
+
+    def invalidate_steps(self, job_id: str, steps: list[str], reason: str = "") -> Optional[dict[str, Any]]:
+        """v1.2 27.4: 입력 판이 바뀌면 영향받은 단계만 무효로 적는다. 결과 · 다른 단계는 그대로 둔다.
+        끝난 결과는 「기준 변경」(basis_changed)이 되어 반영을 보류하고, 중단 · 실패한 작업은 바꾸지 않는다."""
+        names = [str(x).strip()[:80] for x in (steps or []) if str(x).strip()]
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or not names or job["status"] == "failed":
+                return self._public(job) if job else None
+            stale = list(job.get("stale_steps") or [])
+            for n in names:
+                if n not in stale:
+                    stale.append(n)
+            job.update(stale_steps=stale[:20], updated_at=_now())
+            if reason:
+                job["message"] = reason.strip()[:300]
+            self._save(job)
+            out = dict(job)
+        self._emit(out)
+        return self._public(out)
 
     def mark_seen(self, job_id: str, owner: str) -> Optional[dict[str, Any]]:
         """결과를 실제로 연 본인만. 진행 중인 작업은 바꾸지 않는다. 남의 작업 · 없는 작업은 None (구별하지 않는다)."""

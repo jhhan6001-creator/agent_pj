@@ -13,6 +13,7 @@ export function jobCheck(j: BackgroundJob): JobCheck {
   if (j.check_state) return j.check_state;
   if (j.status === "running") return "running";
   if (j.status === "failed") return "failed";
+  if (j.stale_steps?.length) return "basis_changed"; // 4.80.0: 입력 판이 바뀌어 일부 단계가 무효. 결과는 남기고 반영을 보류
   if (j.needs_review) return "needs_review";
   return j.seen_at ? "seen" : "to_check";
 }
@@ -20,7 +21,7 @@ export function jobCheck(j: BackgroundJob): JobCheck {
 /** 사람이 볼 것: 아직 열지 않은 결과 · 열지 않은 실패 · 검토가 남은 결과 */
 export const needsLook = (j: BackgroundJob): boolean => {
   const c = jobCheck(j);
-  return c === "to_check" || c === "needs_review" || (c === "failed" && !j.seen_at);
+  return c === "to_check" || c === "needs_review" || c === "basis_changed" || (c === "failed" && !j.seen_at);
 };
 export const jobsToCheck = (jobs: BackgroundJob[]): number => jobs.filter(needsLook).length;
 

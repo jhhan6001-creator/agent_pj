@@ -1,11 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
-## Engine 4.25.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · fe8f0dc(#167) 위 · claude/project-thread-lwpieh
+## Engine 4.25.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · 636dd0a(#170) 위 · claude/project-thread-lwpieh
 
-공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 082](adr/082-keyless-public-sources.md). Platform 4.80.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
+공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 082](adr/082-keyless-public-sources.md). Platform 4.81.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
 새 모듈 `core/public_sources.py`, 바꾼 곳 `mcp_servers/web_search_server.py` · `core/mcp_client.py` · `agents/researcher/*` · `core/parts_lookup.py` · `config/holidays_kr.yaml` · `adapters/slack_spark.py`.
 Slack 의 문헌 · 특허 검색이 대화 글을 그대로 내보내던 것도 같은 날 사용자 요청으로 고쳤다(짧은 영어 검색어만, 못 만들면 검색 안 함). 시험 `tests/test_engine_4250_slack_queries.py`, 실제 Slack 과 실제 모델은 미검증.
-번호는 병렬 작업(#167, 코파일럿 기억 Engine 4.24.0 · ADR 081)을 피해 Engine 4.25.0 · ADR 082 로 잡았다.
+Engine 4.24.0 은 병렬 작업인 코파일럿 기억이 쓴다.
 
 자동: `tests/test_engine_4250_public_sources.py`(합치기 · 철회 제외 · 심사 전 표시 · 나가는 검색어 · 한 곳 장애 · 전부 장애 · 재시도 · PubMed 철회와 DOI · 등급 상한 · FDA 흐름과 장애 ·
 MCP 연결 · 서브에이전트 · 공휴일 누락 검사 · Mouser 미저장), 합성 응답만 쓴다. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
@@ -15,6 +15,24 @@ MCP 연결 · 서브에이전트 · 공휴일 누락 검사 · Mouser 미저장)
 범위 밖: 키가 필요한 API(식약처 · KIPRISPlus · 특일 정보 · Digi-Key 대장 연결), 이미 만든 보고서의 등급 재계산, 리서치 계획의 검색어가 비었을 때 지시 앞 80자를 PubMed · 특허 · 웹 검색에 쓰는 기존 동작,
 주말만 세는 영업일 계산(`core/action_policy.py` · `core/handoffs.py` · `core/personal_timing.py`).
 다음 행동: 배포 뒤 과제 하나에서 심층리서치를 돌려 Evidence Matrix 에 doi.org · fda.gov 출처가 붙는지, 「추가 조사 필요」에 FDA 안내가 나오는지 본다. MCP 서버를 따로 켜 둔 PC 는 다시 켜야 새 도구가 보인다.
+
+## Platform 4.81.0 · 오른쪽 「내 작업」 패널과 축소 오피스 · Claude Code · fe8f0dc(#167) 위 · claude/platform-11-task-panel
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 11(+ U04 · U05 나머지, 27.4 C 위임 범위의 보관 · 중지 · 1회 보완 · 영향 단계 무효화). [ADR 081](adr/081-task-panel-and-mini-office.md).
+2차 병렬(03 · 05 · 09 · 11). 02(#167)가 4.80.0 · ADR 080 으로 먼저 병합되어 그 위로 옮기고 dist 를 다시 빌드했다.
+서버: `BackgroundJobs` 의 `scope` · `stop` · `supplement` · `invalidate_steps` · `basis_changed`, `job_refs` 세 열(이전 보관소는 시작 때 열 추가), `POST /api/me/jobs/{id}/stop`,
+지시 · 코파일럿 위임의 범위(자리 · 대상 · 멈추는 조건), `ui-prefs.panel_office_open`.
+화면: `lib/myWork.ts`(묶음 · 말 · 범위 줄 · 다시 읽기) · `lib/liveExecs.ts` · `components/MyWorkPanel.tsx` · `components/MiniOffice.tsx`, 코파일럿 머리 갈래와 접힌 단추,
+App 의 작업함 다시 읽기(계정 · 재연결 · 휴대폰 복귀) · 계정 전환 때 비우기, PC 홈 작업함 한 줄(brief), 데스크 작업은 합치기(mergeBgJobs).
+
+자동: `tests/test_platform_task_panel_11.py` 12건(범위 정리 · C 는 빈 칸이면 거절 · 재시작 뒤 범위 · 4.79.0 보관소 열 추가 · 본인만 중지 · 중지 뒤 늦은 결과 무시 · 보완 한 번 ·
+기준 변경은 적은 단계만, 결과 유지 · 중단 작업은 그대로 · 권한 회수 과제 숨김 · 중지 주소: 남 · 못 멈춤 409 · 멈춘 뒤 중단 · 늦은 결과 · 없는 작업 · 코파일럿 위임의 자리 ·
+축소 오피스 처음 접힘 · 화면 묶음 · 말 · 범위 카드 · 움직이는 에이전트 고르기 · 접힌 줄 · 연결 확인), `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`.
+전체 pytest 는 `watchdog`(worker/requirements.txt, 이 작업에서 설치 허락 범위 밖)이 필요한 20개 파일을 빼고 돌렸다. 결과는 PR 본문에 적는다.
+
+미검증: 실제 브라우저의 고정 · 서랍 · 카드 · 휴대폰 시트에서 갈래 전환과 초점 이동, 작업 중지 단추로 실제 엔진 실행이 멈추는지(가상 엔진만 확인), 축소 오피스 얼굴 그림의 실제 표시, 운영 서버.
+범위 밖: 자율 작업(C) 실행기와 실제 판 변경 감지 연결(작업 단위 10), 반복 예정 작업 묶음(15), 「내일 다시」 기준 통일(U04 의 휴대폰 미루기), 왼쪽 메뉴 · AppShell 변경.
+다음 행동: 배포 뒤 과제에 지시를 보내고 다른 화면으로 옮겨 오른쪽 「내 작업」에 진행 중 한 줄이 남는지, 패널을 닫았다 열어도 같은지, 「작업 중지」를 두 번 눌러 실행 이력에 중단이 남는지 본다.
 
 ## Platform 4.80.0 · 공통 과제 현황 조회 · Claude Code · b0fb101(#166) 위 · claude/platform-project-status
 

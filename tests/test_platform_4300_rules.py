@@ -110,7 +110,9 @@ def test_typed_text_stays_out_of_the_browser(code):
                     "lib/accountScope.ts",
                     # 4.79.0 (ADR 079): 탭 저장소에 요청 번호 · 내용 지문 · 작업 번호만(입력한 글 없음).
                     # 작업 확인 표시는 서버로 옮겨 lib/jobsSeen.ts 는 더 이상 저장하지 않는다
-                    "lib/requestNumber.ts"}
+                    "lib/requestNumber.ts",
+                    # 4.81.0 (ADR 081): 오른쪽 패널의 갈래(chat · work)와 「내 작업」 범위(all · project)만(입력한 글 없음)
+                    "lib/copilotBus.ts", "components/MyWorkPanel.tsx"}
     assert re.findall(r"localStorage\.setItem\(([^)]*\)?)", code["components/IdeaRoomPanel.tsx"]) == ["seenKey(pid)"]
 
 
