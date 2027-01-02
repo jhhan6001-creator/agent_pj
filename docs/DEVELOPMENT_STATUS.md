@@ -1,5 +1,20 @@
 # RD-AX 개발 현황과 인수인계
 
+## Engine 4.25.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · b0fb101(#166) 위 · claude/project-thread-lwpieh
+
+공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 082](adr/082-keyless-public-sources.md). Platform 4.79.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
+새 모듈 `core/public_sources.py`, 바꾼 곳 `mcp_servers/web_search_server.py` · `core/mcp_client.py` · `agents/researcher/*` · `core/parts_lookup.py` · `config/holidays_kr.yaml`.
+번호는 병렬 작업(#167, 코파일럿 기억 Engine 4.24.0 · ADR 081)을 피해 Engine 4.25.0 · ADR 082 로 잡았다.
+
+자동: `tests/test_engine_4250_public_sources.py`(합치기 · 철회 제외 · 심사 전 표시 · 나가는 검색어 · 한 곳 장애 · 전부 장애 · 재시도 · PubMed 철회와 DOI · 등급 상한 · FDA 흐름과 장애 ·
+MCP 연결 · 서브에이전트 · 공휴일 누락 검사 · Mouser 미저장), 합성 응답만 쓴다. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+실제 확인: 개발 환경에서 이 코드로 PubMed · Crossref · Europe PMC · arXiv 에 일반 검색어를 보내 결과 · 철회 제외(DOI 10.1111/srt.13484 와 그 공지)를 보았다.
+
+미검증: openFDA 실제 응답(개발 환경에서 막힘, 공개된 필드 정의와 합성 응답으로만 시험), 실제 모델이 만드는 검색어의 품질, 실제 과제 보고서, Mouser 키를 쓰는 서버의 조회, 운영 서버.
+범위 밖: 키가 필요한 API(식약처 · KIPRISPlus · 특일 정보 · Digi-Key 대장 연결), 이미 만든 보고서의 등급 재계산, Slack 기술 제안이 대화 글을 PubMed · 특허 검색어로 그대로 보내는 기존 동작,
+주말만 세는 영업일 계산(`core/action_policy.py` · `core/handoffs.py` · `core/personal_timing.py`).
+다음 행동: 배포 뒤 과제 하나에서 심층리서치를 돌려 Evidence Matrix 에 doi.org · fda.gov 출처가 붙는지, 「추가 조사 필요」에 FDA 안내가 나오는지 본다. MCP 서버를 따로 켜 둔 PC 는 다시 켜야 새 도구가 보인다.
+
 ## Platform 4.79.0 · 공통 요청 번호 · 작업-결과 연결표 · Claude Code · 517f327(#165) 위 · claude/platform-04-request-numbers
 
 RD-AX 5.0 통합설계안 v1.2(2027-01-02 주 개발 기준으로 바뀜, 작업 단위표는 v1.1 과 같음) 작업 단위 04(+ U04 · U05 일부 · 30.1 대조 조건 ④). [ADR 079](adr/079-request-numbers-and-job-refs.md). 02(공통 과제 현황)와 병렬 작업이라 번호는 가번호이며 뒤에 병합하는 쪽이 다시 매긴다(#165 가 4.78.0 을 먼저 써서 4.79.0).

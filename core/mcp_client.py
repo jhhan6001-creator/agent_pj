@@ -10,6 +10,7 @@
 - rag    : ingest_document / search_knowledge
 - ppt    : build_presentation / update_presentation_slides / refresh_presentation_figures (코어 PR 4)
 - web    : search_web_market / search_pubmed_papers / search_patents          (v0.3)
+           search_papers / search_fda_devices                                  (Engine 4.25.0)
 - compute: run_engineering_calc / generate_wbs_excel                          (v0.3)
 """
 from __future__ import annotations
@@ -68,6 +69,7 @@ def port_open(host: str, port: int, timeout: float = 0.3) -> bool:
 TOOL_TIMEOUT_S = {"ingest_document": 1800, "build_presentation": 900, "update_presentation_slides": 900,
                   "refresh_presentation_figures": 900, "search_knowledge": 120,
                   "search_web_market": 90, "search_patents": 90, "search_pubmed_papers": 90,
+                  "search_papers": 90, "search_fda_devices": 90,
                   "run_engineering_calc": 30, "generate_wbs_excel": 120,
                   "generate_test_report_from_csv": 300, "update_chunk_text": 120}
 
@@ -242,6 +244,24 @@ class MCPGateway:
 
     async def search_patents(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
         return await self.call_list("web", "search_patents", {"query": query, "max_results": max_results})
+
+    async def _with_notices(self, tool: str, query: str, max_results: int) -> dict[str, Any]:
+        """{"items": [...], "notices": [...]}. 조회에 실패하면 MCPError."""
+        from .mcp_response import EnvelopeError, unwrap_items
+
+        res = await self.call("web", tool, {"query": query, "max_results": max_results})
+        try:
+            return {"items": unwrap_items(res), "notices": list((res or {}).get("notices") or []) if isinstance(res, dict) else []}
+        except EnvelopeError as exc:
+            raise MCPError(f"web.{tool} 조회 실패: {exc}") from exc
+
+    async def search_papers(self, query: str, max_results: int = 5) -> dict[str, Any]:
+        """공학 · 의학 논문 (Crossref · Europe PMC · arXiv, 철회 논문 제외)."""
+        return await self._with_notices("search_papers", query, max_results)
+
+    async def search_fda_devices(self, query: str, max_results: int = 8) -> dict[str, Any]:
+        """미국 FDA 제품 분류 · 510(k) · 리콜 · 이상사례 신고 건수."""
+        return await self._with_notices("search_fda_devices", query, max_results)
 
     # ---- v0.3: 계산 / WBS 엑셀
     async def run_engineering_calc(self, expression_or_script: str,

@@ -12,7 +12,7 @@ HW 엔지니어는 부품과 기호, 핀, 넷, 자극 및 측정 조건을 `rdax
 - SKiDL은 고정된 별도 작업자가 JSON을 읽어 실행한다. `kicad-cli sch erc`의 종료 코드 5는 위반으로 처리한다. `sch export netlist`로 다시 읽은 넷·핀 집합이 다르면 회로도에 실패를 표시하고 초안 그림을 보여 준다. KiCad 미설치 시에도 부품표와 초안 그림을 받을 수 있다.
 - `config/rules/hw.yaml`에 등록된 연산만 처리한다. 디레이팅 비율은 팀 승인 대기 중이다. 정격 및 파형값이 빠지면 임의로 통과시키지 않는다.
 - ngspice는 구조화된 소자, 전원, 측정식만 받아 별도 폴더에서 최대 60초 동안 실행한다. 사용자 설정 읽기를 끄고 `.print` 표를 CSV로 변환한다. 전류 측정은 직렬 0 V 전원으로 구현한다. 외부 모델은 `config/spice_models/README.md` 기준을 충족해야 한다. 모델 누락은 판정 불가다. 시뮬레이션 결과는 실측·안전 인증을 대체할 수 없다.
-- 부품 조회는 기본적으로 `config/parts_approved.csv`만 쓴다. 팀장이 외부 조회를 허용하면 서버 Vault로 암호화한 JSON을 `data/parts_credentials.enc`에 둔다. `source` 값은 mouser, digikey 또는 nexar다. `auth` 객체에는 Mouser의 api_key 또는 OAuth의 client_id, client_secret을 둔다. MPN 완전 일치 결과는 공급처별로 7일간 저장한다. 재고·수명 정보가 없으면 미확인으로 둔다.
+- 부품 조회는 기본적으로 `config/parts_approved.csv`만 쓴다. 팀장이 외부 조회를 허용하면 서버 Vault로 암호화한 JSON을 `data/parts_credentials.enc`에 둔다. `source` 값은 mouser, digikey 또는 nexar다. `auth` 객체에는 Mouser의 api_key 또는 OAuth의 client_id, client_secret을 둔다. MPN 완전 일치 결과는 공급처별로 7일간 저장한다(Mouser 응답은 저장하지 않는다, [082](082-keyless-public-sources.md)). 재고·수명 정보가 없으면 미확인으로 둔다.
 - 부품과 넷은 과제별 DesignIR 노드로, 그림·부품표·시뮬레이션은 산출물별 노드로 저장한다. 후보 생성으로 기존 확인값을 덮어쓰지 않는다. Connect에서 승인한 변경은 의존 항목의 재검토 상태를 갱신한다.
 
 ## 운영 점검

@@ -46,9 +46,11 @@ class ProjectBriefLLM(BaseModel):
 class ResearchPlanLLM(BaseModel):
     questions: list[str] = Field(description="핵심 리서치 질문(RQ) 3~5개. 한국어")
     pubmed_query: str = Field(default="", description="PubMed 영어 검색어 (기전·효능·안전성 키워드 3~6개)")
-    literature_query: str = Field(default="", description="IEEE/arXiv/Google Scholar 성격의 학술 웹 검색어 (영어)")
+    literature_query: str = Field(default="", description="공학 논문(IEEE/arXiv 등) 검색어. 영어 핵심 낱말 3~5개, 중요한 것부터")
     patent_query: str = Field(default="", description="선행 특허 검색어 (장치 구성 중심, 영어)")
     regulatory_query: str = Field(default="", description="식약처/FDA 규제 경계 검색어")
+    fda_query: str = Field(default="", description="미국 FDA 제품 분류에서 찾을 일반 기기 명칭. 영어 1~4낱말, 상표명 금지 "
+                                                   "(예: light based skin). FDA 와 무관한 과제면 빈 문자열")
     market_query: str = Field(default="", description="경쟁 제품 스펙·시장·미충족 수요 웹 검색어")
     part_query: str = Field(default="", description="핵심 IC·소자·소재 데이터시트/App Note 검색어 (부품명 포함, 영어)")
 

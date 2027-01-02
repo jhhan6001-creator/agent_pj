@@ -104,7 +104,7 @@ def test_mouser_cache_exact(tmp_path):
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         p = PartsLookup(tmp_path/"db","mouser",{"api_key":"test"},http=client)
         assert p.lookup("xyz")["manufacturer"]=="B"
-        assert p.lookup("XYZ")["exists"] and len(calls)==1
+        assert p.lookup("XYZ")["exists"] and len(calls)==2  # 4.25.0: Mouser 응답은 저장하지 않는다
         assert not p.lookup("XY")["exists"]
 
 
