@@ -98,6 +98,15 @@ class SlackAssistant:
                 row = await self.adapter.get_thread_message(client, self.bridge.channel, original) if original else None
                 if row:
                     project_id = f"{self.bridge.channel}:{row['thread_ts']}"
+            # 4.82.0 (ADR 082, 5.0 단위 03): 링크 없이 과제명 · 코드로 물은 현황 질문은 공통 현황으로 답한다(모델 0회)
+            lookup = getattr(self.adapter, "lookup", None)
+            procs = getattr(self.adapter, "procedures", None)
+            if (lookup is not None and not LOCAL_REF.fullmatch(text) and not text.startswith("내자료참고")
+                    and not (procs is not None and procs.wants(text))):
+                intent = lookup.wants(text)
+                if intent is not None and await lookup.handle(client, channel=channel, thread_ts=thread_ts, user=user,
+                                                              text=text, place="dm", thread_pid=project_id, intent=intent):
+                    return
             procedures = getattr(self.adapter, "procedures", None)
             if procedures is not None and not link and procedures.wants(text):
                 await procedures.handle(client, channel, thread_ts, user, text, place="dm")  # 4.46.0 절차 질문
@@ -306,6 +315,12 @@ class SlackAssistant:
         ]
         mine = self.engine.ops.project_ids_for_slack_user(user) - self.engine.ops.private_projects()
         items = []
+        try:  # 4.80.0 (ADR 080): 병목 건수는 웹 과제 목록 · 현황 조회와 같은 공통 집계
+            from core.project_status import open_bottlenecks, viewer_for_email
+            home_viewer, open_map = viewer_for_email(self.engine, email), open_bottlenecks(self.engine)
+        except Exception:  # noqa: BLE001
+            LOG.warning("App Home 현황 조회 준비 실패", exc_info=True)
+            home_viewer, open_map = None, {}
         for pid in sorted(mine, reverse=True):
             meta = self.engine.ax.project_meta(pid)
             if not is_member or not meta or meta.get("main_channel_id") != self.bridge.channel or not meta.get("thread_ts"):
@@ -314,7 +329,11 @@ class SlackAssistant:
             ts = meta["thread_ts"].replace(".", "")
             link = f"https://app.slack.com/archives/{self.bridge.channel}/p{ts}"
             state = {"IDEA": "아이디어", "ACTIVE": "정식 과제", "ARCHIVED": "보관"}.get(meta["lifecycle_stage"], "")
-            items.append(f"• <{link}|{escape(project.project_name)}> · {state} {meta['project_code']}")
+            tail = ""
+            if home_viewer is not None and home_viewer.allowed(pid):
+                n = len(open_map.get(pid, []))
+                tail = f" · 미해결 병목 {n}건" if n else " · 미해결 병목 없음"
+            items.append(f"• <{link}|{escape(project.project_name)}> · {state} {meta['project_code']}{tail}")
         blocks.append(section("\n".join(items[:10]) or "참여 중인 #Easytem_AX 스레드가 없습니다."))
         blocks.append(section("*내 담당 일정 및 열린 병목*"))
         for item in [i for i in self.engine.ops.list_items(item_type="milestone", statuses=("open", "in_progress"))

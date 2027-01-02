@@ -36,6 +36,7 @@ from core.rag_admin import RagAdminService
 
 from . import change_log, data_scope
 from . import request_numbers
+from .project_status import can_view_rule, open_bottlenecks
 from .versions import CURRENT, PLATFORM
 from .blackboard import CHARTER_LABELS, safe_name
 from .project_names import display_name, looks_like_id
@@ -866,17 +867,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     app.router.dependencies.append(Depends(bind_requester))
 
     def project_filter(ctx: UserContext) -> Any:
-        """이 사용자가 볼 수 있는 과제인지 판별하는 함수."""
-        private = ops.private_projects() if not ctx.can("view_private_projects") else set()
-        mine = None if ctx.can("view_all_projects") else ops.project_ids_for_slack_user(ctx.slack_user_id)
-
-        def ok(project_id: str) -> bool:
-            if not project_id:
-                return True
-            if project_id in private:
-                return False
-            return mine is None or project_id in mine
-        return ok
+        """이 사용자가 볼 수 있는 과제인지 판별하는 함수. 4.80.0: Slack 현황 조회와 같은 규칙(project_status.can_view_rule)."""
+        return can_view_rule(ops, ctx)
 
     def ensure_visible(request: Request, project_id: str) -> UserContext:
         ctx = ctx_of(request)
@@ -1093,7 +1085,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         out = [p for p in service.list_active_projects(_with_test(include_test)) if visible(p["project_id"])]
         metas = engine.ax.all_project_meta()  # v0.7
         names = engine.ax.names("channel")  # v0.63: Slack 채널 이름 캐시
-        open_bn = engine.bottlenecks.open_by_project()  # v0.85: 병목 인라인 태그
+        open_bn = open_bottlenecks(engine)  # v0.85: 병목 인라인 태그. 4.80.0: 현황 조회 · Slack 과 같은 집계
         thumbs = project_thumbs()
         for p in out:
             bn = open_bn.get(p["project_id"], [])
@@ -1162,15 +1154,17 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     def start_web_command(request: Request, project_id: str, message: str, project_name: str = "",
                           label: str = "지시 실행", audit_kind: str = "지시", job_title: str = "",
-                          job_kind: str = "", request_id: str = "") -> dict[str, Any]:
+                          job_kind: str = "", request_id: str = "", origin: str = "") -> dict[str, Any]:
         """대시보드 지시 공통 경로 (과제 지시 · Engine 3.0.0 코파일럿 작업 위임).
-        4.79.0: request_id 가 있으면 새로 고침 · 연속 클릭 뒤에도 작업 한 건만 선다."""
+        4.79.0: request_id 가 있으면 새로 고침 · 연속 클릭 뒤에도 작업 한 건만 선다.
+        4.80.0: origin = 일을 맡긴 자리(오른쪽 「내 작업」의 범위 카드가 보인다)."""
         return accept_once(request, "job", project_id, request_id, {"message": message},
                            lambda: _start_web_command(request, project_id, message, project_name, label, audit_kind,
-                                                      job_title, job_kind, request_id))
+                                                      job_title, job_kind, request_id, origin))
 
     def _start_web_command(request: Request, project_id: str, message: str, project_name: str, label: str,
-                           audit_kind: str, job_title: str, job_kind: str, request_id: str) -> dict[str, Any]:
+                           audit_kind: str, job_title: str, job_kind: str, request_id: str,
+                           origin: str = "") -> dict[str, Any]:
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
         thread_id = engine.ax.project_meta(project_id).get("thread_ts") or f"web_{int(time.time())}"
@@ -1187,9 +1181,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         dialog_add(project_id, "user", "command", message, email=identity(wctx),
                    name=who_name(request),
                    meta={"answering": bool(gate.get("awaiting_feedback") or gate.get("kind") == "stage_input")})
+        # 4.80.0: 아는 범위만 적는다(허용 자료 · 검사 기준 · 한도는 과제 기본 실행을 따르므로 빈 칸으로 둔다)
+        scope = {"origin": origin or "과제 지시", "target": project.project_name or project_id,
+                 "stop_when": "작업 중지 또는 과제 실행 중단"}
         job = engine.bgjobs.start(owner=identity(wctx), project_id=project_id,
                                   title=job_title or message[:60], kind=job_kind, thread_id=thread_id,
-                                  source=_web_source(request), request_id=request_id)
+                                  source=_web_source(request), request_id=request_id, scope=scope)
         spawn(run_job(project_id, thread_id, label, lambda progress: engine.handle_event(event, progress),
                       job_id=job["job_id"]))
         return {"status": "started", "thread_id": thread_id, "job_id": job["job_id"]}
@@ -2994,6 +2991,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_copilot_memory(app, engine, ctx_of=ctx_of, identity=identity, names_of=my_project_names)
     from .erp_routes import install as install_erp  # Platform 4.75.0: 구매 품의 초안 · ERP 대응표 (ERP-01, ADR 076)
     install_erp(app, engine, ctx_of=ctx_of, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit)
+    from .status_routes import install as install_status  # Platform 4.80.0: 공통 과제 현황 조회 (5.0 단위 02, ADR 080)
+    install_status(app, engine, ctx_of=ctx_of, identity=identity, with_test=_with_test)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
@@ -4527,6 +4526,28 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(404, "작업을 찾을 수 없습니다.")
         return {"job": out}
 
+    @app.post("/api/me/jobs/{job_id}/stop", dependencies=[Depends(need("run_commands"))])
+    async def my_job_stop(job_id: str, request: Request) -> dict[str, Any]:
+        """Platform 4.80.0 (5.0 작업 단위 11, ADR 080): 오른쪽 「내 작업」의 「작업 중지」. 패널을 접거나 닫는 것으로는 멈추지 않는다.
+        본인 작업 · 볼 수 있는 과제만. 과제 실행을 실제로 멈춘 뒤에만 작업을 「중단」으로 닫는다(멈추지 못했으면 409, 작업은 그대로).
+        닫힌 작업에는 늦게 온 결과가 아무것도 바꾸지 않는다(v1.2 30.1 ④)."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        job = engine.bgjobs.get(job_id)
+        visible = project_filter(ctx)
+        if job is None or job.get("owner") != identity(ctx) or (job.get("project_id") and not visible(job["project_id"])):
+            raise HTTPException(404, "작업을 찾을 수 없습니다.")
+        if job["status"] != "running":
+            return {"job": engine.bgjobs.stop(job_id, identity(ctx)), "stopped": False}
+        pid = job.get("project_id") or ""
+        res = engine.cancel(pid) if pid else {"ok": False, "message": "이 작업은 여기서 멈출 수 없습니다."}
+        if not res.get("ok"):
+            raise HTTPException(409, res.get("message") or "작업을 멈추지 못했습니다. 과제 화면에서 상태를 확인하세요.")
+        audit(request, "작업 중단", pid, res.get("run_id", ""))
+        engine.bgjobs.stop_project(pid)
+        return {"job": engine.bgjobs.stop(job_id, identity(ctx)), "stopped": True}
+
     @app.post("/api/me/intent/capture", dependencies=[Depends(rate_limited)])
     async def capture_member_intent(body: dict[str, Any], request: Request) -> dict[str, Any]:
         """자연어 메모·대화에서 할 일/미팅 의도를 즉시 추출해 내 일정으로 반영한다."""
@@ -4977,7 +4998,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             if not (ctx.can("run_commands") and visible(pid)):
                 raise PermissionError("이 과제에 AI 작업을 지시할 권한이 없습니다.")
             try:
-                return start_web_command(request, pid, message, label="코파일럿 작업", audit_kind="코파일럿 지시")
+                return start_web_command(request, pid, message, label="코파일럿 작업", audit_kind="코파일럿 지시",
+                                         origin="AX 코파일럿 대화")
             except HTTPException as exc:
                 raise RuntimeError(str(exc.detail)) from exc
 

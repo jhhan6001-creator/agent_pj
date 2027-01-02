@@ -448,13 +448,21 @@ class Copilot:
                     out["brief"] = core
             except Exception:  # noqa: BLE001
                 log.debug("개요서 조회 실패", exc_info=True)
-        bns = getattr(self.engine, "bottlenecks", None)
-        if bns is not None:
+        # Platform 4.80.0 (ADR 080): 병목 건수 · 진행 · 승인 대기는 웹 · Slack 과 같은 공통 현황 조회에서 가져온다.
+        # pid 는 personal_context 에서 ctx.visible(과제 목록과 같은 규칙)로 이미 걸렀다.
+        if getattr(self.engine, "bottlenecks", None) is not None:
             try:
-                rows = [b for b in bns.list(statuses=("open", "escalated")) if b.get("project_id") == pid]
-                out["open_bottlenecks"] = [f"{b['title']} ({b.get('d_label', '')})"[:80] for b in rows[:3]]
+                from types import SimpleNamespace
+
+                from .project_status import Viewer, ax_facts, collect
+                shim = SimpleNamespace(role=ctx.role, active=True, permissions={}, can=ctx.can, email=ctx.email, slack_user_id="")
+                st = collect(self.engine, pid, Viewer(ctx=shim, account="", can_view=ctx.visible, email=(ctx.email or "").lower(), via="ax"))
+                if st:
+                    facts = ax_facts(st)
+                    out["status"] = facts
+                    out["open_bottlenecks"] = facts["open_bottlenecks"]
             except Exception:  # noqa: BLE001
-                log.debug("병목 조회 실패", exc_info=True)
+                log.debug("공통 현황 조회 실패", exc_info=True)
         mem = getattr(self.engine, "memory", None)
         if mem is not None and hasattr(mem, "digest_path"):
             try:
