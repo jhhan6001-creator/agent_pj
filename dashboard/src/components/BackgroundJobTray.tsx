@@ -73,7 +73,7 @@ export default function BackgroundJobTray({ onOpen, limit = 6 }: {
                 {(() => {
                   const c = jobCheck(j);
                   if (c === "running") return <Word tone="run" shape="run">진행 중</Word>;
-                  if (c === "failed") return <Word tone="danger" shape="stop">{j.interrupted ? "멈춤" : "실패"}</Word>;
+                  if (c === "failed") return <Word tone="danger" shape="stop">{j.result_kind === "cancelled" ? "중단" : j.interrupted ? "멈춤" : "실패"}</Word>;
                   if (c === "needs_review") return <Word tone="accent" shape="ok">검토 필요</Word>;
                   return c === "seen" ? <Word>확인함</Word> : <Word tone="accent" shape="ok">확인 필요</Word>;
                 })()}

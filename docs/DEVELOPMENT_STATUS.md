@@ -2,16 +2,17 @@
 
 ## Platform 4.79.0 · 공통 요청 번호 · 작업-결과 연결표 · Claude Code · 517f327(#165) 위 · claude/platform-04-request-numbers
 
-RD-AX 5.0 통합설계안 v1.1 작업 단위 04(+ U04 · U05 일부). [ADR 079](adr/079-request-numbers-and-job-refs.md). 02(공통 과제 현황)와 병렬 작업이라 번호는 가번호이며 뒤에 병합하는 쪽이 다시 매긴다(#165 가 4.78.0 을 먼저 써서 4.79.0).
+RD-AX 5.0 통합설계안 v1.2(2027-01-02 주 개발 기준으로 바뀜, 작업 단위표는 v1.1 과 같음) 작업 단위 04(+ U04 · U05 일부 · 30.1 대조 조건 ④). [ADR 079](adr/079-request-numbers-and-job-refs.md). 02(공통 과제 현황)와 병렬 작업이라 번호는 가번호이며 뒤에 병합하는 쪽이 다시 매긴다(#165 가 4.78.0 을 먼저 써서 4.79.0).
 새 모듈 `core/request_numbers.py`(번호 형식 · 위치 · 내용 지문 · 한 번 접수), `BackgroundJobs` 의 SQLite 보관(`job_refs` · 재시작 때 멈춤 표시 · 확인 상태 · 실행 번호 잇기),
 `OpsStore.client_requests.body_hash`, `api_server` 의 `accept_once`(지시 · 설계 시작 · 새 계획 실행 · 개요서 수정) · `POST /api/me/jobs/{id}/seen` · 최근 결과의 `job_id`,
 화면 `lib/requestNumber.ts` · `api/client.ts` 의 `startOnce` · `lib/jobsSeen.ts`(서버 판정) · 작업함 「검토 필요」 · 「멈춤」 · 모바일 최근 결과 열기 = 확인.
 
 자동: `tests/test_platform_4790_request_numbers.py`(번호 형식 · 헤더 우선 · 지문 · 같은 번호 한 번 · 다른 내용 거절 · 다른 사람 · 다른 과제 · 실패 뒤 다시 접수 ·
 재시작 뒤 작업함 · 멈춤 · 요청 번호로 다시 찾기 · 실행 번호 잇기 · 확인은 본인 · 끝난 작업만 · 검토 필요 유지 · 도는 중 다시 눌러도 처음 작업 · 본문 번호 ·
-번호 없는 옛 요청은 매번 접수 · 동시에 두 번 = 한 건 · 최근 결과의 작업 번호는 본인 것만 · 설계 시작 · 새 계획 실행 · 개요서 수정 · 화면 번호 고르기 · 화면 확인 상태),
+번호 없는 옛 요청은 매번 접수 · 동시에 두 번 = 한 건 · 최근 결과의 작업 번호는 본인 것만 · 설계 시작 · 새 계획 실행 · 개요서 수정 · 화면 번호 고르기 · 화면 확인 상태 ·
+중단하면 곧바로 「중단」, 늦게 온 결과는 바꾸지 않음 · 엔진의 중단 응답은 성공 아님),
 기존 `tests/test_platform_4290_changes.py`(확인 표시는 「본인 읽음 표시」로 분류) · `tests/test_platform_4300_rules.py`(탭 저장 허용 목록) 갱신, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`.
-전체 pytest 는 열린 파일 수 한도 때문에 네 묶음으로 나눠 모두 통과(1,694 통과 · 19 건너뜀).
+전체 pytest 는 열린 파일 수 한도 때문에 네 묶음으로 나눠 모두 통과(1,696 통과 · 19 건너뜀).
 함께 고친 기존 결함: `core/hosted_cli.py` 의 PTY 가 종료 때 같은 파일 번호를 두 번 닫아, 그사이 그 번호를 받은 SQLite 연결이 닫히고 「disk I/O error」가 났다
 (작업함 보관 연결이 하나 늘자 `tests/test_v092.py` 에서 드러남). 한 번만 닫도록 바꿨다.
 

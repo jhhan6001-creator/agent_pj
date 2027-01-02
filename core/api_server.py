@@ -1348,6 +1348,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not res["ok"]:
             raise HTTPException(409, res["message"])
         audit(request, "작업 중단", project_id, res.get("run_id", ""))
+        # 4.79.0 (ADR 079 · v1.2 30.1 ④): 작업함도 곧바로 「중단」. 늦게 온 결과는 작업을 다시 완료로 바꾸지 않는다
+        engine.bgjobs.stop_project(project_id)
         return res
 
     @app.post("/api/projects/{project_id}/runs/{run_id}/retry",

@@ -306,3 +306,32 @@ def test_brief_revise_resend_is_one_job(client):
     assert b.json()["msg_id"] == a.json()["msg_id"]  # 과제 대화에도 한 줄
     _wait_done(c, a.json()["job_id"])
     assert sum(1 for j in _jobs(c) if j["title"].startswith("개요서 수정")) == 1
+
+
+# ---------------------------------------------------------------- v1.2 30.1 ④: 중단 뒤 늦게 온 결과
+def test_stop_closes_running_jobs_and_late_result_changes_nothing(tmp_path):
+    bg = BackgroundJobs(db_path=tmp_path / "jobs.db")
+    a = bg.start(owner=KIM, project_id="P1", title="[가상] 비교표")
+    other = bg.start(owner=KIM, project_id="P2", title="[가상] 다른 과제")
+    stopped = bg.stop_project("P1")
+    assert [j["job_id"] for j in stopped] == [a["job_id"]]
+    late = bg.finish(a["job_id"], ok=True, run_id="run_late", result_kind="gate")  # 중단 뒤 도착한 승인 대기 결과
+    assert late["status"] == "failed" and late["result_kind"] == "cancelled" and late["check_state"] == "failed"
+    assert not late["needs_review"] and late["run_id"] == ""
+    assert bg.get(other["job_id"])["status"] == "running"  # 다른 과제는 그대로
+    c = bg.start(owner=KIM, project_id="P3", title="[가상] 엔진이 중단을 돌려줌")
+    assert bg.finish(c["job_id"], ok=True, result_kind="cancelled")["status"] == "failed"  # 접수 ≠ 성공
+
+
+def test_cancel_route_stops_job_before_late_result(client, monkeypatch):
+    c = client
+    c.release.clear()
+    c.outcome.update(kind="gate", run_id="run_after_stop")
+    r = c.post("/api/projects/P1/command", headers=_h(LEAD, RID), json={"message": "[가상] 긴 비교"})
+    monkeypatch.setattr(c.engine, "cancel", lambda pid: {"ok": True, "run_id": "run_x", "message": "중단"})
+    assert c.post("/api/projects/P1/cancel", headers=_h(LEAD)).status_code == 200
+    c.release.set()  # 중단 뒤 결과가 늦게 도착한다
+    job = _wait_done(c, r.json()["job_id"])
+    time.sleep(0.2)
+    job = next(j for j in _jobs(c) if j["job_id"] == job["job_id"])
+    assert job["result_kind"] == "cancelled" and job["check_state"] == "failed" and not job["needs_review"]

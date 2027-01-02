@@ -25,6 +25,8 @@ MAX_JOBS = 200
 STATUSES = ("running", "done", "failed")
 KINDS = ("command", "research", "report", "ppt", "plan", "urgent", "other")
 REVIEW_KINDS = ("gate", "clarify")  # 승인 대기 · 되묻기: 결과를 열어도 사람이 할 일이 남는다
+STOP_KINDS = ("cancelled", "blocked")  # 중단 · 막힘: 접수됐어도 성공으로 적지 않는다(v1.2 30.2)
+STOPPED_MESSAGE = "작업을 중단했습니다. 중단 뒤 늦게 도착한 결과는 반영하지 않습니다."
 INTERRUPTED_MESSAGE = "서버가 다시 시작되어 작업이 멈췄습니다. 필요하면 다시 지시해 주세요."
 _COLS = ("job_id", "owner", "project_id", "title", "kind", "status", "thread_id", "source", "message", "started_at",
          "finished_at", "result_url", "request_id", "run_id", "result_kind", "needs_review", "seen_at", "interrupted",
@@ -162,6 +164,7 @@ class BackgroundJobs:
             if ok and result_url.startswith("/static/workspace/"):
                 job["result_url"] = result_url
             now = _now()
+            ok = ok and result_kind not in STOP_KINDS
             job.update(status="done" if ok else "failed", message=(message or "").strip()[:300], finished_at=now,
                        updated_at=now, result_kind=(result_kind or "")[:20],
                        needs_review=bool(ok and result_kind in REVIEW_KINDS))
@@ -171,6 +174,24 @@ class BackgroundJobs:
             out = dict(job)
         self._emit(out)
         return self._public(out)
+
+    def stop_project(self, project_id: str, message: str = STOPPED_MESSAGE) -> list[dict[str, Any]]:
+        """v1.2 30.1 ④: 과제 실행을 중단하면 그 과제의 진행 중 작업을 곧바로 「중단」으로 닫는다.
+        닫힌 작업에는 finish 가 아무것도 바꾸지 않으므로, 중단 뒤 늦게 도착한 결과가 완료 · 검토 필요로 바뀌지 않는다."""
+        if not project_id:
+            return []
+        now = _now()
+        stopped: list[dict[str, Any]] = []
+        with self._lock:
+            for job in self._jobs.values():
+                if job["project_id"] == project_id and job["status"] == "running":
+                    job.update(status="failed", result_kind="cancelled", message=message[:300], finished_at=now,
+                               updated_at=now, needs_review=False)
+                    self._save(job)
+                    stopped.append(dict(job))
+        for job in stopped:
+            self._emit(job)
+        return [self._public(j) for j in stopped]
 
     def mark_seen(self, job_id: str, owner: str) -> Optional[dict[str, Any]]:
         """결과를 실제로 연 본인만. 진행 중인 작업은 바꾸지 않는다. 남의 작업 · 없는 작업은 None (구별하지 않는다)."""
