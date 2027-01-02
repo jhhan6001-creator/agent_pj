@@ -1,11 +1,12 @@
 // Engine 4.14.0 · 기준 항목 하나: 값 · 파일 · 다시 확인할 때 · 검증. 승인본에서는 읽기만 하고 검증 기록만 더할 수 있다
 import { useState } from "react";
-import { api, fmtNear, type BaselineCard, type BaselineDep, type BaselineHome, type BaselineItem, type BaselineLoose } from "../../api/client";
+import { api, editConflictOf, fmtNear, type BaselineCard, type BaselineItemBody, type EditConflictDetail, type EditConflictItem, type BaselineDep, type BaselineHome, type BaselineItem, type BaselineLoose } from "../../api/client";
 import { ask, askValue } from "../../lib/ask";
 import { depKinds, pickDepItem, toggleDep, verifiedState } from "../../lib/baseline";
 import { PersonTag } from "../People";
 import { SheetDialog, useSheet } from "../SheetDialog";
 import { Word } from "../ui";
+import { EditClash, MyDraftNote } from "../EditClash";
 
 export default function ItemDialog({ projectId, home, card, item, file, onClose, onCard }: {
   projectId: string; home: BaselineHome; card: BaselineCard; /** 고칠 항목. 없으면 새 항목 */ item?: BaselineItem; /** 새 항목에 미리 고른 파일 */ file?: BaselineLoose;
@@ -22,6 +23,19 @@ export default function ItemDialog({ projectId, home, card, item, file, onClose,
   const [deps, setDeps] = useState<BaselineDep[] | null>(item?.deps_ok ? item.deps : null); // null: 아직 아무도 확인하지 않음
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // 4.86.0 (ADR 086): 이 항목을 열었을 때의 값. 다른 항목을 남이 고쳐도 막지 않고, 같은 칸만 세 값으로 비교한다
+  const [start, setStart] = useState<NonNullable<BaselineItemBody["base"]> | undefined>(() => item
+    ? { kind: item.kind, title: item.title, fields: { ...item.fields }, evidence: item.evidence, source: item.source ? { type: item.source.type, id: item.source.id } : null }
+    : undefined);
+  const [clash, setClash] = useState<EditConflictDetail | null>(null);
+  const useCurrent = (c: EditConflictItem) => {
+    const v = c.current ?? "";
+    if (c.field.startsWith("f.")) setFields((f) => ({ ...f, [c.field.slice(2)]: String(v) }));
+    else if (c.field === "title") setTitle(String(v));
+    else if (c.field === "evidence") setEvidence(String(v));
+    else if (c.field === "kind") setKind(String(v));
+    setClash((x) => (x ? { ...x, conflicts: x.conflicts.filter((y) => y.field !== c.field) } : x));
+  };
   const files = [...(item?.source ? [item.source] : []), ...home.loose.filter((f) => f.id !== item?.source?.id)];
   const spec = home.kinds[kind], touched = !item || kind !== item.kind || title !== item.title || evidence !== item.evidence
     || src !== (item.source ? `${item.source.type}/${item.source.id}` : "") || spec.fields.some((f) => (fields[f.key] ?? "") !== (item.fields[f.key] ?? ""));
@@ -30,13 +44,23 @@ export default function ItemDialog({ projectId, home, card, item, file, onClose,
 
   const run = async (work: () => Promise<BaselineCard>, say: string) => {
     setBusy(true); setErr("");
-    try { onCard(await work(), say); sheet.close(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    try { onCard(await work(), say); sheet.close(); } catch (e) {
+      const d = editConflictOf(e);
+      if (d && (d.code === "edit_conflict" || d.code === "base_required") && start) {
+        // 다시 저장하면 내 입력으로 바꾼다: 대조 기준을 지금 팀 값으로 옮긴다
+        const f = { ...start.fields };
+        const top: Record<string, string> = {};
+        for (const c of d.conflicts) { if (c.field.startsWith("f.")) f[c.field.slice(2)] = String(c.current ?? ""); else if (!c.rule) top[c.field] = String(c.current ?? ""); }
+        setStart({ ...start, ...top, fields: f });
+      }
+      if (d) setClash(d); else setErr((e as Error).message);
+    } finally { setBusy(false); }
   };
   const save = () => run(async () => {
     let c = card;
     if (touched) {
       const [type, ...id] = src.split("/");
-      c = await api.putBaselineItem(projectId, bid, { key, new: !item, kind, title: title.trim() || key, fields, evidence, source: src ? { type, id: id.join("/") } : null, version: c.baseline.version });
+      c = await api.putBaselineItem(projectId, bid, { key, new: !item, kind, title: title.trim() || key, fields, evidence, source: src ? { type, id: id.join("/") } : null, version: c.baseline.version, base: start });
     }
     // 종류를 바꾸면 확인해 둔 관계의 뜻도 달라지므로 서버가 비운다. 새 종류의 관계는 저장한 뒤 다시 확인한다
     if (item && depsTouched && kind === item.kind) c = await api.setBaselineRelations(projectId, bid, { [item.key]: deps }, c.baseline.version);
@@ -61,6 +85,13 @@ export default function ItemDialog({ projectId, home, card, item, file, onClose,
         <button type="button" className="btn-primary" disabled={busy || !(touched || depsTouched) || !(title.trim() || key.trim())} onClick={() => void save()}>{busy ? "저장하는 중" : item ? "저장" : "넣기"}</button>
       </> : undefined}>
       {err && <p role="alert" className="rig-err">{err}</p>}
+      {item && edit && <MyDraftNote projectId={projectId} kind="baseline_item" targetId={`${bid}:${item.key}`} onLoad={(d) => {
+        if (d.mine.title) setTitle(String(d.mine.title));
+        if (d.mine.evidence !== undefined) setEvidence(String(d.mine.evidence ?? ""));
+        if (d.mine.fields) setFields({ ...(d.mine.fields as Record<string, string>) });
+        if (d.base && Object.keys(d.base).length) setStart(d.base as NonNullable<BaselineItemBody["base"]>);
+      }} />}
+      {clash && <EditClash detail={clash} onUseCurrent={clash.code === "edit_conflict" ? useCurrent : undefined} onClose={() => sheet.close()} />}
       <div className="win-form">
         <label><span className="label">종류</span>
           <select className="input" value={kind} disabled={!edit} onChange={(e) => setKind(e.target.value)}>{Object.entries(home.kinds).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</select></label>

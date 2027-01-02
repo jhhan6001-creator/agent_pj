@@ -12,7 +12,7 @@ export interface Room {
   room_id: string; kind: RoomKind; kind_label: string; title: string; memory_mode: MemoryMode; active_leaf: string;
   last_read: string; created_at: string; updated_at: string; pinned: boolean; archived: boolean; deleted_at: string;
   purge_after?: string; project_reference: "none"; last_line?: string; pending?: boolean; unread?: boolean;
-  /** 4.86.0 (단위 06): 답을 보낼 경로와 팀 경로 동의 */ model_route: string; team_consent: boolean;
+  /** 4.90.0 (단위 06): 답을 보낼 경로와 팀 경로 동의 */ model_route: string; team_consent: boolean;
   match?: { where: "title" | "turn"; turn_id?: string; snippet: string };
 }
 export interface Turn {
@@ -20,7 +20,7 @@ export interface Turn {
   reason: string; memory_rev: number; memory_ids: string[]; excluded_memory_ids: string[]; created_at: string; updated_at: string;
   siblings?: string[]; branch_index?: number; stale?: boolean; memory_notice?: string; recovery?: string;
   memory_created?: { memory_id: string; text: string; scope_label: string; replaced?: string };
-  /** 4.86.0 (단위 06): 질문에 붙인 자료 · 답이 참조한 자료와 읽은 범위 · 실제 경로 · 복구 행동 · 진행 단계 */
+  /** 4.90.0 (단위 06): 질문에 붙인 자료 · 답이 참조한 자료와 읽은 범위 · 실제 경로 · 복구 행동 · 진행 단계 */
   assets?: TurnAsset[]; refs?: AssetRef[]; route_used?: RouteUsed; recovery_actions?: string[]; other_families?: string[];
   stage?: string; stage_label?: string; excluded_assets?: string[];
 }

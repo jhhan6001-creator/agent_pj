@@ -110,6 +110,31 @@ class BaselineConflict(Exception):
     """그 사이 다른 사람이 바꿨거나, 승인할 수 있는 상태가 아니다."""
 
 
+class BaselineEditConflict(BaselineConflict):
+    """4.86.0 (ADR 086): 작업안 항목을 칸 단위로 대조했더니 같은 칸을 다른 사람이 먼저 바꿨다(edit_conflict) · 항목이 지워졌다(target_gone).
+    linked: 내 값이 들어가면 다시 확인해야 할 다른 항목(확인해 둔 관계 기준)."""
+
+    def __init__(self, code: str, message: str, conflicts: list[dict[str, Any]], linked: list[dict[str, Any]], version: Any = None):
+        super().__init__(message)
+        self.code, self.conflicts, self.linked, self.version = code, conflicts, linked, version
+
+
+ITEM_LABELS = {"kind": "항목 종류", "title": "항목 이름", "evidence": "근거", "source": "연결 파일"}
+
+
+def _flat(item: Optional[Mapping[str, Any]], kind: str) -> dict[str, Any]:
+    """항목을 칸 하나하나로 펼친다. 종류가 가진 칸은 비어 있어도 넣어 「지움」도 대조한다."""
+    if not item:
+        return {}
+    src = item.get("source") or {}
+    out = {"kind": item.get("kind") or kind, "title": item.get("title") or "", "evidence": item.get("evidence") or "",
+           "source": f"{src.get('type', '')}:{src.get('id', '')}" if src.get("type") else ""}
+    fields = item.get("fields") or {}
+    for k in field_specs(out["kind"] if out["kind"] in KINDS else kind):
+        out["f." + k] = fields.get(k, "")
+    return out
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -462,10 +487,45 @@ class BaselineStore:
                       summary=" · ".join(x for x in (f"바탕: {base['board_rev']} {step_name(base)}" if base else "", reason) if x))
         return self.get(project_id, bid) or {}
 
+    def _merge_item(self, key: str, base: Mapping[str, Any], old: Optional[Mapping[str, Any]], new: dict[str, Any], is_new: bool,
+                    items: Mapping[str, dict[str, Any]], version: Any) -> dict[str, Any]:
+        """4.86.0: 편집 시작 때의 항목(base)과 지금 항목(old)과 내 입력(new)을 칸마다 대조한다. 다른 항목을 남이 고친 것은 막지 않는다."""
+        from .edit_conflict import merge
+
+        kind = new["kind"]
+        if not is_new and old is None:
+            raise BaselineEditConflict("target_gone", "고치던 항목을 다른 사람이 작업안에서 뺐습니다.", [], [], version)
+        try:
+            bfields = clean_fields(str(base.get("kind") or kind), base.get("fields") or {}) if (base.get("kind") or kind) in KINDS else {}
+        except ValueError:
+            bfields = dict(base.get("fields") or {})
+        b = _flat({**base, "fields": bfields}, kind) if not is_new else {}
+        cur, mine = _flat(old, kind), _flat(new, kind)
+        if is_new and old is None:
+            return new
+        labels = {**ITEM_LABELS, **{"f." + k: label for k, (label, *_r) in field_specs(kind).items()}}
+        meta = {k: {"by": old.get("set_by", ""), "at": old.get("set_at", "")} for k in mine} if old else {}
+        m = merge(b, cur, mine, labels=labels, meta=meta)
+        if m.conflicts:
+            fake = {**new, "key": key, "deps": [], "covers": [], "deps_by": ""}
+            before = {**(dict(old) if old else new), "print": (old or {}).get("print", "")}
+            ch = diff_items({key: before}, {key: fake})
+            linked = [{"key": r["key"], "title": r["title"]} for r in impact(ch, items, {})["recheck"]] if ch else []
+            raise BaselineEditConflict("edit_conflict", "다른 사람이 같은 칸을 먼저 고쳤습니다. 세 값을 비교해 주세요.",
+                                       m.conflicts, linked, version)
+        got = {**cur, **m.apply}
+        k2 = got["kind"]
+        fields = {k[2:]: v for k, v in got.items() if k.startswith("f.") and v not in ("", None) and k[2:] in field_specs(k2)}
+        merged = {"kind": k2, "title": got["title"], "evidence": got["evidence"], "fields": clean_fields(k2, fields),
+                  "source": new["source"] if "source" in m.apply else dict((old or {}).get("source") or {})}
+        merged["print"] = item_print(merged)
+        return merged
+
     @retry_locked
     def put_item(self, project_id: str, baseline_id: str, key: str, body: Mapping[str, Any], who: str, *, version: Any = None,
-                 source: Optional[Mapping[str, Any]] = None, secret: bool = False) -> dict[str, Any]:
-        """항목을 넣거나 고친다. source 는 서버가 원본에서 읽은 {type, id, label, sha256, created_at, created_by}."""
+                 source: Optional[Mapping[str, Any]] = None, secret: bool = False, base: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
+        """항목을 넣거나 고친다. source 는 서버가 원본에서 읽은 {type, id, label, sha256, created_at, created_by}.
+        4.86.0: base(편집을 시작할 때 읽은 그 항목)가 오면 작업안 전체의 판 대신 그 항목의 칸만 대조한다."""
         kind, title = str(body.get("kind") or ""), " ".join(str(body.get("title") or "").split())[:80]
         if kind not in KINDS:
             raise ValueError("항목 종류를 골라 주세요.")
@@ -478,10 +538,13 @@ class BaselineStore:
             raise ValueError("값을 하나 이상 적거나 파일을 연결해 주세요.")
         new["print"] = item_print(new)
         with closing(connect(self._db)) as conn, conn:
-            b = self._draft(conn, project_id, baseline_id, version)
+            b = self._draft(conn, project_id, baseline_id, None if base is not None else version)
             now_items = self.items(baseline_id)
             old = now_items.get(key)
-            if body.get("new") and old:
+            if base is not None:
+                new = self._merge_item(key, base, old, new, bool(body.get("new")), now_items, b["version"])
+                kind, title = new["kind"], new["title"]
+            if body.get("new") and old and base is None:
                 raise BaselineConflict(f"「{key}」 항목이 이미 있습니다. 그 항목을 고쳐 주세요.")
             if not old and len(now_items) >= MAX_ITEMS:
                 raise ValueError(f"기준 항목은 {MAX_ITEMS}개까지 넣을 수 있습니다.")

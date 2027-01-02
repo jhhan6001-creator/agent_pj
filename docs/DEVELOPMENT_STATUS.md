@@ -1,16 +1,16 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.86.0 · 개인방 그림 · PDF · 표 입력과 모델 경로 선택 · Claude Code · baface1(#171) 위 · claude/platform-06-personal-attachments
+## Platform 4.90.0 · 개인방 그림 · PDF · 표 입력과 모델 경로 선택 · Claude Code · 492340a(#172) 위 · claude/platform-06-personal-attachments
 
-RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.4 · 11.6, 통합개발기준 2.4 · 4장 06 행). [ADR 086](adr/086-personal-assets-and-model-route.md).
-번호는 main(#171, 4.84.0 · ADR 084) 다음 번호다. 같은 차수(10 · 12 · 23)나 열린 PR 과 번호가 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
+RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.4 · 11.6, 통합개발기준 2.4 · 4장 06 행). [ADR 090](adr/090-personal-assets-and-model-route.md).
+번호는 main(#172, 4.86.0) 뒤 병합 순서 #175 · #176 · #177(4.87–4.89 예정) 다음으로 잡았다. 같은 차수(10 · 12 · 23)나 열린 PR 과 번호가 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
 새 모듈 `core/me_assets.py`(저장 · 형식별 읽기 · 읽은 범위 · 보낼 자료 묶기), `core/me_ai_route.py`(경로 판정 · 복구 문장, 순수 함수), `core/me_asset_routes.py`(주소 · 보내기 전 선택),
 `connect_jobs.route_status`(PC · 모델별 허용 · 로그인 · 한도 사실 조회, 요청 없음). 고친 곳: `me_rooms.py`(방 경로 · 팀 동의 열, 질문 자료 · 답 참조 기록, 자료 빼고 다시, 삭제 연동),
 `me_room_routes.py`(답 생성기의 경로 선택 · 단계 · 복구). 화면: `components/RoomAttach.tsx`, `lib/assets.ts`, `api/rooms.ts`, `MyRoomsPage.tsx`, `rooms.css`, `App.tsx` 한 줄(내 AI 연결로 이동).
 
 **동작 변경:** 개인방 기본 경로가 팀 Fast 에서 내 연결로 바뀌었다(4.4). 연결이 없으면 답 대신 복구 안내가 보인다. 05 시험은 가짜 내 연결(`tests/personal_route.py`)을 쓰도록 고쳤다.
 
-자동: `tests/test_platform_4860_personal_assets.py`(표 「3열 12행」 · 빈 칸 보존 · PDF 읽은 쪽 · 글자 없는 쪽 · XLSX 숨김 시트 제외 · 그림 표시본 · 공학 원본 이름만 · 옛 형식 실패 ·
+자동: `tests/test_platform_4900_personal_assets.py`(표 「3열 12행」 · 빈 칸 보존 · PDF 읽은 쪽 · 글자 없는 쪽 · XLSX 숨김 시트 제외 · 그림 표시본 · 공학 원본 이름만 · 옛 형식 실패 ·
 형식 · 크기 · 내용 검사 · 본인 자료만 · 실패 파일 새 판 · 방 영구 삭제와 계정 정리 때 파일 삭제 · 11.4 상태표(연결 없음 · PC 미지정 · 해제 · 업데이트 · PC 대기 · 로그인 · 한도 · 사용량 확인 불가) ·
 팀 경로 동의 · 고른 모델 없음 · 자료 예산과 이름만 · 지운 자료 · API: 붙여 넣은 표로 질문 → 개인 모델에 읽은 범위 전달 · 이 자료 빼고 다시 · 남의 자료 붙이기 거절 · 그림 409 와 이름만 ·
 읽는 중 · 열 수 없음 409 와 빼고 보내기 · 다시 올리기 · PC 꺼짐 즉시 안내(대기 없음, 팀 경로로 안 넘김) · 고른 모델 대신 답한 모델 표시 · 한도 · 빈 답 · 팀 경로 동의와 그림(모의 비전) ·
@@ -21,6 +21,41 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.
 운영 서버에서 큰 PDF · 엑셀 읽기 시간, 팀 경로의 실제 비전 모델 답. 그림을 내 PC 의 AI 로 직접 보내는 것은 Connect(C#) 작업이 필요해 하지 않았다.
 다음 행동: 배포 뒤 PC 에서 RD-AX Connect 를 켠 계정으로 개인방에 가상 표 · PDF 한 개를 붙여 질문하고 「참조한 자료」의 읽은 범위 · 「답한 경로」를 본다.
 Connect 를 끈 채 다시 보내 「PC 대기」 안내와 [다시 답하기]가 보이는지, 그림을 붙였을 때 세 가지 선택이 나오는지 본다.
+## Platform 4.86.0 · 동시 수정과 영향 경고 · Claude Code · 01b9728(#168) 위 · claude/platform-09-edit-conflict
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 09(+ 통합개발기준 09 행의 의존 칸 교집합 재검사). [ADR 086](adr/086-concurrent-edits-and-impact.md).
+새 모듈 `core/edit_conflict.py`(세 값 대조 `merge` · 409 본문 `detail` · 옛 요청 허용 범위 `legacy_blocked` · 개인 초안 `EditDrafts` · 칸별 저장자 · `context_ref` / `recheck`),
+헌장 대조의 공통화(`engine.update_charter_tracked`), 계획 헤더 · 단계의 문단 단위 대조와 저장 시점 판 조건(`PlanStore.update_header/update_stage` 의 `base_values` · `_tx(guard=)`),
+기준판 항목의 칸 단위 대조(`BaselineStore.put_item(base=)` · `BaselineEditConflict.linked`), 주소 `/api/me/edit-drafts`,
+화면 `components/EditClash.tsx`(세 값 · 내 초안 불러오기), `ArtifactStudio` 목표 양식 · `PlanReviewBoard` 단계 · 헤더 · `baseline/ItemDialog`.
+
+자동: `tests/test_platform_4860_edit_conflict.py`(숫자 · 빈칸 표기 · 세 값 · 고치지 않은 칸 보존 · 합치면 어긋나는 규칙 · 평균 금지 · 옛 요청 범위 · 응답 모양 · S09 위치/단가 · S16 부하 변경 ·
+관계 미확인 · 표시만 · 삭제 · 초안 주인별 한 건 · 보관 기간 · 다른 문단 병합과 단계 이동 · 같은 문단 세 값 · 지운 단계 복원 안 함 · 헤더 병합 · 저장 시점 판 조건 · 옛 판 비교 유지 ·
+다른 항목 병합 · 같은 항목 다른 칸 병합 · 같은 칸 세 값과 연결된 검사 · 항목 삭제 · 헌장 초안과 남의 초안 비공개 · 헌장 옛 요청 · 계획 주소 · 기준판 주소와 승인 뒤 · 초안 주소),
+기존 `test_platform_1210`(응답 모양 변경 반영), `test_v3_phase2_plan_gps`, `test_engine_4140_baselines`, `test_platform_4640_baseline_card`, `test_platform_4290_changes`(초안 주소 분류),
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 두 사람이 두 브라우저로 같은 문단을 동시에 저장하는 흐름(이 작업 환경에 Chromium 이 없다), 운영 서버, 여러 프로세스가 같은 DB 에 동시에 쓰는 경우의 판 조건(단위 시험은 한 프로세스).
+범위 밖: 주간보고 · 일정 · 부품 목록 편집기의 같은 규칙 적용, 입력 1초 뒤 자동 개인 초안(6.5), 편집 중 표시(15초 갱신 · 45초 만료), AI 작업 결과에 `context_ref` 를 붙여 작업 패널에 「이전 조건」 표시(단위 11 · 13).
+다음 행동: 배포 뒤 두 계정으로 같은 과제 계획을 열어 A 는 1단계 목표, B 는 2단계 담당을 저장해 둘 다 남는지, 이어서 같은 목표를 다르게 저장해 세 값 · 내 초안 불러오기가 보이는지 본다.
+## Engine 4.27.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · 4fdd24f(#169) 위 · claude/project-thread-lwpieh
+
+공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 088](adr/088-keyless-public-sources.md)(같은 번호를 쓰는 병렬 작업이 여럿이라 비워 둔 번호). Platform 4.85.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
+새 모듈 `core/public_sources.py`, 바꾼 곳 `mcp_servers/web_search_server.py` · `core/mcp_client.py` · `agents/researcher/*` · `core/parts_lookup.py` · `config/holidays_kr.yaml` · `adapters/slack_spark.py`.
+Slack 의 문헌 · 특허 검색이 대화 글을 그대로 내보내던 것도 같은 날 사용자 요청으로 고쳤다(짧은 영어 검색어만, 못 만들면 검색 안 함). 시험 `tests/test_engine_4270_slack_queries.py`, 실제 Slack 과 실제 모델은 미검증.
+심층리서치도 계획의 검색어가 비면 지시 앞 80자를 내보내던 것을 없앴다(`agents/researcher/common.py` 의 `outside_query`, 사용자 결정).
+회로 · 기구 · 펌웨어 산출물 검토가 제목과 핵심 내용 앞 160자를 웹 검색에 보내던 것도 영어 일반 낱말만 나가게 바꿨다(`core/reviewer.py` 의 `review_search_query`, 사용자 결정). 시험 `tests/test_engine_4270_review_queries.py`.
+Engine 4.24.0 · 4.25.0 은 병렬 작업의 번호 조정으로 쓰지 않았다.
+
+자동: `tests/test_engine_4270_public_sources.py`(합치기 · 철회 제외 · 심사 전 표시 · 나가는 검색어 · 한 곳 장애 · 전부 장애 · 재시도 · PubMed 철회와 DOI · 등급 상한 · FDA 흐름과 장애 ·
+MCP 연결 · 서브에이전트 · 공휴일 누락 검사 · Mouser 미저장), 합성 응답만 쓴다. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+실제 확인: 개발 환경에서 이 코드로 PubMed · Crossref · Europe PMC · arXiv 에 일반 검색어를 보내 결과 · 철회 제외(DOI 10.1111/srt.13484 와 그 공지)를 보았다.
+
+미검증: openFDA 실제 응답(개발 환경에서 막힘, 공개된 필드 정의와 합성 응답으로만 시험), 실제 모델이 만드는 검색어의 품질, 실제 과제 보고서, Mouser 키를 쓰는 서버의 조회, 운영 서버.
+범위 밖: 키가 필요한 API(식약처 · KIPRISPlus · 특일 정보 · Digi-Key 대장 연결), 이미 만든 보고서의 등급 재계산,
+주말만 세는 영업일 계산(`core/action_policy.py` · `core/handoffs.py` · `core/personal_timing.py`).
+다음 행동: 배포 뒤 과제 하나에서 심층리서치를 돌려 Evidence Matrix 에 doi.org · fda.gov 출처가 붙는지, 「추가 조사 필요」에 FDA 안내가 나오는지 본다. MCP 서버를 따로 켜 둔 PC 는 다시 켜야 새 도구가 보인다.
+
 ## Engine 4.26.0 · Platform 4.85.0 · 코파일럿에게 가르친 기억 · Claude Code · b0fb101(#166) 위 · claude/project-thread-b3l4w3
 
 2027-01-02 사용자 결정 「1단계 기억 카드부터」. [ADR 085](adr/085-copilot-taught-memory.md).
@@ -70,6 +105,7 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 05(+ U01 · U02 · U03 개인방 �
 겹침: #169 가 같은 계정의 「가르친 기억」과 `/api/me/memories` 를 만든다. 05 의 주소는 `/api/me/room-memories` 로 나눴고, 뒤에 병합하는 쪽이 「내 방 전체」 기억을 그쪽으로 합친다. → 4.85.0 에서 합쳤다(ADR 085).
 다음 행동: 배포 뒤 PC 에서 「애자일 뜻이 뭐야?」로 방을 만들고 「기억해: 표에는 단위 열을 넣어」를 보낸 다음, 휴대폰에서 같은 계정으로 「나의 워크스페이스」를 열어
 같은 방 · 같은 갈래 · 쓰던 글이 보이는지, 다른 계정으로 로그인하면 목록이 비는지 본다.
+
 ## Platform 4.82.0 · Slack 조회 분기와 과제 이름 찾기 · Claude Code · 636dd0a(#170) 위 · claude/slack-lookup-03-main
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 03, 통합개발기준 단위 03 행 · S12 반영. [ADR 082](adr/082-slack-lookup-branch.md). 2차(03 · 05 · 09 · 11) 병렬이다. 번호는 main(4.81.0 · ADR 081) 다음을 잡았다.
@@ -116,6 +152,7 @@ RD-AX 5.0 통합설계안 v1.2(주 개발 기준, 단위 02 관련 장은 v1.1 �
 미검증: 실제 Slack 워크스페이스의 App Home 표시, 운영 서버 · 실제 과제 자료에서의 응답 시간, 실제 브라우저 화면(화면 소스는 바꾸지 않았다).
 범위 밖: Slack 에서 링크 없이 과제명 · 코드로 찾기와 조회 · 생성 분기(단위 03), 웹 화면의 현황 카드 · 범위 바꾸기 단추(단위 10 · 11), 팀장 브리핑(단위 12).
 다음 행동: 배포 뒤 한 과제의 병목 하나를 해소하고 대시보드 과제 목록 · Slack App Home 의 미해결 건수가 함께 줄어드는지 본다.
+
 ## Platform 4.79.0 · 공통 요청 번호 · 작업-결과 연결표 · Claude Code · 517f327(#165) 위 · claude/platform-04-request-numbers
 
 RD-AX 5.0 통합설계안 v1.2(2027-01-02 주 개발 기준으로 바뀜, 작업 단위표는 v1.1 과 같음) 작업 단위 04(+ U04 · U05 일부 · 30.1 대조 조건 ④). [ADR 079](adr/079-request-numbers-and-job-refs.md). 02(공통 과제 현황)와 병렬 작업이라 번호는 가번호이며 뒤에 병합하는 쪽이 다시 매긴다(#165 가 4.78.0 을 먼저 써서 4.79.0).

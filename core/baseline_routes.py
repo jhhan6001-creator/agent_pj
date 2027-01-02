@@ -15,7 +15,7 @@ from typing import Any, Callable, Optional
 from fastapi import HTTPException, Request
 
 from . import board_link
-from .baselines import (ASPECTS, KINDS, MAX_ITEMS, SEALED, SOURCES, BaselineConflict, change_text, deps_text, field_specs, item_key, step_name,
+from .baselines import (ASPECTS, KINDS, MAX_ITEMS, SEALED, SOURCES, BaselineConflict, BaselineEditConflict, change_text, deps_text, field_specs, item_key, step_name,
                         suggest)
 
 ARTIFACT_KIND = {"hw": "board", "me": "mech", "fw": "firmware", "prd": "requirement"}
@@ -45,7 +45,8 @@ def _masked(value: Any, words: set[str]) -> Any:
 
 
 def install(app: Any, engine: Any, *, ensure_visible: Callable[..., Any], who: Callable[..., str], audit: Callable[..., None],
-            hidden: Callable[[Request, str], set[str]], design: Any, firmware: Any) -> None:
+            hidden: Callable[[Request, str], set[str]], design: Any, firmware: Any,
+            keep_draft: Optional[Callable[..., Optional[dict[str, Any]]]] = None) -> None:
     store = engine.baselines
 
     def seen(request: Request, project_id: str, need: str = "") -> Any:
@@ -232,8 +233,26 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[..., Any], who: C
         # 연결을 그대로 두고 값만 고칠 때는 연결했을 때의 지문을 지킨다
         same = bool(old and raw and (raw.get("type"), raw.get("id")) == (old["source"].get("type"), old["source"].get("id")))
         src = old["source"] if same else await asyncio.to_thread(source_of, request, project_id, raw)
-        await write(lambda: store.put_item(project_id, baseline_id, key, body, who(request), version=body.get("version"), source=src,
-                                           secret=bool(src and src.get("secret"))))
+        base = body.get("base") if isinstance(body.get("base"), dict) else None
+        try:
+            await write(lambda: store.put_item(project_id, baseline_id, key, body, who(request), version=body.get("version"), source=src,
+                                               secret=bool(src and src.get("secret")), base=base))
+        except HTTPException as exc:
+            # 4.86.0 (ADR 086): 세 값 대조에서 막히면 내 입력을 개인 초안으로 남기고 세 값 · 연결된 검사를 돌려준다
+            if exc.status_code != 409 or base is None:
+                raise
+            mine = {k: body.get(k) for k in ("key", "kind", "title", "fields", "evidence") if k in body}
+            draft = keep_draft(request, project_id, "baseline_item", f"{baseline_id}:{key}", mine, base=base,
+                               label=str(body.get("title") or key)) if keep_draft else None
+            cause = exc.__cause__
+            from .edit_conflict import detail
+            if isinstance(cause, BaselineEditConflict):
+                raise HTTPException(409, detail(cause.code, conflicts=cause.conflicts, version=cause.version, draft=draft,
+                                                linked=cause.linked)) from cause
+            raise HTTPException(409, detail("sealed" if str(exc.detail) == SEALED else "edit_conflict", draft=draft,
+                                            message="" if str(exc.detail) == SEALED else str(exc.detail))) from cause
+        if keep_draft is not None and base is not None:
+            keep_draft(request, project_id, "baseline_item", f"{baseline_id}:{key}", {}, drop=True)
         changed(project_id)
         return await show(request, ctx, project_id, baseline_id)
 

@@ -19,12 +19,32 @@ from agents.prompts import DOMAIN_RUBRICS, REVIEWER_PROMPT
 from .blackboard import Blackboard
 from .config import Provider, Settings
 from .llm_clients import LLMClientProtocol, system_api_scope, current_requester, LLMError
+from .public_sources import public_query
 from .schemas import Artifact, PoCCharter, ReviewIssue, ReviewLLM, ReviewResult
 
 MIN_CONTENT_CHARS = 100
 BUDGET_OVERRUN_RATIO = 1.3
 COST_METRIC_KEYS = ("est_proto_cost_krw", "proto_cost_krw", "예상_시제품_비용", "예상시제품비용", "시제품_비용")
 _MAX_REVIEW_CHARS = 30000
+
+# Engine 4.27.0 (ADR 088): 공학 산출물 검토의 웹 검색. 영어 일반 낱말 뒤에 붙이는 분야 말
+_SEARCH_FIELD = {"hw_eng": "circuit design", "me_eng": "mechanical design", "fw_eng": "embedded firmware"}
+# 과제 이름에 들어 있어도 검색어로 남기는 기술 약어 (그 밖의 과제 이름 낱말은 암호명일 수 있어 뺀다)
+_COMMON_TECH = frozenset("rf led ems hifu ipl laser ultrasound plasma iontophoresis usb ble pcb mcu".split())
+
+
+def review_search_query(agent_id: str, texts: list[str], project_names: list[str]) -> str:
+    """산출물 제목 · 핵심 내용에서 밖으로 보내도 되는 검색어만 만든다. 영어 일반 낱말이 없으면 빈 글(검색하지 않음).
+    한글 · 수치 · 과제 이름 낱말과 숫자가 든 낱말(보드 · 시제품 번호)은 보내지 않는다."""
+    drop = {w for name in project_names for w in re.findall(r"[a-z0-9]+", (name or "").lower())} - _COMMON_TECH
+    kept: list[str] = []
+    for text in texts:
+        for w in public_query(text, limit=40).split():
+            if (any(c.isdigit() for c in w) and w.lower() not in ("2d", "3d")) or w.lower() in (k.lower() for k in kept) \
+                    or drop & set(re.split(r"[.\-]", w.lower())):
+                continue
+            kept.append(w)
+    return " ".join([*kept[:8], _SEARCH_FIELD[agent_id]]) if kept else ""
 
 
 def _to_number(value: Any) -> Optional[float]:
@@ -90,6 +110,8 @@ class Reviewer:
         self.rules_fn: Optional[Callable[[str], str]] = None
         # v1.0: 공학 전문 리뷰어가 최신 기술·부품 검색 결과를 참고하기 위한 선택적 검색 콜백
         self.search_fn: Optional[Callable[[str], Awaitable[list[dict[str, Any]]]]] = None
+        # Engine 4.27.0: 개요서 제목 · 과제 코드. 웹 검색어에서 뺄 이름
+        self.names_fn: Optional[Callable[[str], list[str]]] = None
         # Engine 2.3: Slack 프로젝트 기억(원본/.md) + 공학 온톨로지(충돌/의존성) 주입 콜백
         self.memory_fn: Optional[Callable[[str, str], tuple[str, str]]] = None
         # Engine 3.1.0: 합의된 과제 계획 GPS. 검토도 지금 단계 목표 · 완료 기준(다음 단계 전환 조건)으로 본다
@@ -223,10 +245,12 @@ class Reviewer:
         except Exception:  # noqa: BLE001
             others = ""
         latest_ref = ""
-        if self.search_fn is not None and agent_id in ("hw_eng", "me_eng", "fw_eng"):
-            query = f"{artifact.summary.headline} {' '.join(artifact.summary.key_findings[:2])}"[:160].strip()
-            if query:
-                try:
+        if self.search_fn is not None and agent_id in _SEARCH_FIELD:
+            try:
+                project = self.bb.get_project(artifact.project_id)
+                names = [project.project_name, project.project_id, *(self.names_fn(project.project_id) if self.names_fn else [])]
+                query = review_search_query(agent_id, [artifact.summary.headline, *artifact.summary.key_findings], names)
+                if query:
                     hits = await self.search_fn(query)
                     if hits:
                         lines = [
@@ -234,8 +258,8 @@ class Reviewer:
                             for h in hits[:3]
                         ]
                         latest_ref = "<latest_tech_reference>\n" + "\n".join(lines) + "\n</latest_tech_reference>\n\n"
-                except Exception:  # noqa: BLE001
-                    latest_ref = ""
+            except Exception:  # noqa: BLE001
+                latest_ref = ""
         memory_block = ""
         if self.memory_fn is not None:
             try:

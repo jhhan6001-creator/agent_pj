@@ -80,13 +80,13 @@ SQLite는 기본 `data/blackboard.db`이며 시험 환경은 `test_blackboard.db
 
 ## 5. MCP 경계
 
-[내부 클라이언트](core/mcp_client.py)는 기본 auto에서 루프백 HTTP 서버가 열려 있으면 HTTP, 아니면 stdio를 사용한다. inprocess 모드도 지원한다. 아래는 등록된 8개 서버, 31개 도구 중 대표 기능이다. 포트는 HTTP 기본값이다.
+[내부 클라이언트](core/mcp_client.py)는 기본 auto에서 루프백 HTTP 서버가 열려 있으면 HTTP, 아니면 stdio를 사용한다. inprocess 모드도 지원한다. 아래는 등록된 8개 서버, 33개 도구 중 대표 기능이다. 포트는 HTTP 기본값이다.
 
 | 서버 | 대표 도구와 기능 |
 |---|---|
 | rag · 8001 | ingest_document, search_knowledge, inspect_document_chunks, update_chunk_text, sync_rag_catalog 등 13개. 색인·검색·교정·격리 |
 | ppt · 8002 | build_presentation으로 발표 자료 생성 |
-| web · 8003 | search_web_market, search_pubmed_papers, search_patents로 시장·논문·특허 검색 |
+| web · 8003 | search_web_market, search_pubmed_papers, search_papers, search_fda_devices, search_patents로 시장·논문·미국 FDA·특허 검색 |
 | compute · 8004 | run_engineering_calc, generate_wbs_excel로 계산 검증과 일정표 생성 |
 | blackboard · 8005 | list_active_projects, get_project_escalations, list_learned_rules, propose_learned_rule |
 | curator · 8006 | classify_and_register_artifact, list_detail_artifacts, create_partial_share_package |

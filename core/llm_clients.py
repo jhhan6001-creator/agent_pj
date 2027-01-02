@@ -1389,6 +1389,7 @@ class MockLLMClient:
                            "[MOCK] 핵심 부품·소재 사양은?"],
                 pubmed_query="radiofrequency skin tightening collagen", literature_query="GaN FET oscillator efficiency",
                 patent_query="radiofrequency skin treatment device electrode", regulatory_query="미용기기 의료기기 경계 RF",
+                fda_query="radiofrequency skin",
                 market_query="홈뷰티 RF 디바이스 경쟁 제품", part_query="GaN FET datasheet application note"), usage
         if response_schema is v7.SubAgentFindingsLLM:
             return self._findings(user_prompt), usage  # type: ignore[return-value]

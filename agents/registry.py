@@ -331,7 +331,8 @@ class AgentRunner:
         for item in web.get("market", []):
             lines.append(f"- [웹] {item.get('title')} <{item.get('url')}>\n  {str(item.get('content', ''))[:_WEB_CHARS]}")
         for item in web.get("pubmed", []):
-            lines.append(f"- [논문 PMID {item.get('pmid')}] {item.get('title')} ({item.get('journal')}, {item.get('year')}) "
+            draft = " · 심사 전 논문" if item.get("peer_reviewed") is False else ""
+            lines.append(f"- [논문 PMID {item.get('pmid')}{draft}] {item.get('title')} ({item.get('journal')}, {item.get('year')}) "
                          f"<{item.get('url')}>\n  {str(item.get('abstract', ''))[:_WEB_CHARS]}")
         for item in web.get("patent", []):
             lines.append(f"- [특허 {item.get('patent_number') or '번호 미상'}] {item.get('title')} <{item.get('url')}>\n"

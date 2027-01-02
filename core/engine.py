@@ -364,6 +364,7 @@ class Engine:
         self.reviewer = Reviewer(settings, self.llm, self.bb)
         if mcp is not None and settings.web_research:
             self.reviewer.search_fn = lambda q: mcp.search_web_market(q, 3)
+            self.reviewer.names_fn = self._project_names
         self.runner = AgentRunner(settings, self.llm, self.bb, knowledge=self._search_knowledge if mcp else None,
                                   tools=mcp)
         self._locks: dict[str, asyncio.Lock] = defaultdict(lambda: ProjectLock(self.changes.requester))
@@ -412,6 +413,10 @@ class Engine:
 
         self.baselines = BaselineStore(settings.db_path, self.graph)
         self.runner.baseline_fn = self.baseline_text
+        # Platform 4.86.0: 동시 수정 때 내 입력을 남기는 개인 초안 (5.0 단위 09, ADR 086)
+        from .edit_conflict import EditDrafts
+
+        self.drafts = EditDrafts(settings.db_path)
         # Engine 4.16.0: 시험 결과 대조(LAB-01, ADR 068). 측정 설계 · 계측 원본 · 판정 결과
         from .lab_compare import LabStore
 
@@ -1027,6 +1032,11 @@ class Engine:
                 "blocked": "blocked"}.get(result.kind, result.kind)
 
     # ================================================================ v0.2: RAG / PPT MCP
+    def _project_names(self, project_id: str) -> list[str]:
+        """검토의 웹 검색어에서 뺄 과제 이름: 개요서 제목 · 과제 코드."""
+        meta = self.ax.project_meta(project_id)
+        return [str(meta["brief"].get("title") or ""), str(meta["project_code"])]
+
     async def _search_knowledge(self, query: str, project_id: str) -> list[dict[str, Any]]:
         assert self.mcp is not None
         try:  # v0.7: 팀장이 승인한 동의어·약어로 쿼리 확장 (RETRIEVAL 버킷)
@@ -1370,13 +1380,15 @@ class Engine:
             charter = project.charter.model_dump()
             before = dict(charter)
             if base is not None:
-                conflicts = [
-                    {"field": k, "base": base[k], "current": charter[k], "mine": v}
-                    for k, v in updates.items()
-                    if k in charter and k in base and charter[k] != base[k] and charter[k] != v
-                ]
-                if conflicts:
-                    raise CharterConflict(conflicts, charter)
+                # 4.86.0 (ADR 086): 세 값 대조를 공통 규칙으로. 숫자 표기 차이는 같은 값, 편집 시작 값이 없는 칸은 현재와 다를 때 충돌
+                from .blackboard import CHARTER_LABELS
+                from .edit_conflict import merge
+
+                m = merge({k: v for k, v in base.items() if k in charter}, charter,
+                          {k: v for k, v in updates.items() if k in charter}, labels=CHARTER_LABELS)
+                if m.conflicts:
+                    raise CharterConflict(m.conflicts, charter)
+                updates = m.apply
             for key, value in updates.items():
                 if key in charter:
                     charter[key] = value

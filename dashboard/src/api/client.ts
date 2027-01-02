@@ -366,6 +366,8 @@ export interface BaselineCard {
 }
 export interface BaselineItemBody {
   key: string; new?: boolean; kind: string; title: string; fields: Record<string, string>; evidence: string; source: { type: string; id: string } | null; version: number;
+  /** 4.86.0: 편집을 시작할 때 읽은 그 항목. 오면 작업안 전체 판 대신 이 항목의 칸만 대조한다 */
+  base?: { kind: string; title: string; fields: Record<string, string>; evidence: string; source?: { type: string; id: string } | null };
 }
 export interface DesignFile {
   id: string; project_id: string; kind: "pcb" | "mech"; kind_label: string; board: string; revision: string; original_name: string;
@@ -1395,6 +1397,25 @@ export const DEV_ROLE_KEY = "rdax.devRole";
 export const devRole = () => localStorage.getItem(DEV_ROLE_KEY) || "";
 
 // Platform 1.21: 상태 코드와 구조화된 detail(예: 409 충돌 · 첨부 차단)을 화면에서 쓸 수 있게 보존한다
+// Platform 4.86.0 · 동시 수정(5.0 단위 09, ADR 086). 모든 편집기의 409 본문 모양
+export type EditConflictCode = "edit_conflict" | "base_required" | "target_gone" | "sealed" | "rule";
+export interface EditConflictItem { field: string; label?: string; base: any; current: any; mine: any; by?: string; at?: string; rule?: boolean }
+export interface EditConflictDetail {
+  code: EditConflictCode; message: string; conflicts: EditConflictItem[]; version?: number | null;
+  draft?: { id: string; kind: string; target_id: string; updated_at: string } | null; linked?: { key: string; title: string }[];
+  charter?: any; plan?: any;
+}
+export type EditDraftKind = "charter" | "plan" | "plan_stage" | "baseline_item";
+export interface EditDraft {
+  id: string; project_id: string; kind: EditDraftKind; kind_label: string; target_id: string; label: string;
+  mine: Record<string, any>; base: Record<string, any>; reason: string; created_at: string; updated_at: string;
+}
+/** 409 가운데 동시 수정 응답만 골라낸다(다른 409 는 null) */
+export function editConflictOf(e: unknown): EditConflictDetail | null {
+  const d = e instanceof ApiError && e.status === 409 ? e.detail : null;
+  return d && typeof d === "object" && typeof d.code === "string" && Array.isArray(d.conflicts) ? (d as EditConflictDetail) : null;
+}
+
 export class ApiError extends Error {
   status: number;
   detail: any;
@@ -1785,6 +1806,12 @@ export const api = {
   offerFwMake: (projectId: string, makeId: string) => req<{ id: string; duplicate: boolean }>("POST", `/api/projects/${enc(projectId)}/fw/make/${enc(makeId)}/offer`),
   fwMakeHexUrl: (projectId: string, makeId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/make/${enc(makeId)}/hex`,
   fwMakeBundleUrl: (projectId: string, makeId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/make/${enc(makeId)}/bundle`,
+  // Platform 4.86.0: 본인만 보는 개인 초안 (동시 수정 때 저장하지 못한 내 입력)
+  editDrafts: (q: { project_id?: string; kind?: EditDraftKind; target_id?: string } = {}) =>
+    req<{ items: EditDraft[] }>("GET", `/api/me/edit-drafts?${new URLSearchParams(q as Record<string, string>).toString()}`),
+  keepEditDraft: (b: { project_id: string; kind: EditDraftKind; target_id: string; mine: Record<string, any>; base?: Record<string, any>; label?: string }) =>
+    req<EditDraft>("POST", "/api/me/edit-drafts", b),
+  dropEditDraft: (id: string) => req<{ dropped: string }>("DELETE", `/api/me/edit-drafts/${enc(id)}`),
   // Engine 4.14.0: 과제 기준판 · 변경 영향
   baselineHome: (projectId: string) => load<BaselineHome>(`/api/projects/${enc(projectId)}/baselines`, "baselines", "loose", "kinds"),
   baseline: (projectId: string, id: string) => load<BaselineCard>(`/api/projects/${enc(projectId)}/baselines/${enc(id)}`, "baseline", "items", "impact"),
@@ -2137,11 +2164,11 @@ export const api = {
     ssePost(`/api/projects/${enc(projectId)}/plan/draft`, body, onEvent as (e: { event: string; data: any }) => void, signal),
   planConvert: (projectId: string, body: { deliverable_kind?: DeliverableKind; final_deliverable?: string } = {}) =>
     req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/convert`, body),
-  planUpdate: (projectId: string, body: { deliverable_kind?: DeliverableKind; final_deliverable?: string; definition_of_done?: string; summary?: string; base?: string }) =>
+  planUpdate: (projectId: string, body: { deliverable_kind?: DeliverableKind; final_deliverable?: string; definition_of_done?: string; summary?: string; base?: string; base_values?: Record<string, any> }) =>
     req<PlanResponse>("PUT", `/api/projects/${enc(projectId)}/plan`, body),
   planAddStage: (projectId: string, body: PlanStageInput & { after_seq?: number; base?: string }) =>
     req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/stages`, body),
-  planUpdateStage: (projectId: string, stageId: string, body: PlanStageInput & { base?: string }) =>
+  planUpdateStage: (projectId: string, stageId: string, body: PlanStageInput & { base?: string; base_values?: Record<string, any> }) =>
     req<PlanResponse>("PUT", `/api/projects/${enc(projectId)}/plan/stages/${enc(stageId)}`, body),
   planDeleteStage: (projectId: string, stageId: string, base = "") =>
     req<PlanResponse>("DELETE", `/api/projects/${enc(projectId)}/plan/stages/${enc(stageId)}?base=${enc(base)}`),
