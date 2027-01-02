@@ -79,8 +79,9 @@ class WorkProfileStore:
                 "context": self._exec("DELETE FROM copilot_context WHERE lower(email)=?", (em,)) or 0}
 
     def remember(self, email: str, visible: set[str], recent: dict[str, Any],
-                 project: str = "", message: str = "") -> dict[str, Any]:
-        """Own preferences and resumable pointers only. Never persist prompt or file contents."""
+                 project: str = "", message: str = "", *, learn: bool = True) -> dict[str, Any]:
+        """Own preferences and resumable pointers only. Never persist prompt or file contents.
+        learn=False (코파일럿): 답변 형식은 여기 남기지 않는다. 4.26.0 부터 가르친 말은 copilot_memory 한 곳에 둔다."""
         email = email.strip().lower()
         if not email:
             return {}
@@ -88,7 +89,7 @@ class WorkProfileStore:
             row = self._one("SELECT state_json FROM copilot_context WHERE email=?", (email,))
             state = json.loads(row["state_json"]) if row else {}
             prefs = state.setdefault("preferences", {})
-            if message.startswith(("앞으로", "항상")):
+            if learn and message.startswith(("앞으로", "항상")):
                 for term in ("결론부터", "표로", "그래프로", "간단히", "상세히"):
                     if term in message and not any(x in message for x in ("말고", "하지", "빼")):
                         prefs["detail" if term in ("간단히", "상세히") else "format"] = term
@@ -114,6 +115,18 @@ class WorkProfileStore:
             if not row or row["state_json"] != encoded:
                 self._exec("INSERT OR REPLACE INTO copilot_context VALUES (?,?,?)", (email, encoded, now_iso()))
             return state
+
+    def take_preferences(self, email: str) -> list[str]:
+        """예전에 남긴 답변 형식 낱말을 꺼내고 지운다 (copilot_memory 로 옮길 때 한 번)."""
+        email = (email or "").strip().lower()
+        with self._lock:
+            row = self._one("SELECT state_json FROM copilot_context WHERE email=?", (email,))
+            state = json.loads(row["state_json"]) if row else {}
+            words = [str(v) for v in (state.get("preferences") or {}).values()]
+            if words:
+                state["preferences"] = {}
+                self._exec("UPDATE copilot_context SET state_json=? WHERE email=?", (json.dumps(state, ensure_ascii=False), email))
+        return words
 
     def briefing_preferences(self, email, today):
         email = email.strip().lower()

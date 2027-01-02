@@ -1,5 +1,20 @@
 # RD-AX 개발 현황과 인수인계
 
+## Engine 4.26.0 · Platform 4.85.0 · 코파일럿에게 가르친 기억 · Claude Code · b0fb101(#166) 위 · claude/project-thread-b3l4w3
+
+2027-01-02 사용자 결정 「1단계 기억 카드부터」. [ADR 085](adr/085-copilot-taught-memory.md).
+새 모듈 `core/copilot_memory.py`(알아듣기 · 저장하지 않는 것 · 저장소) · `core/copilot_memory_routes.py`, `core/copilot.py`(`_teach` · `knowledge`), 화면 `components/MemoryCard.tsx` · `components/MemorySettings.tsx` · `lib/memory.ts` · `styles/memory.css`.
+나의 워크스페이스(#174)의 「내 방 전체」 기억을 이 저장소로 합쳤다(`core/me_rooms.py` 의 `shared`, 「모든 곳」). 방 기억은 그대로 `me_memories` 에 있다.
+
+자동: `tests/test_engine_4260_copilot_memory.py`(가르친 여덟 마디가 새 대화 지시문에 모두 있음 · 지운 것은 없음 · 고쳐 준 말은 눌러야 저장 · 거절 · 7일 · 예사 부탁과 붙여 넣은 메일은 배우지 않음 ·
+비밀 값과 설계값 거절 · 바꾸기와 되돌리기 · 한도 · 과제 범위와 권한 · 승인된 규칙만 · 절차 있음과 없음 · 예전 설정 옮기기 · 팀장도 남의 기억 404 · 계정 은퇴 · 방과 코파일럿이 같은 기억을 쓰고 지움 · 예전 방 기억 옮기기 · 끄기와 켜기), 모델은 가짜다.
+`npm run build`, `lint:design --strict`, `lint:impeccable -- --strict`. 실제 Chromium 으로 합성 자료의 기억 카드 두 가지와 「내 기억」을 1440px · 390px 에서 보았다(`npm run shots -- --only memory,copilot-memory,copilot-memory-ask`).
+전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 모델이 기억을 얼마나 따르는지, 실제 팀원의 말투에서 알아듣는 비율, 실제 팀 규칙 · 절차 문서, 실제 휴대폰, 운영 서버.
+범위 밖: 대화 원문 저장과 되짚기(2단계), 업무 방법 문서(3단계), Slack @AX 와 과제 에이전트에서 기억 쓰기.
+다음 행동: 배포 뒤 코파일럿에 「앞으로 결론부터 말해줘」라고 하고 새로 고친 다음 질문해 답이 결론부터 나오는지 본다. 내 설정 「내 기억」에서 지운 뒤 다시 물어 본다.
+
 ## Platform 4.84.0 · 웹 화면 반응성 · Claude Code · 12f9737(#174) 위 · claude/project-thread-j8e4f5
 
 [ADR 084](adr/084-web-responsiveness.md). 대시보드만 바꿨다. 새 파일 `lib/pageFiles.ts`(미리 받기) · `hooks/usePoll.ts`(정기 조회) · `components/CardBoundary.tsx`(칸 오류).
@@ -31,7 +46,7 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 05(+ U01 · U02 · U03 개인방 �
 
 미검증: 실제 브라우저 두 대(PC · 휴대폰)에서 같은 계정으로 이어 가기 · 두 창 동시 전송(이 작업 환경에 Chromium 이 없다), 실제 모델의 답과 기억 반영, 운영 서버 재시작 뒤 중단 표시.
 범위 밖: 개인방 첨부 · 개인 구독 경로(06), 공유 사본 · 팀에 제안 · 결과로 저장(07), 과제 참조 연결(4.5), 행동 기반 기억 후보 · 추천 학습(24), 오른쪽 작업 패널(11).
-겹침: #169 가 같은 계정의 「가르친 기억」과 `/api/me/memories` 를 만든다. 05 의 주소는 `/api/me/room-memories` 로 나눴고, 뒤에 병합하는 쪽이 「내 방 전체」 기억을 그쪽으로 합친다.
+겹침: #169 가 같은 계정의 「가르친 기억」과 `/api/me/memories` 를 만든다. 05 의 주소는 `/api/me/room-memories` 로 나눴고, 뒤에 병합하는 쪽이 「내 방 전체」 기억을 그쪽으로 합친다. → 4.85.0 에서 합쳤다(ADR 085).
 다음 행동: 배포 뒤 PC 에서 「애자일 뜻이 뭐야?」로 방을 만들고 「기억해: 표에는 단위 열을 넣어」를 보낸 다음, 휴대폰에서 같은 계정으로 「나의 워크스페이스」를 열어
 같은 방 · 같은 갈래 · 쓰던 글이 보이는지, 다른 계정으로 로그인하면 목록이 비는지 본다.
 ## Platform 4.82.0 · Slack 조회 분기와 과제 이름 찾기 · Claude Code · 636dd0a(#170) 위 · claude/slack-lookup-03-main

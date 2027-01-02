@@ -7,6 +7,7 @@ import { SegChoice } from "../components/SegTabs";
 import { SubNav } from "../components/SubNav";
 import { Card, PageHeader } from "../components/ui";
 import MailPersonalSettings from "../components/MailPersonalSettings";
+import MemorySettings from "../components/MemorySettings";
 import { useAuth } from "../context/AuthContext";
 import { useDeskLayout } from "../lib/deskLayout";
 import { useFontSize, type Route } from "../layouts/AppShell";
@@ -23,19 +24,20 @@ export default function MySettingsPage({ toast, go }: { toast: Toast; go: (r: Ro
   const [font, setFont] = useFontSize();
   // 4.16.0 밝은 화면 전환: 시험용 테마 스위치는 지웠다(결정 1 권장안 A). 어두운 판은 주소 뒤 ?theme=dark 로만 연다
   // 4.15.0 10.9: 목차는 데스크톱 왼쪽 SubNav(현재 구역 aria-current, 스크롤 위치로 갱신). 4.30.0: 휴대폰은 구역이 이어져 있어 목차를 두지 않는다
-  const [here, setHere] = useState<"account" | "mail" | "view">("account");
+  const [here, setHere] = useState<"account" | "memory" | "mail" | "view">("account");
   useEffect(() => {
-    const els = ["settings-account", "settings-mail", "settings-view"].map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
+    const els = ["settings-account", "settings-memory", "settings-mail", "settings-view"].map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
     if (!els.length || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver((ents) => {
       const top = ents.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      if (top) setHere(top.target.id.replace("settings-", "") as "account" | "mail" | "view");
+      if (top) setHere(top.target.id.replace("settings-", "") as "account" | "memory" | "mail" | "view");
     }, { rootMargin: "-20% 0px -60% 0px" });
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, []);
   const navItems = [
     { id: "account" as const, label: "내 계정" },
+    { id: "memory" as const, label: "내 기억" },
     { id: "mail" as const, label: "회사 메일" },
     { id: "view" as const, label: "화면" },
     ...(can("use_personal_llm") ? [{ id: "models" as const, label: "내 AI 연결" }] : []),
@@ -43,7 +45,7 @@ export default function MySettingsPage({ toast, go }: { toast: Toast; go: (r: Ro
   return (
     <div className="space-y-5">
       <PageHeader title="내 설정"
-        desc="지금 로그인한 계정, 회사 메일(서명 · 주소록), 화면 보기 방식을 한곳에서 맞춥니다." />
+        desc="지금 로그인한 계정, 코파일럿이 기억하는 것, 회사 메일(서명 · 주소록), 화면 보기 방식을 한곳에서 맞춥니다." />
       <div className="with-subnav">
         <div className="subnav-index">
           <SubNav label="내 설정 목차" value={here} onChange={(v) => (v === "models" ? goModels() : jump(`settings-${v}`))} items={navItems} />
@@ -51,6 +53,9 @@ export default function MySettingsPage({ toast, go }: { toast: Toast; go: (r: Ro
         <div className="min-w-0 flex-1 space-y-5">
         <section id="settings-account" aria-label="내 계정" className="scroll-mt-20">
           <Card title="내 계정"><div className="p-5 max-md:px-4"><AccountPanel go={go} /></div></Card>
+        </section>
+        <section id="settings-memory" data-hl="settings-memory" aria-label="내 기억" className="scroll-mt-20">
+          <MemorySettings toast={toast} />
         </section>
         <section id="settings-mail" aria-label="회사 메일" className="scroll-mt-20">
           <MailPersonalSettings toast={toast} />

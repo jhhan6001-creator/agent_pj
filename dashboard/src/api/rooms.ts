@@ -71,5 +71,6 @@ export const rooms = {
     call<{ memory: Memory }>("POST", "/api/me/room-memories", { text, scope, room_id: roomId, source_turn_id: sourceTurnId }),
   patchMemory: (id: string, p: Partial<{ text: string; scope: "room" | "all"; room_id: string; active: boolean }>) =>
     call<{ memory: Memory }>("PATCH", `/api/me/room-memories/${enc(id)}`, p),
+  undoMemory: (id: string) => call<{ deleted: string }>("DELETE", `/api/me/room-memories/${enc(id)}?undo=1`),
   forgetMemory: (id: string) => call<{ deleted: string }>("DELETE", `/api/me/room-memories/${enc(id)}`),
 };
