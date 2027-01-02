@@ -4,7 +4,7 @@
 //  · 기억: 사용자가 정한 것만. 답마다 「참고한 기억」을 열고 이번만 제외 · 이 기억 없이 다시 보기 · 잊기(29.4)
 //  · 과제 자료는 읽지 않는다(18.1 과제 자동 참조 꺼짐). 오른쪽 작업 패널 · 셸 배치는 단위 11 이 맡는다
 //  · 4.90.0(단위 06): 그림 · PDF · 표를 붙이고 읽은 범위 · 실패 복구를 보인다. 방마다 내 AI 경로를 고른다(components/RoomAttach)
-//  · 4.87.0(단위 07): 답 아래 「팀에 제안」 → 고른 문장 · 표시한 그림 영역만 아이디어방 사본으로(components/ShareSheet). 답 아래에 사본 번호가 돌아온다
+//  · 4.91.0(단위 07): 답 아래 「팀에 제안」 → 고른 문장 · 표시한 그림 영역만 아이디어방 사본으로(components/ShareSheet). 답 아래에 사본 번호가 돌아온다
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import { markTurnFinished, meAssets, meShare, rooms, type Attach } from "../api/rooms";

@@ -1,0 +1,66 @@
+{
+  "bundle": "office-room-v1",
+  "total_assets": 10,
+  "assets": [
+    {
+      "path": "/assets/office-room-v1/room_day.webp",
+      "width": 1600,
+      "height": 875,
+      "bytes": 90220
+    },
+    {
+      "path": "/assets/office-room-v1/room_day_on_lab.webp",
+      "width": 1600,
+      "height": 875,
+      "bytes": 48878
+    },
+    {
+      "path": "/assets/office-room-v1/room_day_on_plan.webp",
+      "width": 1600,
+      "height": 875,
+      "bytes": 55862
+    },
+    {
+      "path": "/assets/office-room-v1/room_day_on_research.webp",
+      "width": 1600,
+      "height": 875,
+      "bytes": 47414
+    },
+    {
+      "path": "/assets/office-room-v1/room_day_on_review.webp",
+      "width": 1600,
+      "height": 875,
+      "bytes": 57416
+    },
+    {
+      "path": "/assets/office-room-v1/room_night.webp",
+      "width": 1600,
+      "height": 875,
+      "bytes": 55462
+    },
+    {
+      "path": "/assets/office-room-v1/room_night_on_lab.webp",
+      "width": 1600,
+      "height": 875,
+      "bytes": 36630
+    },
+    {
+      "path": "/assets/office-room-v1/room_night_on_plan.webp",
+      "width": 1600,
+      "height": 875,
+      "bytes": 54674
+    },
+    {
+      "path": "/assets/office-room-v1/room_night_on_research.webp",
+      "width": 1600,
+      "height": 875,
+      "bytes": 41896
+    },
+    {
+      "path": "/assets/office-room-v1/room_night_on_review.webp",
+      "width": 1600,
+      "height": 875,
+      "bytes": 45494
+    }
+  ]
+}

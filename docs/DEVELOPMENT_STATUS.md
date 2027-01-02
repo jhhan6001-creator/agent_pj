@@ -1,15 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.87.0 · 팀에 제안: 공유 사본 · 아이디어방 · 간단한 중복 대조 · Claude Code · 06(#178, a7534e7) + main(01b9728) 위 · claude/platform-07-share-snapshot
+## Platform 4.91.0 · 팀에 제안: 공유 사본 · 아이디어방 · 간단한 중복 대조 · Claude Code · 06(#178, 2e33f1f) + main(8c6de6d, #175) 위 · claude/platform-07-share-snapshot
 
-RD-AX 5.0 통합설계안 v1.2 작업 단위 07(5.1 · 5.2 · 5.3 · 5.5 · 12.1 · 13.1 · 13.2, 통합개발기준 4장 07 행). [ADR 089](adr/089-share-snapshot-idea-room.md).
-가번호: main(ADR 088 · Platform 4.85.0) 과 열린 PR(06 · 09 · 10 의 4.86.0 · ADR 086)을 피한 다음 번호다. 06(#178)이 먼저 병합돼야 하고, 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
+RD-AX 5.0 통합설계안 v1.2 작업 단위 07(5.1 · 5.2 · 5.3 · 5.5 · 12.1 · 13.1 · 13.2, 통합개발기준 4장 07 행). [ADR 091](adr/091-share-snapshot-idea-room.md).
+가번호: 06(#178)이 정한 병합 순서(#176 · #177 · #178, 06 은 Platform 4.90.0 · ADR 090) 다음 번호다. 06 이 먼저 병합돼야 하고, 순서가 바뀌거나 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
 새 모듈 `core/me_share.py`(문장 대조 · 그림 영역 사본 · 보내기 전 검사 · 중복 대조 · 저장소), `core/me_share_routes.py`(주소), `core/api_server.py` 설치 한 줄.
 표: `share_snapshots`(팀 사본, 개인방 번호 없음) · `me_handoffs`(본인 전달 기록) · `me_handoff_previews`, 아이디어방 `idea_notes` 에 `snapshot_id` · `parent_note_id` · `withdrawn_at` 열.
 화면: `components/ShareSheet.tsx`, `lib/share.ts`, `api/rooms.ts`(`meShare`), `MyRoomsPage.tsx`(답 아래 「팀에 제안」 · 사본 번호 · 철회 · 삭제 확인 건수), `IdeaRoomPanel.tsx`(S-n 표시 · 붙임 · 철회), `rooms.css`, `api/client.ts`(IdeaNote 열 3개).
-단위 08 이 이어 쓸 자리는 ADR 089 「08 이 이어 쓸 자리」.
+단위 08 이 이어 쓸 자리는 ADR 091 「08 이 이어 쓸 자리」.
 
-자동: `tests/test_platform_4870_share_snapshot.py`(발화에 없는 문장 거절 · 문장 나누기 · 비밀값 · 사적 링크 · 다른 과제 이름 · 연락처 · 네 줄의 수치 · 성향 ·
+자동: `tests/test_platform_4910_share_snapshot.py`(발화에 없는 문장 거절 · 문장 나누기 · 비밀값 · 사적 링크 · 다른 과제 이름 · 연락처 · 네 줄의 수치 · 성향 ·
 중복 후보는 같이 쓴 낱말 · 그림 영역만 남고 가린 곳 칠함 · API: 표시한 영역 · 고른 문장만 동료 아이디어방에 도달, 고르지 않은 문장 · 기억 · 개인방 번호 없음, 확인 번호 · 한 번 접수 ·
 남의 방 · 남의 사본 404 · 강조 문구 막기와 연락처 허용 · 새 미리보기가 이전 확인을 만료 · 비슷한 의견에 붙이기 · 철회와 방 삭제 뒤 팀 사본 유지 · 정식 과제로는 안 보냄),
 고친 `test_platform_4290_changes.py`(보내기 · 철회는 의견 이력, 미리보기는 본인만). `npm run build`, `lint:design`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
@@ -39,6 +39,20 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.
 운영 서버에서 큰 PDF · 엑셀 읽기 시간, 팀 경로의 실제 비전 모델 답. 그림을 내 PC 의 AI 로 직접 보내는 것은 Connect(C#) 작업이 필요해 하지 않았다.
 다음 행동: 배포 뒤 PC 에서 RD-AX Connect 를 켠 계정으로 개인방에 가상 표 · PDF 한 개를 붙여 질문하고 「참조한 자료」의 읽은 범위 · 「답한 경로」를 본다.
 Connect 를 끈 채 다시 보내 「PC 대기」 안내와 [다시 답하기]가 보이는지, 그림을 붙였을 때 세 가지 선택이 나오는지 본다.
+## Engine 4.28.0 · AX 평가 세트와 비교 기록 · Claude Code · 492340a(#172) 위 · claude/engine-23-ax-eval
+
+RD-AX 5.0 보조 단위 23(통합개발기준 4.1 · 2.8 · 2.9, 통합설계안 v1.2 17.2 · 26.3 · 30.1 · 30.2). [ADR 087](adr/087-ax-eval-set.md). 3차(06 · 10 · 12 · 23) 병렬이며 엔진 전용이다.
+번호는 main(Platform 4.85.0 · Engine 4.27.0) 다음 Engine 4.28.0, ADR 은 비어 있는 087 을 썼다. 먼저 병합되는 PR 이 있으면 다시 매긴다.
+새 꾸러미 `core/ax_eval/`(고정 자료 · 장면 묶음 1.0.0 · 판정 · 피험자 · 실행 · 결과표), 새 명령 `scripts/ax_eval.py`. 공유 파일은 `pyproject.toml` 꾸러미 목록 한 줄과 문서뿐이다. 화면 · dist 변경 없음.
+
+자동: `tests/test_engine_4280_ax_eval.py` 20건(S01–S18 · 쌍 조건 · 장면 수치와 고정 자료 계산 일치 · 공차 없으면 공차 수치 없음 · 모르는 기대 항목 거절 ·
+모범 응답 전 단계 통과 · 단계별 모의 응답에서 요소마다 바뀐 장면 · 보류만 하면 결론 수정 불통과 · 잘못된 경고 · 접수≠완료 · 노출 · 중지 뒤 반영 ·
+기억 끔에도 공식 수치 같음 · 입력 지문 · 정책 변수 고정과 환경 변수 경고 · 다른 모델 거절 · 유료 피험자 두 허용 · CI 거절 · 사람 판정 없으면 결과당 토큰 산출 불가 ·
+자동 실패는 사람 맞음으로 뒤집히지 않음 · 판정지 단계 가림 · B 검토 핵심 스텁 연결 · 계약 필드 누락 실패 · 명령 출력).
+
+미검증: 실제 모델 응답(모의 응답만), 작업 단위 10 의 실제 B 검토 핵심(미병합, 스텁으로만 연결 확인), 사람 판정 실행, 운영 서버.
+범위 밖: 실무 관찰(2.9 ⑤, 동의한 시범 사용자), 운영 관측과의 연결(단위 14), 추천 순위 비교 계산(단위 24).
+다음 행동: 10 병합 뒤 `python scripts/ax_eval.py --subject review_core --stages senior_review --out …` 로 B 장면을 돌리고, 필드 이름이 다르면 `ReviewCoreSubject` 연결부만 맞춘다.
 ## Platform 4.86.0 · 동시 수정과 영향 경고 · Claude Code · 01b9728(#168) 위 · claude/platform-09-edit-conflict
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 09(+ 통합개발기준 09 행의 의존 칸 교집합 재검사). [ADR 086](adr/086-concurrent-edits-and-impact.md).
