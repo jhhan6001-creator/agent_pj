@@ -137,7 +137,7 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
         desc={<>급한 일을 나눠 맡기고, 끝난 일과 자료를 모아 1페이지로 정리합니다. Slack <span className="whitespace-nowrap">{channel}</span> 채널과 함께 바뀝니다.</>}
         right={<>
           {tasks && <NotFresh lost={err} />}
-          <label className="mr-2 inline-flex min-h-[2.4rem] cursor-pointer items-center gap-2 text-sm text-fg-secondary">
+          <label className="mr-2 inline-flex min-h-[2.4rem] max-md:min-h-[44px] cursor-pointer items-center gap-2 text-sm text-fg-secondary">
             <input type="checkbox" checked={showDone} onChange={(e) => { flip.capture(); setShowDone(e.target.checked); }} />완료 포함</label>
           {creating ? <button type="button" className="btn-ghost" onClick={() => setCreating(false)}>등록 닫기</button>
             : <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" />긴급업무 등록</button>}

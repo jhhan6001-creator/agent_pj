@@ -70,6 +70,20 @@ export function refreshKind(type: string): "now" | "soft" | "none" {
 }
 
 export const SOFT_REFRESH_MS = 5000;
+/** 실시간 연결이 살아 있으면 과제 목록은 알림이 갱신한다. 정기 조회는 놓친 것을 줍는 용도라 드물게 한다 */
+export const LIST_POLL_MS = { live: 60000, lost: 15000 };
+
+/** 4.84.0: AI 진행 알림이 지금 화면의 자료를 바꾸는가 — 순수 함수.
+ *  page = 화면 전체를 다시 읽는다, list = 과제 목록만 읽는다(다른 과제의 진행 · 과제 밖 화면).
+ *  사람이 한 일(team_activity · plan_read)과 과제를 알 수 없는 알림은 지금처럼 화면을 다시 읽는다 */
+export function refreshScope(type: string, projectId: string | undefined, openId: string): "page" | "list" {
+  if (type !== "progress" && type !== "execution") return "page";
+  return openId && (!projectId || projectId === openId) ? "page" : "list";
+}
+
+/** 목록에서 화면을 다시 읽을 만한 변화(시작 · 끝 · 승인 대기 · 병목)를 한 줄로 — 순수 함수 */
+export const listMark = (list: { project_id: string; busy?: boolean; signal?: string; bottleneck_alert?: string }[]): string =>
+  list.map((p) => `${p.project_id}:${p.busy ? 1 : 0}:${p.signal ?? ""}:${p.bottleneck_alert ?? ""}`).join("|");
 
 interface TodayProject {
   project_id: string; busy?: boolean; signal?: string; bottleneck_alert?: string; updated_at?: string;

@@ -2952,6 +2952,7 @@ label.duty-row:active { background-color: rgb(var(--c-surface-press)); }
   :is(button, a).chip { min-height: 44px; }
   .optical-push.h-9 { width: 44px; height: 44px; }
   .input, .disclose-btn { min-height: 44px; }
+  .seg { min-width: 44px; }
 }
 
 /* 4.52.0: 데스크 오른쪽 열(참여 과제 GPS · AI 작업함)이 화면보다 짧으면 위에 붙어 따라온다(components/DeskNow.tsx) */

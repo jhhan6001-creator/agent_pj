@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, DEV_ROLE_KEY, type AuthMe, type Perm } from "../api/client";
 import AccountGate, { AccountWait } from "../components/AccountGate";
 import { applyAccount } from "../lib/accountScope";
+import usePoll from "../hooks/usePoll";
 
 interface AuthValue {
   me: AuthMe | null;
@@ -60,11 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     can: (perm: Perm) => Boolean(me?.active && me.permissions?.[perm]),
   }), [me, loading, error, reload, setPreview]);
 
-  useEffect(() => {
-    if (!me) return;
-    const timer = window.setInterval(reload, me.active ? 30000 : 10000);
-    return () => window.clearInterval(timer);
-  }, [me, reload]);
+  usePoll(reload, me?.active ? 30000 : 10000, !!me);
 
   if (loading || reopening) return <AccountWait />;
   if (me && !me.active) return <AccountGate me={me} reload={reload} />;

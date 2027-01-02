@@ -1741,7 +1741,7 @@ export const api = {
   uploadPartLibrary: (file: File) => postPartFile<PartLibrarySummary>("/api/parts/library", file),
   // 4.76.0: 올리기 전 미리 보기(저장하지 않는다) · 회로 사례
   previewPartLibrary: (file: File) => postPartFile<LedgerReport>("/api/parts/library/preview", file),
-  partCases: (projectId: string) => req<PartCases>("GET", `/api/projects/${enc(projectId)}/parts/cases`),
+  partCases: (projectId: string) => load<PartCases>(`/api/projects/${enc(projectId)}/parts/cases`, "cases", "can"),
   addPartCase: (projectId: string, body: { code: string; title: string; conditions: Record<string, any>; expect: { mpn: string; role: string; outcome: CasePlace; reason: string }[] }) =>
     req<PartCase>("POST", `/api/projects/${enc(projectId)}/parts/cases`, body),
   replayPartCase: (projectId: string, caseId: string) => req<PartCase>("POST", `/api/projects/${enc(projectId)}/parts/cases/${enc(caseId)}/replay`),
@@ -1776,7 +1776,7 @@ export const api = {
   fwRun: (projectId: string, runId: string) => req<FwRun>("GET", `/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}`),
   fwBundleUrl: (projectId: string, runId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}/bundle`,
   // Engine 4.20.0: 핀표 · 조건표로 펌웨어 만들기
-  fwMakeHome: (projectId: string, board: string) => req<FwMakeHome>("GET", `/api/projects/${enc(projectId)}/fw/make?board=${enc(board)}`),
+  fwMakeHome: (projectId: string, board: string) => load<FwMakeHome>(`/api/projects/${enc(projectId)}/fw/make?board=${enc(board)}`, "specs", "makes", "templates", "signals", "actions", "limits"),
   saveFwSpec: (projectId: string, board: string, spec: FwSpec) =>
     req<{ spec: FwSpecRow; new: boolean; check: FwSpecCheck; diff: FwSpecDiff }>("PUT", `/api/projects/${enc(projectId)}/fw/make/spec`, { board, spec }),
   startFwMake: (projectId: string, board: string, specId: string, templateId: string) =>
@@ -1922,7 +1922,7 @@ export const api = {
       { pcb_sha: pcbSha, mech_sha: mechSha, verdict }),
   shareDesignView: (projectId: string, pairId: string, state: DesignViewState) =>
     req<{ token: string; path: string }>("POST", `/api/projects/${enc(projectId)}/design-box/views`, { pair_id: pairId, state }),
-  designRoles: (projectId: string, fileId: string) => req<DesignRoles>("GET", `/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/roles`),
+  designRoles: (projectId: string, fileId: string) => load<DesignRoles>(`/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/roles`, "layers", "confirmed", "choices"),
   setDesignRoles: (projectId: string, fileId: string, roles: Record<string, string>) =>
     req<DesignRoles>("PUT", `/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/roles`, { roles }),
   pinDesignItem: (projectId: string, pairId: string, body: { item_key: string; note?: string; request_id: string }) =>
@@ -2166,7 +2166,7 @@ export const api = {
   myPlanStages: () => req<{ stages: MyPlanStage[] }>("GET", "/api/me/plan-stages"),
   // 3.2.0 내 업무 데스크 · 내 백그라운드 AI 작업함
   morningDesk: () => load<MorningDesk>("/api/me/morning-desk", "focus", "commands", "projects", "jobs"),
-  weeklyDraft: () => req<WeeklyDraftView>("GET", "/api/weekly/me/draft"),
+  weeklyDraft: () => load<WeeklyDraftView>("/api/weekly/me/draft", "items"),
   weeklyDraftEdit: (week: string, item_id: string, field: "result" | "plan", text: string, version?: number) =>
     req<WeeklyDraftView>("PATCH", "/api/weekly/me/draft", { week, item_id, [field]: text, version }),
   weeklyAnswer: (week: string, item_id: string, choice: string) =>
@@ -2186,7 +2186,7 @@ export const api = {
   weeklyLinkItem: (item_id: string, project_ids: string[]) => req<{ item: unknown }>("PUT", `/api/admin/weekly/items/${enc(item_id)}`, { project_ids }),
   weeklySubmitDraft: (week: string, versions: Record<string, number>) =>
     req<{ week: string; entries: unknown[] }>("PUT", "/api/weekly/me", { week, from_draft: true, versions }),
-  myJobs: (limit = 20) => req<{ jobs: BackgroundJob[]; running: number }>("GET", `/api/me/jobs?limit=${limit}`),
+  myJobs: (limit = 20) => load<{ jobs: BackgroundJob[]; running: number }>(`/api/me/jobs?limit=${limit}`, "jobs"),
   promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),
   // Platform 1.7.0
