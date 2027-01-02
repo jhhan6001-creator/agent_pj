@@ -161,7 +161,7 @@ def attachment_status(att: dict[str, Any]) -> dict[str, Any]:
     label = {"missing": "파일 없음", "too_large": "15MB 초과"}.get(reason, "")
     out = {"name": att.get("name") or p.name, "path": str(att.get("path") or ""), "size": max(size, 0),
            "file_id": att.get("file_id", ""), "sendable": not reason, "reason": reason, "reason_label": label}
-    if att.get("scope"):  # 4.97.0 (단위 19): 팀 한정 자료 표시. 발송 직전 받는 사람과 대조한다(mail_scope)
+    if att.get("scope"):  # 4.96.0 (단위 19): 팀 한정 자료 표시. 발송 직전 받는 사람과 대조한다(mail_scope)
         out["scope"] = True
     return out
 
@@ -417,7 +417,7 @@ class MailService:
             """)
             d_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(mail_drafts)")}
             # 4.21.0 (COL-01): 발송마다 같은 메시지 식별값 · 발송을 맡은 시각(결과를 못 받았을 때 보낸편지함과 대조)
-            # 4.97.0 (단위 19): 공유 사본에서 만든 초안의 공개 범위(과제 · 사본 · 비공개 여부 · 고를 수 있는 첨부)
+            # 4.96.0 (단위 19): 공유 사본에서 만든 초안의 공개 범위(과제 · 사본 · 비공개 여부 · 고를 수 있는 첨부)
             for name in ("message_id", "send_started_at", "scope_json"):
                 if name not in d_cols:
                     self._conn.execute(f"ALTER TABLE mail_drafts ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
@@ -853,7 +853,7 @@ class MailService:
             name = p["name"].lower()
             if not q:
                 return 0
-            if initials:  # 4.97.0 (단위 19): 「ㅎㄱㄷ」처럼 초성만 치면 이름의 초성과 맞춘다. 순위는 이름 일치 다음
+            if initials:  # 4.96.0 (단위 19): 「ㅎㄱㄷ」처럼 초성만 치면 이름의 초성과 맞춘다. 순위는 이름 일치 다음
                 c = chosung_match(q, p["name"])
                 return 3 + c if c < 9 else 9
             return (0 if name == q else 1 if name.startswith(q) else 2 if q in name else 3 if q in p["email"] else 9)
@@ -867,7 +867,7 @@ class MailService:
         else:  # 주소록을 한꺼번에 동기화하면 시각이 몇 초씩만 달라 날짜까지만 비교한다
             hits.sort(key=lambda h: (h[1]["last_seen_at"][:10], h[1]["freq"], h[1]["last_seen_at"]), reverse=True)
         domains = self.engine.settings.org_email_domains
-        # 4.97.0 (단위 19): 동명이인은 끝까지 구분한다. 후보 안에서 이름이 같은 사람 수를 붙이고, 서버는 누구도 대신 고르지 않는다
+        # 4.96.0 (단위 19): 동명이인은 끝까지 구분한다. 후보 안에서 이름이 같은 사람 수를 붙이고, 서버는 누구도 대신 고르지 않는다
         same: dict[str, int] = {}
         for _r, p in hits:
             if p["name"]:
@@ -1034,7 +1034,7 @@ class MailService:
         )
         return self.get_draft(did, em)  # type: ignore[return-value]
 
-    # ------------------------------------------------------------------ 4.97.0 (단위 19): 공유 사본 → 메일 초안
+    # ------------------------------------------------------------------ 4.96.0 (단위 19): 공유 사본 → 메일 초안
     def snapshot_draft(self, user_email: str, *, context_id: str, subject: str, body_text: str,
                        files: list[dict[str, Any]], scope: dict[str, Any], to_addrs: str = "", cc_addrs: str = "") -> dict[str, Any]:
         """공유 사본(ADR 092)에서 만든 메일 초안. 첨부는 사본의 가린 그림뿐이고, 공개 범위를 초안에 붙여 발송 직전에 받는 사람과 대조한다.
@@ -1286,7 +1286,7 @@ class MailService:
             raise MailInactiveRecipients(f"비활성으로 바뀐 팀원 주소가 있습니다: {', '.join(inactive)}. 그래도 보낼지 확인해 주세요.",
                                          addresses=inactive)
         att_paths = self.check_attachments(draft, expected_attachments)
-        # 4.97.0 (단위 19): 공개 범위가 있는 초안은 발송 직전에 받는 사람 · 첨부 · 원본 사본 상태를 다시 대조한다(22.5)
+        # 4.96.0 (단위 19): 공개 범위가 있는 초안은 발송 직전에 받는 사람 · 첨부 · 원본 사본 상태를 다시 대조한다(22.5)
         if draft.get("scope"):
             if scope_check is None:
                 raise MailScopeError("공개 범위를 확인하지 못해 보내지 않았습니다.", code="scope_blocked",

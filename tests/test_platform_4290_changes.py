@@ -573,7 +573,7 @@ NOT_RECORDED = {
     "계측 원본만 보관함 (결과를 낼 때 결과 기록에 파일 이름 · 지문을 남김)": "lab_upload",
     "바깥 원천(연구소 일정 시트)을 다시 읽어 스냅샷만 바꿈": "sheet_sync_now",
     "본인 주간보고 입력 (제출 시각 · 경로를 입력 기록에 함께 남김)": "submit_weekly",
-    "본인만 보는 제출 전 주간보고 초안 (판 번호 · 고친 칸 · 경로를 초안 기록에 함께 남김)": "edit_weekly_draft",
+    "본인만 보는 제출 전 주간보고 초안 (판 번호 · 고친 칸 · 경로를 초안 기록에 함께 남김)": "edit_weekly_draft split_weekly_draft",
     "내 주간보고 AI 작성 설정 · 「내 AI로 작성」 (본인만 보는 값, 실행은 예약 실행 기록에 남김)":
         "put_weekly_ai_settings generate_weekly_draft answer_weekly_question revise_weekly_draft decide_weekly_proposal",
     "입력을 모아 초안 파일만 새 판으로 만듦 (판 번호 · 만든 사람을 초안 기록에 남김)": "make_weekly_draft",
@@ -604,6 +604,9 @@ NOT_RECORDED = {
     "구매 건 · ERP 대응표 · 이카운트 등록 (건 · 표마다 판 번호 · 고친 사람 · 시각, 등록은 작업 기록에 보낸 사람 · 결과를 남기고 감사 기록에도 남김)":
         "erp_map_put erp_item_link purchase_open purchase_edit purchase_table purchase_rows purchase_draft purchase_codes purchase_external "
         "ecount_sync ecount_purchase ecount_job_resolve",
+    "운영 전환 스위치 · 시범 명단 · 중지 징후 (전후 상태 · 바꾼 사람 · 이유를 전환 기록에 남기고 감사 기록에도 남김, ADR 095)":
+        "rollout_set rollout_pilot rollout_signal",
+    "본인 화면 세대 선택 · 이전 화면 대화를 개인방에 보관 (본인만 보는 값 · 개인 자료, ADR 095)": "set_my_ui keep_conversation",
 }
 
 

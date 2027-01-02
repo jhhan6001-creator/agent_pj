@@ -174,7 +174,7 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
     if (who.cc.trim()) facts.push(["참조", named(who.cc).join(", ")]);
     if (outside.length) facts.push([`외부 ${outside.length}명`, outside.join(", "), "warn"]);
     facts.push(["제목", subject || "제목 없음"], [`첨부 ${names.length}건`, names.join(", ") || "없음"]);
-    // 4.97.0 (단위 19): 팀 한정 자료(공유 사본)는 지금 받는 사람 · 첨부로 확인표를 다시 받아 범위 밖 사람을 보인다. 보내지 않는다
+    // 4.96.0 (단위 19): 팀 한정 자료(공유 사본)는 지금 받는 사람 · 첨부로 확인표를 다시 받아 범위 밖 사람을 보인다. 보내지 않는다
     let check: MailCheck | null = null;
     if (draft.scope) {
       setBusy("send");

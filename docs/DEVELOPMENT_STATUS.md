@@ -1,14 +1,14 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.97.0 · Engine 4.32.0 · 주소록 추천 · 공유 사본 메일 초안 · 공개 범위 확인 · 구매 코드 확인 · Claude Code · main 936e3be(#182) 위 · claude/platform-19-mail-purchase-drafts
+## Platform 4.96.0 · Engine 4.32.0 · 주소록 추천 · 공유 사본 메일 초안 · 공개 범위 확인 · 구매 코드 확인 · Claude Code · main 6724cbd(#187) 위 · claude/platform-19-mail-purchase-drafts
 
-RD-AX 5.0 통합설계안 v1.2 작업 단위 19(15.2 · 15.3 · 7.2 메일 행 · 22.5 · 10.5, 통합개발기준 4장 19 행 · S17 품의 행). [ADR 099](adr/099-mail-purchase-drafts-scope-and-codes.md).
-번호는 가번호다. 07(#180) · 08(#179) · 13(#182) 병합본 위로 옮겼다. 병합 순서(14 → 15 → 16 → 19) 차례가 오면 main 을 다시 합치고 번호 · dist 를 맞춘다.
+RD-AX 5.0 통합설계안 v1.2 작업 단위 19(15.2 · 15.3 · 7.2 메일 행 · 22.5 · 10.5, 통합개발기준 4장 19 행 · S17 품의 행). [ADR 098](adr/098-mail-purchase-drafts-scope-and-codes.md).
+07 · 08 · 13 · 14 · 15 · 16 병합본(main 6724cbd, Platform 4.95.0 · Engine 4.31.0 · ADR 097) 위로 옮겨 다음 번호(4.96.0 · 4.32.0 · ADR 098)를 매겼다. 다음은 17(#183)이다.
 새 모듈 `core/mail_scope.py`(받는 사람 판정 · 확인 지문 · 막힘 · 초성 · 사본 메일 본문, 순수 함수), `core/mail_scope_routes.py`(사본 → 메일 초안 · 확인표 주소).
 고친 곳: `mail_client.py`(`scope_json` 열 · 사본 초안 · 첨부 범위 표시 유지 · 발송 직전 범위 대조 · 주소록 초성 · 동명이인 · 역할), `api_server.py`(설치 · 생성 가지 · 발송 인자 · 409 한 곳),
 `erp_purchase.py`(`code_check`), `erp_routes.py`(코드 확인 주소 · 이카운트 입력 전 코드 확인). 화면: `MailDraftModal.tsx` · `RecipientInput.tsx` · `PurchasePanel.tsx` · `MyRoomsPage.tsx` · `api/client.ts` · `lib/purchase.ts`.
 
-자동: `tests/test_platform_4970_mail_purchase_drafts.py`(초성 · 한 글자 초성 제외, 범위 판정 다섯 종류 · 지문이 받는 사람 · 첨부 변경에 바뀜, 비공개 과제 · 철회 사본은 확인으로 못 풂,
+자동: `tests/test_platform_4960_mail_purchase_drafts.py`(초성 · 한 글자 초성 제외, 범위 판정 다섯 종류 · 지문이 받는 사람 · 첨부 변경에 바뀜, 비공개 과제 · 철회 사본은 확인으로 못 풂,
 구매 코드 줄별 대조 · 거래처 이름 후보만 · 다른 거래처 · 쓰지 않는 창고 · 확인 뒤 창고 변경 시 낡음 · 1:N 품목은 골라야 함 · 살 것이 없으면 확인 없음,
 API: 사본 → 메일 초안의 본문 · 첨부(가린 그림 한 장) · 개인방 번호 없음 · 이어 쓰기 · 남의 초안 확인표 404, 범위 밖 받는 사람 409 → 바뀐 확인 거절 → 새 확인으로 발송(가짜 SMTP),
 범위 안이면 그대로 발송 · 첨부 빼고 다시 넣기, 비공개 전환 · 작성자 권한 상실 · 철회 사본 차단, 볼 수 없는 사본으로 초안 만들기 404, 주소록 초성 · 동명이인 2명 · 팀장 역할,
@@ -20,6 +20,70 @@ API: 사본 → 메일 초안의 본문 · 첨부(가린 그림 한 장) · 개�
 범위 밖: 과제 산출물 · 설계함 자료를 메일 첨부로 고르기(공개 범위 기록 없음), 발송 뒤 과제에 「발송 결과 · 다음 확인일」 잇기(15.2 마지막 문장), 품의서를 결재자에게 메일로 보내기(상신은 이카운트).
 다음 행동: 배포 뒤 내 방에서 팀에 보낸 사본의 「메일 초안」을 눌러 본문 · 그림 한 장을 확인하고, 받는 사람에 외부 주소를 넣어 범위 밖 확인 창이 뜨는지 본다(보내지 않아도 확인표는 보인다).
 구매 건에서 거래처 · 창고를 고른 뒤 「구매 코드 확인」 카드가 모두 「대응표와 맞음」인지 본다.
+## Platform 4.95.0 · Slack 후속 질문 · 검토안 · 기존 승인 동기화 · Claude Code · 1412018(#185) 위 · claude/platform-16-slack-sync
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 16(P1, 6.3 · 10.4 · 10.5 · 22.3), 통합개발기준 4장 16행 · S12 · C3. [ADR 097](adr/097-slack-followup-and-decision-once.md).
+08(#179) 브랜치 위에서 만들고, 15(#185, 4.94.0 · ADR 096) 병합 뒤 main 으로 옮겼다. 화면 변경이 없어 dist 는 그대로다.
+새 모듈 `core/decision_once.py`(결정 기록 · 문장 · 게이트 · 병목 도우미), `core/slack_followup.py`(후속 질문 분류 · 변경 이력 읽기 · 문장).
+고친 곳: `engine.resume(expect_run_id=)` · `_set_gate`(표식 · 실행 번호), `api_server`(게이트 승인 · 수정 요청 잡기, 병목 해소 · PATCH 의 한 번 해소, `main_loop`),
+`bottlenecks.resolve_once`, `personal_notices.cancel_ref` · 종류 `proposal`, `slack_actions`(단추 표식 · 상태 번호, 제안 DM), `proposals.listeners` · `proposer_of`, `proposal_routes`(알림 연결),
+`adapters/slack_actions.py`(게이트 잡기 · 병목 · 협조 대조 · 제안 결정), `adapters/slack_app.py`(과제 스레드 승인 · 병목 단추 판정), `adapters/slack_lookup.py`(후속 질문).
+
+**동작 변경:** 과제 스레드의 승인 · 수정 요청 · 병목 해소 단추는 연결된 AX 계정과 권한이 있어야 쓴다. 이미 해소된 병목의 다시 해소와 끝난 게이트의 다시 승인은 409(`already_decided`)다.
+
+자동: `tests/test_platform_4950_slack_sync.py` 32건(결정 기록 한 번 · 놓기 · 멈춘 기록 이어받기, 게이트 표식과 DM 단추, 웹 → DM · DM → 웹 · 동시 잡기 · 연속 클릭,
+바뀐 게이트에 옛 단추 적용 안 함(DM · 웹 run_id), 잠금 안 재대조, 차단 시 놓기, 과제 스레드 계정 · 권한 · 연속 클릭, 병목 웹 · DM 한 번 해소와 변경 이력 1건,
+조용한 시간 대기 DM 취소, 협조 요청 늦은 단추, 제안 DM 대상(제안자 제외) · 검토 맡기 뒤 결정 단추 · 늦은 단추 · 웹 채택 뒤 DM 고침 · 결정 기록 중복 없음,
+Slack 반영 거절 · 보완 요청 제안자 알림 본문 없음 · 비공개 과제 제안 결정 거절, 후속 질문 분류 13종 · 변경 이력 답 · 과제 생성 없음 · 해소 단추 담당 · 팀장만 · 해소 없음 ·
+내가 결정할 일 권한별 · 볼 수 없는 과제 숨김), 고친 `test_platform_4450_slack_actions.py`(협조 요청 단추의 상태 번호).
+`watchdog` 은 설치 허락 범위 밖이라 로컬에서는 가짜 모듈(커밋 안 함)로 모아 돌렸다. 전체 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 Slack 워크스페이스(모든 Slack 호출은 가짜), 실제 두 사람이 웹 · Slack 에서 동시에 누른 경우의 운영 서버 동작, 임시 메시지(ephemeral) 단추의 실제 전달,
+실제 브라우저 화면(화면 코드는 바꾸지 않았다). 범위 밖: 승인된 채널의 제한 공개(18.1, 허용 채널 · 공개용 축약 미정), 웹 화면이 게이트 번호를 보내는 일, 과제 별칭 표.
+다음 행동: 배포 뒤 합성 과제로 승인 대기를 하나 만들고 DM [승인]과 웹 [승인]을 잇달아 눌러 한 번만 실행되는지, 늦은 쪽에 「이미 처리된 결정」이 보이는지 본다.
+Slack 에 「내가 처리할 거 있어?」「막힌 것 해소해 줘」를 물어 본인에게만 답이 오는지 본다.
+
+## Platform 4.87.0 · 기존 과제의 반영 위치 · 승인 · 결과 회신 · Claude Code · 492340a(#172) 위 · claude/platform-08-proposals
+## Platform 4.94.0 · Engine 4.31.0 · 주간보고 · 캘린더 · 협조 요청의 결과 연결 · Claude Code · 56d42b2(#181) 위 · claude/platform-15-weekly-links
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 15(15.1 · 15.2 · 18.1), 통합개발기준 4장 15행(개선안 6.3) · S07 · S17(보고 행) · C1. [ADR 096](adr/096-weekly-report-links.md).
+P1 첫 단위다. main 56d42b2(#181, Platform 4.93.0 · Engine 4.30.0 · ADR 095)를 합쳐 다음 번호 Platform 4.94.0 · Engine 4.31.0 · ADR 096 을 썼다.
+08(#179)이 main 에 들어와 제안 시험은 실제 `ProposalStore` 표로 돈다.
+새 모듈 `core/weekly_links.py`(제안 · 협조 · 일정 근거, 줄 분류, 점검 · 옮기기, 시범 지표). 고친 곳: `weekly_evidence.py`(`contribution` · `support`), `weekly_writer.py`(지시 두 줄),
+`weekly_flow.py`(초안 화면의 지원 요청 · 처음 본 시각, 제출 때 지표), `engine.py`(한 줄), `api_server.py`(주소 둘 · 응답 칸 둘), `morning_desk.py`(칩), `copilot_surfaces.py`(주석),
+화면 `components/WeeklyDraftCard.tsx`, `api/client.ts`.
+
+자동: `tests/test_platform_4940_weekly_links.py`(협조 요청: 요청 보냄 · 상대 완료 분리 · 지원 요청 후보 · 다음 주 기한 · 연결 안 된 과제 제외, 일정: 연결 과제의 다음 주 확정만 · 취소 제외,
+제안: 제안 · 결정 · 검토 기여 · 채택은 반영 전 · 변경 번호 없는 반영은 완료 아님, 작성 검증: 남이 한 일의 「완료」는 확인으로, S17: 근거로 답하는 문장 · 점검은 바꾸지 않음 ·
+고른 줄만 옮김 · 다른 과제 그대로 · 옛 판본 거절 · 진행 중 줄 · 기록 못 찾은 줄, S07: 제출 뒤 옮기기 없음 · 칩 닫힘, 끝난 요청이 남은 줄 알림(자동 삭제 없음),
+시범 지표: 다시 쓴 줄 · 과장 줄 · 팀 합계에 이름 없음, 완료 조건: 등록 양식 → 목요일 웹 점검 · 옮기기 · 제출 → 금요일 취합에 제출본만),
+기존 주간보고 시험 8묶음, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다
+(`watchdog` 이 필요한 시험 파일은 이 작업의 설치 허락 범위 밖이라 로컬에서 모으지 못했다).
+
+미검증: 실제 등록 양식 · 실제 팀원 계정으로 한 주를 완주한 기록(개선안 6.3 의 시범), 실제 모델이 `contribution` 지시를 지키는지, 08 병합 뒤 실제 제안 표에서 사건 이름 일치,
+실제 브라우저 화면(PC · 휴대폰, 이 환경에 브라우저 확인 없음), Slack 창의 점검(웹만 붙였다), 운영 서버.
+범위 밖: Slack 모달의 「이대로 진행해도 돼?」, 양식의 지원 요청 칸, 메일 발송 결과 연결(단위 19), 개인 이력 학습(단위 24).
+다음 행동: 배포 뒤 목요일에 가상 과제 하나로 초안 카드의 「이대로 진행해도 돼?」를 눌러 답 · 변경 전후가 보이는지, 옮긴 뒤 제출하고 금요일 취합에 그 문장만 들어가는지, 취합 화면의 시범 합계를 본다.
+## Platform 4.93.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · 936e3be(#182) 위 · claude/platform-14-rollout
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 30.3, 통합개발기준 4장 14 행 · 2.9 · 2.13 · C4 · C5). [ADR 095](adr/095-rollout-recovery-and-measurement.md).
+07 · 08 · 13 이 먼저 병합되어 그 위로 옮겼다(Platform 4.93.0 · Engine 4.30.0 유지 · ADR 095). 13 의 평면 검토 기록 · 재검사 · 결정은 「평면 검토 기록」 스위치로 묶었다(평면 보기는 읽기라 그대로).
+새 모듈 `core/rollout.py`(스위치 · 징후 · 화면 세대) · `core/rollout_routes.py`(관문 · 주소) · `core/rollout_metrics.py` · `core/rollout_audit.py`,
+화면 `components/RolloutNotice.tsx`(안내 띠 · 화면 세대 고르기) · `components/RolloutAdmin.tsx` · `lib/rollout.ts` · `api/rollout.ts`.
+06 · 07 · 08 · 10 · 12 의 쓰기 주소는 정규식으로 미리 묶어 그 파일을 건드리지 않았다. 병합 뒤 주소가 바뀌었으면 `SWITCHES` 의 정규식만 맞춘다.
+
+자동: `tests/test_platform_4930_rollout.py`(기본 on · 이유 필수 · 쓰기만 막고 읽기 · 예외 길 통과 · 시범 명단 · 환경 변수 우선 · 징후는 그 경로만 ·
+화면 세대 선택과 강제 · 작업 관문이 아무것도 안 적음 · 관리 주소 권한 · 새 대화 보존(멈춤 → 423 과 보낸 내용 · 읽기 유지 · 다시 켜면 그대로) ·
+시범 명단 밖 차단 · 이전 화면 복귀와 자료 그대로 · 임시 대화 보관과 같은 번호 한 방 · 새 작업 맡기기 멈춤이 대화 줄 전에 돌려줌 · 자동 개입만 멈춤 ·
+개인화 멈춤(S13) · 징후 주소 · 측정에 글 · 사람 없음과 작은 표본 · 결과당 토큰 산출 불가 · 평가 기록 연결 · 이전 과제 열람 점검과 전후 대조 · Slack 조회 멈춤 한 줄),
+`test_platform_4290_changes`(새 저장 주소 분류). `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+이 작업 환경에는 watchdog 이 없어 Slack 시험(test_v09 를 쓰는 묶음)은 CI 에서만 돈다.
+
+미검증: 실제 브라우저로 안내 띠 · 이전 화면 · [개인방에 보관] · 관리 화면을 본 적 없다(이 환경에 Chromium 이 없다). 실제 Slack, 운영 서버, 실제 운영 DB 의 이전 과제 점검,
+여러 프로세스가 같은 DB 를 볼 때 스위치 캐시(3초). 06 · 07 · 08 · 10 · 12 병합 후의 실제 주소 대조.
+범위 밖: 징후 자동 탐지, 돌려받은 draft 를 각 화면 입력칸에 다시 채우기, 「연결 전」 지표(07 · 08 · 02/03 · 12 · 15 기록과 잇기), 실무 관찰(2.9 ⑤), 운영 배포.
+다음 행동: 배포 뒤 관리 화면에서 「개인방 쓰기」를 시범 명단만으로 바꿔 명단 밖 계정이 읽기만 되는지 보고, 다시 모두 사용으로 돌린다. 「과제 열람 점검」을 한 번 돌려 열리지 않는 과제가 없는지 본다.
+
 ## Platform 4.92.0 · Engine 4.30.0 · P17 비교와 평면 검토 한 건 연결 · Claude Code · f88919c(#179) 위 · claude/platform-13-p17-planar
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 13(14.1 ④–⑥ · 14.2 · 14.3 · 24.1, 통합개발기준 4장 13행 S05 · S09 · S10 · S18). [ADR 094](adr/094-p17-compare-planar-review.md).

@@ -36,6 +36,9 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
     engine.me_share = store
     if store.proposals is None:
         store.proposals = getattr(engine, "proposals", None)  # 단위 08: 과제 목적지는 제안 저장소로 접수한다(ADR 093)
+    rollout = getattr(engine, "rollout", None)
+    if store.project_gate is None and rollout is not None:  # 4.93.0 (단위 14, ADR 095): 과제 목적지는 「과제 반영 제안」 스위치를 따른다
+        store.project_gate = lambda email: rollout.gate("proposals", email)
     rooms = getattr(engine, "me_rooms", None)
     if rooms is not None and store.purge_room not in rooms.purge_hooks:
         rooms.purge_hooks.append(store.purge_room)  # 방 영구 삭제 · 계정 정리 → 본인 전달 기록 · 준비 중 사본만 지운다

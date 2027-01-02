@@ -34,7 +34,7 @@ from mcp_servers.blackboard_server import BlackboardService
 from mcp_servers.meeting_milestone_server import MeetingMilestoneService
 from core.rag_admin import RagAdminService
 
-from . import change_log, data_scope, edit_conflict
+from . import change_log, data_scope, decision_once, edit_conflict
 from . import request_numbers
 from .project_status import can_view_rule, open_bottlenecks
 from .versions import CURRENT, PLATFORM
@@ -180,6 +180,11 @@ class QuickAskBody(BaseModel):
 
 class FeedbackBody(BaseModel):
     feedback: str = ""
+    run_id: str = ""  # 5.0 단위 16: 화면이 본 게이트 표식. 다르면 이미 처리된 결정으로 본다
+
+
+class GateBody(BaseModel):
+    run_id: str = ""
 
 
 class MilestoneBody(BaseModel):
@@ -666,6 +671,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app_: FastAPI) -> Any:
         """v0.92: 인증 세션 정리 태스크 + 종료 시 남은 CLI 프로세스 정리 (팀원 MCP lifespan 은 그대로 감싼다)."""
+        engine.main_loop = asyncio.get_running_loop()  # 5.0 단위 16: 작업 스레드에서 생긴 Slack 알림을 이 루프에서 보낸다
         sweeper = asyncio.create_task(hosted_mgr.sweeper()) if hosted_mgr is not None else None
         proactive = getattr(engine, "proactive_engine", None)
         if proactive is not None:
@@ -725,6 +731,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     app.state.tasks = tasks
     app.state.started_at = time.time()
     settings = engine.settings
+    # Platform 4.93.0 (5.0 단위 14, ADR 095): 멈춘 기능의 쓰기를 라우트 전에 돌려보낸다. 로그인 확인 안쪽에서 계정을 알고 판정한다
+    from .rollout import Paused
+    from .rollout_routes import RolloutGate, paused_response
+
+    app.add_middleware(RolloutGate, store_of=lambda: getattr(engine, "rollout", None),
+                       who=lambda scope: identity(ctx_of(Request(scope))))
+    app.add_exception_handler(Paused, lambda _req, exc: paused_response(exc))
     app.add_middleware(CloudflareAccessMiddleware, required=settings.require_cf_access,
                        verifier=build_verifier(settings.cf_access_team_domain, settings.cf_access_aud),
                        public_prefixes=(("/share/",) if settings.public_share_links else ()) + (MCP_PREFIX, WORKER_PATH, WORKER_BRIDGE_PREFIX))
@@ -1126,6 +1139,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     # ---- Platform 4.79.0 (5.0 작업 단위 04, ADR 079): 공통 요청 번호로 한 번만 접수
     request_gate = request_numbers.RequestGate(ops)
 
+    def delegation_gate(request: Request, draft: Any = None) -> None:
+        """4.93.0 (ADR 095): 새 백그라운드 작업을 받기 전 운영 전환 스위치. 멈췄으면 Paused(423, 보낸 내용 돌려줌)."""
+        engine.rollout.gate("new_delegation", identity(ctx_of(request)) or "", draft)
+
     def accept_once(request: Request, kind: str, scope: str, request_id: str, content: Any,
                     start: Callable[[], dict[str, Any]]) -> dict[str, Any]:
         """같은 요청자 · 같은 종류 · 같은 대상 · 같은 번호는 처음 접수한 응답을 돌려준다(repeated=True).
@@ -1157,7 +1174,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                           job_kind: str = "", request_id: str = "", origin: str = "") -> dict[str, Any]:
         """대시보드 지시 공통 경로 (과제 지시 · Engine 3.0.0 코파일럿 작업 위임).
         4.79.0: request_id 가 있으면 새로 고침 · 연속 클릭 뒤에도 작업 한 건만 선다.
-        4.80.0: origin = 일을 맡긴 자리(오른쪽 「내 작업」의 범위 카드가 보인다)."""
+        4.80.0: origin = 일을 맡긴 자리(오른쪽 「내 작업」의 범위 카드가 보인다).
+        4.93.0: 「새 AI 작업 맡기기」가 멈췄으면 기록 · 감사 · 대화 줄을 남기기 전에 돌려준다(ADR 095)."""
+        delegation_gate(request, {"message": message})
         return accept_once(request, "job", project_id, request_id, {"message": message},
                            lambda: _start_web_command(request, project_id, message, project_name, label, audit_kind,
                                                       job_title, job_kind, request_id, origin))
@@ -1202,6 +1221,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         technology = body.message.strip()
         if not 1 <= len(technology) <= 600:
             raise HTTPException(400, "확정 기술을 1~600자로 입력하세요.")
+        delegation_gate(request, {"message": technology})
         rid = request_numbers.pick(request.headers, body.model_dump())
         return accept_once(request, "design", project_id, rid, {"technology": technology},
                            lambda: _start_design(request, ctx, project_id, technology, rid))
@@ -1305,6 +1325,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
               dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
     async def plan_preview_run(project_id: str, preview_id: str, request: Request) -> dict[str, Any]:
         ctx = ensure_visible(request, project_id)
+        delegation_gate(request)
         rid = request_numbers.pick(request.headers)
         return accept_once(request, "plan_run", project_id, rid, {"preview_id": preview_id},
                            lambda: _plan_preview_run(request, ctx, project_id, preview_id, rid))
@@ -1542,19 +1563,33 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                        settings.refine_daily_rounds_per_member, hidden)
 
     # ------------------------------------------------------------ 승인 / 헌장 (Slack 양방향)
-    def pending_gate(project_id: str) -> dict[str, Any]:
+    def pending_gate(project_id: str, run_id: str = "") -> dict[str, Any]:
         project = project_or_404(project_id)
         gate = project.pending_human_gate
-        if not gate or gate.get("kind") == "stage_input":
+        if not gate or gate.get("kind") == "stage_input" or (run_id and decision_once.gate_token(gate) != run_id):
+            # 5.0 단위 16: 다른 곳에서 먼저 처리했으면 누가 · 언제 · 어디서 했는지 알린다
+            prior = decision_once.ledger(engine).last(decision_once.GATE, project_id)
+            if prior is not None:
+                raise HTTPException(409, decision_once.conflict_detail(prior))
             raise HTTPException(409, "대기 중인 승인 요청이 없습니다.")
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
         return gate
 
+    def claim_gate_or_409(request: Request, project_id: str, gate: dict[str, Any], verb: str) -> tuple[str, str]:
+        """웹 · Slack DM · 과제 스레드가 같은 게이트를 동시에 눌러도 한 곳만 잡는다. (표식, 잡은 사람)"""
+        actor = identity(ctx_of(request)) or "local"
+        prior = decision_once.claim_gate(engine, project_id, gate, verb=verb, actor=actor, actor_name=who_name(request),
+                                         via="web")
+        if prior is not None:
+            raise HTTPException(409, decision_once.conflict_detail(prior))
+        return decision_once.gate_token(gate), actor
+
     @app.post("/api/projects/{project_id}/gate/approve",
               dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
-    async def gate_approve(project_id: str, request: Request) -> dict[str, Any]:
-        gate = pending_gate(project_id)
+    async def gate_approve(project_id: str, request: Request, body: Optional[GateBody] = None) -> dict[str, Any]:
+        gate = pending_gate(project_id, (body.run_id if body else "") or "")
+        token, actor = claim_gate_or_409(request, project_id, gate, "승인")
         thread_id = gate.get("thread_id", "")
         slack = slack_for(project_id, thread_id)
         who = who_name(request)
@@ -1572,7 +1607,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                     log.warning("Slack 승인 카드 갱신 실패", exc_info=True)
                 await deliver_notice(project_id, thread_id, "", kind="gate_approve", summary="승인 알림",
                                      slack=slack, notice=notice)
-            return await engine.resume_after_gate(project_id, progress)
+            try:
+                return await engine.resume_after_gate(project_id, progress, expect_run_id=token)
+            finally:
+                decision_once.finish_gate(engine, project_id, token, actor)
 
         spawn(run_job(project_id, thread_id, "승인 후 실행", job))
         # 1.21: 응답 시점에는 아직 보내지 않았다 → slack_notified 는 거짓. 결과는 slack_delivery(알림 기록)와
@@ -1583,10 +1621,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.post("/api/projects/{project_id}/gate/revise",
               dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
     async def gate_revise(project_id: str, body: FeedbackBody, request: Request) -> dict[str, Any]:
-        gate = pending_gate(project_id)
+        gate = pending_gate(project_id, body.run_id)
         thread_id = gate.get("thread_id", "")
         if not body.feedback.strip():
             raise HTTPException(400, "수정 피드백을 입력해 주세요.")
+        token, actor = claim_gate_or_409(request, project_id, gate, "수정 요청")
         slack = slack_for(project_id, thread_id)
         who = who_name(request)
         audit(request, "수정 요청", project_id, body.feedback[:80])
@@ -1604,7 +1643,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                     log.warning("Slack 승인 카드 갱신 실패", exc_info=True)
                 await deliver_notice(project_id, thread_id, "", kind="gate_revise", summary="수정 요청 알림",
                                      slack=slack, notice=notice)
-            return await engine.resume(project_id, "revise", body.feedback, progress)
+            try:
+                return await engine.resume(project_id, "revise", body.feedback, progress, expect_run_id=token)
+            finally:
+                decision_once.finish_gate(engine, project_id, token, actor)
 
         spawn(run_job(project_id, thread_id, "수정 요청 실행", job))
         return {"status": "started", "slack_delivery": outbox_public(notice) or {"status": "skipped"}}
@@ -2461,7 +2503,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         _ctx, email = me_or_403(request)
         wk = _report_week(week)
         return {**engine.weekly_flow.draft_view(email, wk, run=engine.weekly.run(wk, email)),
-                "ai": engine.weekly_copilot.status(email, wk), "ai_settings": engine.weekly.ai_settings(email)}
+                "ai": engine.weekly_copilot.status(email, wk), "ai_settings": engine.weekly.ai_settings(email),
+                "pilot": engine.weekly_links.mine(email, wk)}
 
     @app.post("/api/weekly/me/draft/generate")
     async def generate_weekly_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -2510,6 +2553,36 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         email, wk, item_id = _draft_call(body, request)
         try:
             engine.weekly_copilot.decide_revision(email, wk, item_id, bool(body.get("accept")))
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return engine.weekly_flow.draft_view(email, wk, run=engine.weekly.run(wk, email))
+
+    # ---------------------------------------------------------------- Platform 4.94.0 · 5.0 단위 15 (ADR 096)
+    @app.get("/api/weekly/me/check")
+    async def check_weekly_item(request: Request, item_id: str = "", week: str = "") -> dict[str, Any]:
+        """「이대로 진행해도 돼?」(S17 보고 행). 읽기만 한다. 바꿀 줄이 있으면 변경 전후를 함께 준다."""
+        _ctx, email = me_or_403(request)
+        wk = _report_week(week)
+        try:
+            return engine.weekly_links.check(email, wk, item_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/weekly/me/draft/split")
+    async def split_weekly_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """완료 기록이 없는 실적 줄만 다음 주 계획으로 옮긴다. 본인이 고른 줄만, 판본이 맞을 때만."""
+        from .weekly_report import DraftConflict
+
+        email, wk, item_id = _draft_call(body, request)
+        lines = body.get("lines")
+        if not isinstance(lines, list) or not all(isinstance(x, str) for x in lines):
+            raise HTTPException(400, "lines 는 옮길 실적 줄 목록입니다.")
+        version = body.get("version")
+        try:
+            engine.weekly_links.split(email, wk, item_id, lines, int(version) if version is not None else None)
+        except DraftConflict as exc:
+            raise HTTPException(409, {"message": "다른 곳에서 먼저 고친 초안입니다. 다시 확인해 주세요.",
+                                      "version": exc.current["version"]}) from exc
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         return engine.weekly_flow.draft_view(email, wk, run=engine.weekly.run(wk, email))
@@ -2828,7 +2901,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         """팀장 웹 「주간보고 취합」: 준비 점검 · 양식 대조 · 제출 현황 · 제출본 취합 미리보기 · 초안 뒤 바뀐 줄. 개인 초안은 읽지 않는다."""
         from .weekly_collect import board
 
-        return board(engine.weekly_flow, _report_week(week))
+        wk = _report_week(week)
+        return {**board(engine.weekly_flow, wk), "pilot": engine.weekly_links.team(wk)}  # 5.0 단위 15: 팀 합계만
 
     @app.post("/api/admin/weekly/template/trial", dependencies=[Depends(need("manage_users_permissions"))])
     async def weekly_template_trial(body: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -3083,6 +3157,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_proposals(app, engine, ctx_of=ctx_of, identity=identity, ensure_visible=ensure_visible, can_view=project_filter,
                       display_name=lambda pid: project_names().get(pid) or display_name(pid), name_of=who_name,
                       rate_limited=rate_limited)
+    from .rollout_routes import install as install_rollout  # Platform 4.93.0: 운영 전환 · 사용자 복구 · 측정 (5.0 단위 14, ADR 095)
+    install_rollout(app, engine, ctx_of=ctx_of, identity=identity, need=need, audit=audit, rate_limited=rate_limited)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
@@ -3437,8 +3513,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def update_bottleneck(bid: str, body: BottleneckBody, request: Request) -> dict[str, Any]:
         need("report_bottlenecks")(request)
         cur = _bn_or_404(request, bid)
+        fields = body.model_dump(exclude={"reported_at"})
         try:
-            row = bn_store.update(bid, **body.model_dump(exclude={"reported_at"}))
+            if fields.get("status") == "resolved" and cur["status"] != "resolved":
+                # 5.0 단위 16: 해소 전환은 한 번만. 다른 칸은 그대로 고친다
+                fields.pop("status")
+                note = fields.pop("resolution_note", None)
+                done, fresh = bn_store.resolve_once(bid, note if note is not None else cur.get("resolution_note") or "")
+                if not fresh and done is not None:
+                    raise HTTPException(409, decision_once.bottleneck_already(engine, done))
+                if done is not None:
+                    decision_once.record_bottleneck(engine, done, actor=identity(ctx_of(request)),
+                                                    actor_name=who_name(request), via="web")
+                row = bn_store.update(bid, **fields)
+            else:
+                row = bn_store.update(bid, **fields)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         assert row is not None
@@ -3459,8 +3548,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def resolve_bottleneck(bid: str, body: FeedbackBody, request: Request) -> dict[str, Any]:
         need("report_bottlenecks")(request)
         _bn_or_404(request, bid)
-        row = bn_store.resolve(bid, body.feedback)
+        row, fresh = bn_store.resolve_once(bid, body.feedback)
         assert row is not None
+        if not fresh:  # 5.0 단위 16: 다른 곳에서 먼저 해소했으면 다시 해소 · 알리지 않는다
+            raise HTTPException(409, decision_once.bottleneck_already(engine, row))
+        decision_once.record_bottleneck(engine, row, actor=identity(ctx_of(request)), actor_name=who_name(request), via="web")
         audit(request, "병목 해소", row["project_id"], row["title"])
         _bn_broadcast(row, f"병목 해소: {row['title']} ({row['d_label']})")
         slack_actions.bottleneck_resolved(engine, row, who_name(request))
@@ -4280,6 +4372,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             if not p.store.header(project_id):
                 raise HTTPException(404, "이 과제에는 아직 맞춤 계획이 없습니다.")
             raise HTTPException(400, "반영할 의견이 없습니다. 단계에 의견을 먼저 남기거나 지시를 적어 주세요.")
+        if body.get("background"):
+            delegation_gate(request, {"instruction": instruction})
 
         async def work() -> dict[str, Any]:
             plan_ai_running[project_id] = email
@@ -5142,6 +5236,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                                          origin="AX 코파일럿 대화")
             except HTTPException as exc:
                 raise RuntimeError(str(exc.detail)) from exc
+            except Paused as exc:  # 4.93.0: 새 작업 맡기기가 멈춘 동안에는 대화로 그 사실만 알린다
+                raise RuntimeError(str(exc)) from exc
 
         async def _synth(task_id: str) -> dict[str, Any]:
             task = engine.urgent.get(task_id)
@@ -5263,6 +5359,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if project_id and not project_filter(ctx)(project_id):
             project_id = ""
         u = proactive_user(ctx)
+        if not engine.rollout.allowed("auto_intervention", u.email or ""):
+            # 4.93.0 (ADR 095, 30.3 ②): 자동 개입만 멈춘다. 직접 질문 · 요청 시 근거 보기는 그대로
+            return {"greeting": "", "route": route or "home", "project_id": project_id, "tab": tab, "items": [],
+                    "llm_polished": False, "confidence": 0.0, "teaser_line": "", "inferred_intent": "", "secondary_note": "",
+                    "active_directives_count": 0, "state_hash": "", "paused": "auto_intervention",
+                    "copilot_enabled": bool(getattr(settings, "copilot_enabled", True))}
         out = engine.proactive_engine.proactive(u, route=route, project_id=project_id, tab=tab, limit=3)
         return {**out, "copilot_enabled": bool(getattr(settings, "copilot_enabled", True))}
 
@@ -5557,7 +5659,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return engine.mail
 
     from .mail_scope import MailScopeError
-    from .mail_scope_routes import install as install_mail_scope  # Platform 4.97.0: 공유 사본 메일 · 공개 범위 확인 (5.0 단위 19, ADR 099)
+    from .mail_scope_routes import install as install_mail_scope  # Platform 4.96.0: 공유 사본 메일 · 공개 범위 확인 (5.0 단위 19, ADR 098)
     mail_scope_api = install_mail_scope(app, engine, ctx_of=ctx_of, identity=identity, project_filter=project_filter, rbac=rbac,
                                         require_mail=_require_mail)
 
@@ -6046,6 +6148,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, "개요서 수정 지시 내용을 입력해 주세요.")
         # 4.79.0: 기다리지 않는 지시만 요청 번호로 한 번 접수한다(기다리는 호출은 응답 자체가 결과)
         wait = bool(body.get("wait"))
+        delegation_gate(request, {"instruction": instruction})
         rid = "" if wait else request_numbers.pick(request.headers, body)
         held: dict[str, Any] = {}
 
@@ -6163,7 +6266,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(403, "비활성화된 계정입니다.")
         if str(body.get("context_type") or "") == "commitment":
             return await _generate_commitment_draft(ctx, body, request)
-        if str(body.get("context_type") or "") == "share_snapshot":  # 4.97.0 (단위 19): 공유 사본 → 메일 초안
+        if str(body.get("context_type") or "") == "share_snapshot":  # 4.96.0 (단위 19): 공유 사본 → 메일 초안
             d = await asyncio.to_thread(mail_scope_api.from_share, ctx, body)
             sc = d.get("scope") or {}
             audit(request, "공유 사본 메일 초안", sc.get("project_id", ""), f"{sc.get('source', '')} · 재사용 {bool(d.get('reused'))}")
@@ -6264,7 +6367,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(409, {"message": str(exc), "code": "send_unknown", "checked_sent": exc.checked_sent}) from exc
         except MailInactiveRecipients as exc:
             raise HTTPException(409, {"message": str(exc), "code": "inactive_recipients", "addresses": exc.addresses}) from exc
-        except MailScopeError as exc:  # 4.97.0 (단위 19): 공개 범위 밖 받는 사람 · 철회한 사본은 확인표와 함께 멈춘다
+        except MailScopeError as exc:  # 4.96.0 (단위 19): 공개 범위 밖 받는 사람 · 철회한 사본은 확인표와 함께 멈춘다
             raise HTTPException(409, {"message": str(exc), "code": exc.code, "check": exc.check}) from exc
         except MailAttachmentError as exc:
             # 1.21: 확인 화면 첨부 = 실제 발송 첨부가 아니면 보내지 않는다

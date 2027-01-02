@@ -165,7 +165,7 @@ def test_collab_buttons_follow_the_turn_and_old_dm_is_closed(client):
     assert slack.actions("UPARK")[:3] == [sa.COLLAB] * 3
     first = json.loads(next(e["value"] for _, _, bl in slack.to("UPARK") for b in bl if b.get("type") == "actions"
                             for e in b["elements"] if e.get("action_id") == sa.COLLAB))
-    assert first == {"id": col["id"], "act": "accept"}
+    assert first == {"id": col["id"], "act": "accept", "v": col["version"]}  # 5.0 단위 16: 상태 번호(늦은 단추 대조)
     # 받는 사람이 Slack 에서 기한 조율 제안 → 요청자(PM)에게 동의 · 다시 제안 버튼, 받는 사람 DM 은 거둠
     acts = SlackActions(SimpleNamespace(engine=c.engine))
     err = asyncio.run(acts._respond("UPARK", c.engine.collab.get_collab(col["id"]), "propose", due="2027-01-20",

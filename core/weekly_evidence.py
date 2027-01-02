@@ -18,6 +18,8 @@ AX 가 시각 · 권한 · 근거를 정하고, LLM 은 이 묶음만 보고 실
              팀장 전용 결과는 넣지 않는다. 시험마다 「N건 중 통과 · 기준 벗어남 · 측정 보완 필요」 묶음 한 줄을 더한다.
   board      (4.18.0) 본인이 요청한 보드 기록의 끝(기록 검증 통과 · 실패)과 본인이 확인한 실물 동작.
              기록 검증은 기록 단계까지만 받치고, 실물 동작은 따로 확인한 경우에만 쓴다.
+  proposal · collab · calendar  (Platform 4.94.0, 5.0 단위 15) 제안 사건 · 협조 요청 · 다음 주 확정 일정. core/weekly_links.py.
+             기여(contribution)를 나눠 적는다. 열린 보낸 협조 요청은 section=support(지원 요청 후보)로, 실적이 아니다.
 
 메일 · Slack 대화 · 회의록 본문 · 로컬 파일은 넣지 않는다. 본인 이름으로 남은 기록만 본인 근거로 쓰고(담당자 격리),
 권한이 없는 과제는 건너뛴다. 지난 제출에 이미 넣은 근거 ID 는 다시 넣지 않는다.
@@ -57,6 +59,7 @@ class Evidence:
     due_date: str = ""
     scope: str = "mine"   # mine · team (공동 과제의 팀 일정)
     can_back_done: bool = False
+    contribution: str = ""  # (5.0 단위 15) 수행 · 검토 · 결정 · 검증 · 제안 · 요청 · 참석. 빈 값 = 본인 기록(수행)
 
     def public(self) -> dict[str, Any]:
         return asdict(self)
@@ -309,6 +312,9 @@ def collect(engine: Any, email: str, week: date, now: datetime) -> dict[str, Any
         if lead_only:
             bundle.notes.append(f"팀장 전용 시험 결과 {lead_only}건은 근거에서 뺐습니다.")
         evs += board_evidence(engine, em, pset, since, per)
+        from .weekly_links import link_evidence  # 순환 가져오기를 피해 여기서
+
+        evs += link_evidence(engine, em, pset, since, per)
         for pid in pids:
             for it in engine.ops.list_items(project_id=pid, statuses=("open", "in_progress"), limit=100):
                 due = it.get("due_date") or ""
@@ -327,13 +333,13 @@ def collect(engine: Any, email: str, week: date, now: datetime) -> dict[str, Any
                 evs.append(Evidence(evidence_id("schedule", it["id"], due), "schedule", kind, section,
                                     _clean(f"{due[:10]} {it['title']}"), pid, it["id"], due_date=due[:10], scope=scope))
         evs = [e for e in evs if e.source == "baseline" or e.id not in used]
-        order = {"baseline": 0, "this_week": 1, "after_last_report": 2, "carry_over": 3, "next_week": 4}
+        order = {"baseline": 0, "this_week": 1, "after_last_report": 2, "carry_over": 3, "next_week": 4, "support": 5}
         evs.sort(key=lambda e: (order.get(e.section, 9), not e.can_back_done, e.occurred_at or e.due_date))
         if len(evs) > MAX_EVIDENCE:
             bundle.truncated = len(evs) - MAX_EVIDENCE
             bundle.notes.append(f"근거 {len(evs)}건 중 {MAX_EVIDENCE}건만 넣었습니다.")
             evs = evs[:MAX_EVIDENCE]
-        if not [e for e in evs if e.source != "baseline"]:
+        if not [e for e in evs if e.source != "baseline" and e.section != "support"]:
             bundle.notes.append("이번 기간 기록 부족 (업무가 없었다는 뜻은 아님)")
         bundle.evidence = evs
         items.append(bundle)

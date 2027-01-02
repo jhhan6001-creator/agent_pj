@@ -541,7 +541,7 @@ def compute(data: Mapping[str, Any], bom: list[Mapping[str, Any]], maps: Mapping
     return result
 
 
-# ================================================================ 구매 코드 확인 (Engine 4.32.0 · 5.0 단위 19, ADR 099)
+# ================================================================ 구매 코드 확인 (Engine 4.32.0 · 5.0 단위 19, ADR 098)
 CODE_LABEL = {"ok": "대응표와 맞음", "pick": "골라야 함", "missing": "없음", "mismatch": "맞지 않음"}
 
 

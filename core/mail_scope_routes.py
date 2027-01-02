@@ -1,4 +1,4 @@
-"""Platform 4.97.0 · 공유 사본 → 메일 초안, 발송 전 공개 범위 확인 주소 (RD-AX 5.0 작업 단위 19, ADR 099).
+"""Platform 4.96.0 · 공유 사본 → 메일 초안, 발송 전 공개 범위 확인 주소 (RD-AX 5.0 작업 단위 19, ADR 098).
 
 - `POST /api/me/mail/drafts/generate` 의 `context_type="share_snapshot"` 가지(`from_share`): 사본을 볼 수 있는 사람만, 철회되지 않은 사본으로만 만든다.
 - `GET /api/me/mail/drafts/{id}/check`: 받는 사람 · 참조 · 첨부를 지금 기준으로 판정한 확인표(`mail_scope.evaluate`). 발송과 같은 함수다.

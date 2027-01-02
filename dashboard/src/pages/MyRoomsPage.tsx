@@ -5,7 +5,7 @@
 //  · 과제 자료는 읽지 않는다(18.1 과제 자동 참조 꺼짐). 오른쪽 작업 패널 · 셸 배치는 단위 11 이 맡는다
 //  · 4.89.0(단위 06): 그림 · PDF · 표를 붙이고 읽은 범위 · 실패 복구를 보인다. 방마다 내 AI 경로를 고른다(components/RoomAttach)
 //  · 4.90.0(단위 07): 답 아래 「팀에 제안」 → 고른 문장 · 표시한 그림 영역만 아이디어방 사본으로(components/ShareSheet). 답 아래에 사본 번호가 돌아온다
-//  · 4.97.0(단위 19): 보낸 사본 줄의 「메일 초안」 → 그 사본(가린 그림 포함)만으로 회사 메일 초안. 보내기 전에 받는 사람의 공개 범위를 다시 본다
+//  · 4.96.0(단위 19): 보낸 사본 줄의 「메일 초안」 → 그 사본(가린 그림 포함)만으로 회사 메일 초안. 보내기 전에 받는 사람의 공개 범위를 다시 본다
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import { markTurnFinished, meAssets, meShare, rooms, type Attach } from "../api/rooms";
