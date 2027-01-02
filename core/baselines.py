@@ -447,8 +447,8 @@ class BaselineStore:
 
     @staticmethod
     def _log(conn: Any, b: Mapping[str, Any], verb: str, *, title: str = "", summary: str = "", action: str = "update",
-             changes: Iterable[Mapping[str, Any]] = (), secret: bool = False) -> None:
-        change_log.write(conn, entity="baseline", area="info", label="과제 기준", project_id=b["project_id"], entity_id=b["id"],
+             changes: Iterable[Mapping[str, Any]] = (), secret: bool = False) -> int:
+        return change_log.write(conn, entity="baseline", area="info", label="과제 기준", project_id=b["project_id"], entity_id=b["id"],
                          title=title or f"{b['board']} {b['board_rev']} {step_name(b)}", action=action, verb=verb, summary=summary,
                          changes=changes, need="view_lead_only_artifacts" if secret else "view_artifacts")
 
@@ -564,9 +564,10 @@ class BaselineStore:
                 rows = [{"label": label, "before": "", "after": new["fields"][k], "unit": unit}
                         for k, (label, unit, _a, _n) in field_specs(kind).items() if k in new["fields"]]
                 rows += [{"label": "파일", "before": "", "after": new["source"]["label"], "unit": ""}] if new["source"] else []
-            self._log(conn, b, "기준 항목 수정" if old else "기준 항목 추가", title=title, secret=secret or bool(old and old["source"].get("secret")),
-                      changes=[change_log.change(r["label"], *(value_text(r, s) if r[s] else "" for s in ("before", "after"))) for r in rows])
-        return self.get(project_id, baseline_id) or {}
+            cid = self._log(conn, b, "기준 항목 수정" if old else "기준 항목 추가", title=title, secret=secret or bool(old and old["source"].get("secret")),
+                            changes=[change_log.change(r["label"], *(value_text(r, s) if r[s] else "" for s in ("before", "after"))) for r in rows])
+        # Platform 4.91.0 (ADR 093): 이 저장이 남긴 변경 번호. 제안의 「반영」은 이 번호가 있어야 된다
+        return {**(self.get(project_id, baseline_id) or {}), "change_id": cid}
 
     @retry_locked
     def put_many(self, project_id: str, baseline_id: str, add: list[Mapping[str, Any]], remove: list[str], who: str, *,

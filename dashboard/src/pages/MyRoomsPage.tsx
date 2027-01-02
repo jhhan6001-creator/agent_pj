@@ -18,6 +18,7 @@ import {
 import { assetIssue, looksLikeTable, otherFamily, type AiRoutes, type Issue } from "../lib/assets";
 import { Empty, PageHeader, Word } from "../components/ui";
 import Markdown from "../components/Markdown";
+import RoomProposals from "../components/RoomProposals";
 import { SegChoice, SegTabs } from "../components/SegTabs";
 import { ask, askValue } from "../lib/ask";
 import { copyText } from "../lib/clipboard";
@@ -389,6 +390,7 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
         </span>
       </div>
       {showMem && <MemoryPanel room={room} mems={mems} reload={reload} toast={toast} />}
+      <RoomProposals key={room.room_id} roomId={room.room_id} toast={toast} />
 
       <ol className="rooms-turns">
         {turns.map((t) => (

@@ -1,9 +1,9 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.97.0 · Engine 4.32.0 · 주소록 추천 · 공유 사본 메일 초안 · 공개 범위 확인 · 구매 코드 확인 · Claude Code · 07(#180, e1c3e42) 위 · claude/platform-19-mail-purchase-drafts
+## Platform 4.97.0 · Engine 4.32.0 · 주소록 추천 · 공유 사본 메일 초안 · 공개 범위 확인 · 구매 코드 확인 · Claude Code · main f88919c(#179) 위 · claude/platform-19-mail-purchase-drafts
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 19(15.2 · 15.3 · 7.2 메일 행 · 22.5 · 10.5, 통합개발기준 4장 19 행 · S17 품의 행). [ADR 099](adr/099-mail-purchase-drafts-scope-and-codes.md).
-번호는 가번호다. 07 에 의존해 그 브랜치 위에 쌓았고, 병합 순서(07 → 08 → 13 → 14 → 15 → 16 → 19) 차례가 오면 main 으로 다시 쌓고 번호 · dist 를 맞춘다.
+번호는 가번호다. 07(#180) · 08(#179) 병합본 위로 옮겼다. 병합 순서(13 → 14 → 15 → 16 → 19) 차례가 오면 main 을 다시 합치고 번호 · dist 를 맞춘다.
 새 모듈 `core/mail_scope.py`(받는 사람 판정 · 확인 지문 · 막힘 · 초성 · 사본 메일 본문, 순수 함수), `core/mail_scope_routes.py`(사본 → 메일 초안 · 확인표 주소).
 고친 곳: `mail_client.py`(`scope_json` 열 · 사본 초안 · 첨부 범위 표시 유지 · 발송 직전 범위 대조 · 주소록 초성 · 동명이인 · 역할), `api_server.py`(설치 · 생성 가지 · 발송 인자 · 409 한 곳),
 `erp_purchase.py`(`code_check`), `erp_routes.py`(코드 확인 주소 · 이카운트 입력 전 코드 확인). 화면: `MailDraftModal.tsx` · `RecipientInput.tsx` · `PurchasePanel.tsx` · `MyRoomsPage.tsx` · `api/client.ts` · `lib/purchase.ts`.
@@ -20,6 +20,26 @@ API: 사본 → 메일 초안의 본문 · 첨부(가린 그림 한 장) · 개�
 범위 밖: 과제 산출물 · 설계함 자료를 메일 첨부로 고르기(공개 범위 기록 없음), 발송 뒤 과제에 「발송 결과 · 다음 확인일」 잇기(15.2 마지막 문장), 품의서를 결재자에게 메일로 보내기(상신은 이카운트).
 다음 행동: 배포 뒤 내 방에서 팀에 보낸 사본의 「메일 초안」을 눌러 본문 · 그림 한 장을 확인하고, 받는 사람에 외부 주소를 넣어 범위 밖 확인 창이 뜨는지 본다(보내지 않아도 확인표는 보인다).
 구매 건에서 거래처 · 창고를 고른 뒤 「구매 코드 확인」 카드가 모두 「대응표와 맞음」인지 본다.
+## Platform 4.91.0 · 기존 과제의 반영 위치 · 승인 · 결과 회신 · Claude Code · ce11fbb(#180) 위 · claude/platform-08-proposals
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 08(5.1 · 5.3 · 5.5 · 13.1 · 13.2 · 13.4 · 17장, 통합개발기준 2.2 9단계 · 2.7 · S06). [ADR 093](adr/093-proposals-apply-and-return.md).
+새 모듈 `core/proposals.py`(제안 · 반영 위치 · 상태 전환 · 반영 직전 재확인 · 변경 번호 · 회신함 · 학습 신호), `core/proposal_routes.py`(주소),
+화면 `components/ProposalPanel.tsx`(과제 「검토할 제안」 탭) · `components/RoomProposals.tsx`(개인방 「보낸 제안의 결과」) · `api/proposals.ts` · `lib/proposals.ts` · `styles/proposals.css`.
+공유 파일은 작게 바꿨다: `core/baselines.py`(`put_item` 이 변경 번호를 돌려줌), `core/api_server.py`(설치 세 줄), `ProjectWorkspace.tsx`(탭 한 줄), `MyRoomsPage.tsx`(카드 한 줄), `main.tsx`(스타일 한 줄).
+
+07(#180) 위에 얹었다: `core/me_share.py` 의 `DEST_KINDS` 에 project, `_commit_project`(공유 사본 · `ProposalStore.receive_in` · 전달 기록 한 거래), `origin_of`, 보낸 사본 목록의 PRP 상태, 과제 제안 철회.
+`core/me_share_routes.py` build() 의 과제 분기(반영 위치 · 바꿀 칸은 서버가 다시 읽음, 미리보기에 반영 위치 후보 · 비슷한 열린 제안), `ShareSheet.tsx` 받는 곳 「진행 과제」.
+
+자동: `tests/test_platform_4910_proposals.py` 24건(거래 안 접수 포함) · `tests/test_platform_4910_share_to_project.py` 3건(개인방 → 과제 제안 → 반영 → 검증 → 원래 방 인용 문장, 방에서 철회, 받는 곳 단계 · 대상 확인),(같은 요청 번호 · 다른 내용 거절 · 이전 값은 서버가 읽음 · 반영 위치 정확 일치 · 두 보드면 보드부터 · 문장만 비슷하면 고르지 않음 · 최대 3 ·
+다른 과제 제외 · 한 건 완주와 원래 방 회신(접수 · 결정 · 생성 · 사용 · 검증, 인용 문장에 변경 번호 · 판 · 바뀐 값) · 반영 직전 재확인과 세 값 · 다른 칸 변경은 통과 · 승인판 쓰기 없음 ·
+이미 같은 값 · 변경 번호 붙이기의 여섯 거절과 재사용 거절 · 늦은 단추 · 보완 사본 보존 · 보류 · 반려 사유 · 철회 · 일부 채택 · 합치기와 기여자 회신 · 정정 · 권한 잃은 제안자 · 학습 신호 본문 없음 ·
+변경 이력 · 주소 흐름(팀 화면에 방 · 계정 번호 없음, 팀원 채택 403, 검토자에게 회신함 없음) · 비공개 과제), 기존 `tests/test_engine_4140_baselines.py`,
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 브라우저 화면(이 작업 환경에 Chromium 이 없다), 두 사람이 같은 제안을 동시에 누르는 화면, 실제 팀원 문장에서의 반영 위치 적중, 운영 서버.
+범위 밖: 기존 제안에 근거 추가(과제 목적지의 「붙이기」), 의미 유사도 보조(5.3 ⑤), 기획 본문 · 주간보고 문단의 바로 반영(지금은 변경 번호 붙이기), Slack 에서의 제안 결정(16).
+다음 행동: 배포 뒤 합성 과제(진행 단계)에서 개인방 답 한 건을 「팀에 제안 → 진행 과제」로 보내고, 접수 → 채택 → 반영 → 검증까지 눌러
+개인방에 인용 문장이 오는지 본다.
 
 ## Platform 4.90.0 · 팀에 제안: 공유 사본 · 아이디어방 · 간단한 중복 대조 · Claude Code · 06(#178, 1b7eaeb) + main(e5e3cb0, #177) 위 · claude/platform-07-share-snapshot
 
