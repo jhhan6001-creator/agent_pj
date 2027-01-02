@@ -1,6 +1,6 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.91.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · e5e3cb0(#177) 위 · claude/platform-14-rollout
+## Platform 4.91.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · ce11fbb(#180) 위 · claude/platform-14-rollout
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 30.3, 통합개발기준 4장 14 행 · 2.9 · 2.13 · C4 · C5). [ADR 095](adr/095-rollout-recovery-and-measurement.md).
 번호는 가번호다(Platform 4.91.0 · ADR 095). 08 · 13 이 먼저 병합되므로 병합 때 다시 매기고 dist 를 다시 빌드한다.
