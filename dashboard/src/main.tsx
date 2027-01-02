@@ -21,6 +21,7 @@ import "./styles/parts-ledger.css"; // Platform 4.76.0 부품 대장 · 회로 �
 import "./styles/assistant.css"; // Platform 4.71.0 개인 비서 일정(ADR 072)
 import "./styles/memory.css"; // Platform 4.85.0 코파일럿에게 가르친 기억(ADR 085)
 import "./styles/planar.css"; // Platform 4.92.0 평면 검토(5.0 단위 13, ADR 094)
+import "./styles/solid.css"; // Platform 4.97.0 정밀 검사(5.0 단위 17, ADR 099)
 import "./styles/ai-observe.css";
 import "./styles/purchase.css"; // Engine 4.22.0 구매 품의(ADR 076)
 import "./styles/rooms.css"; // Platform 4.83.0 나의 워크스페이스 개인방(ADR 083)

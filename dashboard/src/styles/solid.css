@@ -1,0 +1,19 @@
+/* Platform 4.97.0 · 정밀 검사(5.0 단위 17, ADR 099): 등록 솔리드 · 판정 기준 · 위에서 본 모양과 옆에서 본 높이 */
+.sc-pad { padding: 0 1rem; }
+.sc-form, .sc-rules { margin: 0.75rem 1rem; }
+.sc-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem 0.75rem; margin: 0.5rem 1rem 1rem; }
+.sc-acts { display: flex; gap: 0.25rem; }
+.sc-why { font-size: 0.8667rem; line-height: 1.6; color: rgb(var(--c-fg-muted)); }
+.sc-result { padding: 0 1rem 1rem; }
+.sc-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.75rem; margin: 0.5rem 0 0.75rem; }
+.sc-fig > svg { display: block; width: 100%; height: 13rem; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-chip); background-color: rgb(var(--c-surface)); }
+.sc-fig figcaption { font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.sc-fig polygon, .sc-fig circle, .sc-fig rect { fill: none; stroke-width: 1.5; }
+.sc-fig text { fill: rgb(var(--c-fg-muted)); }
+.sc-on polygon, .sc-on circle, .sc-on rect { stroke: rgb(var(--c-accent-icon)); stroke-width: 2; }
+.sc-off polygon, .sc-off circle, .sc-off rect { stroke: rgb(var(--c-fg-subtle)); stroke-dasharray: 4 3; }
+.sc-fig .sc-where { stroke: rgb(var(--c-fg-strong)); stroke-dasharray: 2 2; stroke-width: 1; }
+.sc-table td { vertical-align: top; }
+.sc-table tr[data-pick] td { background-color: rgb(var(--c-surface-subtle)); }
+.sc-report { margin-top: 0.75rem; }
+.sc-report > summary { cursor: pointer; font-weight: 600; }

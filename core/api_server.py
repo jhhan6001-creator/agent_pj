@@ -2231,6 +2231,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_planar(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit,
                    hidden=lambda r, pid: set() if ctx_of(r).can("view_lead_only_artifacts") else lead_only_ids(pid), accept_once=accept_once,
                    lead_only=lead_only_ids)
+    from .solid_routes import install as install_solids  # Platform 4.97.0: 등록 솔리드 쌍의 정적 겹침 · 접촉 · 최소 거리 (5.0 단위 17)
+    install_solids(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit, accept_once=accept_once)
 
     def toolchain_admin(request: Request) -> UserContext:
         ctx = ctx_of(request)
