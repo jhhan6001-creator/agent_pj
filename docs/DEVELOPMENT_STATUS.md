@@ -1,5 +1,22 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.92.0 · Engine 4.30.0 · P17 비교와 평면 검토 한 건 연결 · Claude Code · f88919c(#179) 위 · claude/platform-13-p17-planar
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 13(14.1 ④–⑥ · 14.2 · 14.3 · 24.1, 통합개발기준 4장 13행 S05 · S09 · S10 · S18). [ADR 094](adr/094-p17-compare-planar-review.md).
+단위 10(#177) 브랜치 위에서 만들고 06 · 07 · 08 병합 뒤 main(f88919c) 으로 옮겼다. 다음은 14(#181)다.
+번호는 main(4.91.0 · Engine 4.29.0 · ADR 093) 다음인 Platform 4.92.0 · Engine 4.30.0 · ADR 094 다.
+새 모듈 `core/planar_review.py`(계산 · 기록 · 재검사 · 결정 · 코파일럿 글) · `core/planar_routes.py`(주소 `/api/projects/{id}/planar/...`), 화면 `components/baseline/PlanarReview.tsx` · `api/planar.ts` · `styles/planar.css`.
+바꾼 공유 파일: `core/baselines.py`(선택 칸 여섯), `core/api_server.py`, `core/copilot_target.py` · `core/copilot_surfaces.py`(선택 종류 `planar`), `core/senior_review.py`(S18), `core/ax_eval/subjects.py`,
+`components/BaselinePanel.tsx`, `pages/ProjectWorkspace.tsx`(`?planar=`), `main.tsx`.
+
+자동: `tests/test_platform_4920_planar_review.py` 9건(14.3 수치와 고정 자료 일치 · 정렬안 +0.40 · 공차/출처/좌표 확인 없으면 명목까지 · 경계 미판정 · 읽은 칸만 재검사(단가 · 다른 축 유지, 파일 교체 확인 필요, 삭제 노출 중지) ·
+지난 결정 승계 0 · 차이 행 → 검토 위치 → 기록 → 동료 수정 → 다시 확인 → 재검사 2회와 거둠 문구 · 같은 요청 번호 한 번 · 결정 기록과 다른 폭 재계산 · 권한 · 비공개 과제 · 팀장 전용 가림 ·
+코파일럿 선택 재조회와 선임 검토 계산 · 평가 세트 S18 통과), 기존 `test_engine_4280_ax_eval` · `test_platform_4880_screen_ax`.
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다(watchdog 이 필요한 시험은 이 환경에서 모으지 못해 CI 에 맡김).
+
+미검증: 실제 브라우저 화면(이 환경에 Chromium 이 없다), 실제 보드 · 하우징 자료의 좌표 · 폭, 두 사람이 동시에 재검사하는 흐름(한 번만 잇는 조건은 단위 시험만), 운영 서버.
+범위 밖: 정렬안을 기준판에 반영(단위 08 의 제안으로), 설계함 DXF 에서 중심 · 폭 자동 제안, 회전 · 곡선 개구 · Z · 벽 두께(단위 17), Slack · 주간보고 상태 문구(14.1 ⑧).
+다음 행동: 배포 뒤 합성 과제에서 승인판 → 작업안(J2 X +1.20)을 만들어 「평면 검토」 → 기록 → H02 중심을 고친 뒤 행에 「다시 확인」이 뜨는지, 재검사에서 정렬안이 +0.40 인지 본다.
 ## Platform 4.91.0 · 기존 과제의 반영 위치 · 승인 · 결과 회신 · Claude Code · ce11fbb(#180) 위 · claude/platform-08-proposals
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 08(5.1 · 5.3 · 5.5 · 13.1 · 13.2 · 13.4 · 17장, 통합개발기준 2.2 9단계 · 2.7 · S06). [ADR 093](adr/093-proposals-apply-and-return.md).
