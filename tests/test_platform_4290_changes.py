@@ -559,7 +559,7 @@ NOT_RECORDED = {
         generate_my_mail_draft update_my_mail_draft save_my_mail_draft_imap send_my_mail_draft save_my_mail_signature
         extract_my_mail_signature test_my_mail_account issue_token revoke_token my_next_action_feedback quick_ask put_prefs
         put_my_worker issue_worker_token upload_avatar delete_avatar put_notify_prefs""",
-    "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read",
+    "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read my_job_seen",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
                             "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview lab_preview "
                             "schedule_read schedule_find schedule_preview ecount_check parts_ledger_preview part_case_replay",

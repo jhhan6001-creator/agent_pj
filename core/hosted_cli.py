@@ -451,10 +451,13 @@ class PosixPtyProc(CliProc):
             self.proc.wait(5)
         except Exception:  # noqa: BLE001
             pass
-        try:
-            os.close(self.master)
-        except OSError:
-            pass
+        # 4.79.0: 한 번만 닫는다. 두 번째 close 는 그사이 같은 번호를 받은 다른 파일(SQLite 연결 등)을 닫아 버린다
+        master, self.master = self.master, -1
+        if master >= 0:
+            try:
+                os.close(master)
+            except OSError:
+                pass
 
     @property
     def returncode(self) -> Optional[int]:
