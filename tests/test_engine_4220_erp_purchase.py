@@ -362,7 +362,7 @@ def test_the_whole_case_through_the_server(client):
     prev = ok(client.post("/api/erp/map/item", headers=H[LEAD], files=csv_file("제조사,품번,품목코드,품목명,단위\nMaker A,DISP-100,P-0001,표시 부품,EA\nMaker B,CONN-4P,P-0002,커넥터,EA\n")))
     assert prev["count"] == 2 and ok(client.get("/api/erp/map", headers=H[KIM]))["tables"][1]["version"] == 0  # 미리보기는 저장하지 않는다
     for kind, text in (("item", "제조사,품번,품목코드,품목명,단위\nMaker A,DISP-100,P-0001,표시 부품,EA\nMaker B,CONN-4P,P-0002,커넥터,EA\n"),
-                       ("warehouse", "창고,사용\nW10,Y\nW90,N\n"), ("cost", "과제,부서코드,비용코드\np17,D100,C-17\n"), ("form", "서식,칸,필수\nF1,제목,Y\nF1,금액,Y\n")):
+                       ("warehouse", "창고,사용\nW10,Y\nW90,N\n"), ("vendor", "거래처코드,거래처\nV-9,가상상사\n"), ("cost", "과제,부서코드,비용코드\np17,D100,C-17\n"), ("form", "서식,칸,필수\nF1,제목,Y\nF1,금액,Y\n")):
         ok(client.post(f"/api/erp/map/{kind}?apply=true&expected_version=0", headers=H[LEAD], files=csv_file(text)))
     home = ok(client.get(f"/api/projects/{P}/purchase", headers=H[KIM]))
     assert home["boards"][0]["board"] == BOARD and home["grade"]["code"] == "A" and home["access"] == {"edit": True, "manage": False}
@@ -407,6 +407,13 @@ def test_the_whole_case_through_the_server(client):
     ok(client.post(f"/api/projects/{P}/purchase/{cid}/ecount/purchase", headers=H[KIM], json={"print": pv["print"], "io_date": "2027-01-05"}), 403)
     ok(client.post(f"/api/projects/{P}/purchase/{cid}/ecount/purchase", headers=H[LEAD], json={"print": "other", "io_date": "2027-01-05"}), 409)
     assert not fake.saved
+    # 5.0 단위 19: 구매 코드 확인 전에는 보내지 않는다
+    blocked = client.post(f"/api/projects/{P}/purchase/{cid}/ecount/purchase", headers=H[LEAD], json={"print": pv["print"], "io_date": "2027-01-05"})
+    assert blocked.status_code == 409 and "codes_unconfirmed" in blocked.text and not fake.saved
+    assert pv["codes"]["ok"] and not pv["codes"]["confirmed"]
+    cur = ok(client.get(f"/api/projects/{P}/purchase/{cid}", headers=H[KIM]))
+    ok(client.post(f"/api/projects/{P}/purchase/{cid}/codes", headers=H[KIM], json={"expected_version": cur["case"]["version"],
+                                                                                  "print": cur["result"]["codes"]["print"]}))
     fake.drop_purchase = True
     ok(client.post(f"/api/projects/{P}/purchase/{cid}/ecount/purchase", headers=H[LEAD], json={"print": pv["print"], "io_date": "2027-01-05"}), 409)
     fake.drop_purchase = False

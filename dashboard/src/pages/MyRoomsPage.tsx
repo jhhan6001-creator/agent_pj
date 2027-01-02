@@ -5,10 +5,12 @@
 //  · 과제 자료는 읽지 않는다(18.1 과제 자동 참조 꺼짐). 오른쪽 작업 패널 · 셸 배치는 단위 11 이 맡는다
 //  · 4.89.0(단위 06): 그림 · PDF · 표를 붙이고 읽은 범위 · 실패 복구를 보인다. 방마다 내 AI 경로를 고른다(components/RoomAttach)
 //  · 4.90.0(단위 07): 답 아래 「팀에 제안」 → 고른 문장 · 표시한 그림 영역만 아이디어방 사본으로(components/ShareSheet). 답 아래에 사본 번호가 돌아온다
+//  · 4.97.0(단위 19): 보낸 사본 줄의 「메일 초안」 → 그 사본(가린 그림 포함)만으로 회사 메일 초안. 보내기 전에 받는 사람의 공개 범위를 다시 본다
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import { markTurnFinished, meAssets, meShare, rooms, type Attach } from "../api/rooms";
 import ShareSheet from "../components/ShareSheet";
+import MailDraftModal, { type MailDraftInit } from "../components/MailDraftModal";
 import type { Handoff } from "../lib/share";
 import {
   AttachBar, DropZone, IssueBox, pasteHandler, RecoveryButtons, RouteChooser, SendTarget, TurnFiles, TurnRefs, useAttachments,
@@ -270,6 +272,7 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
   const [whenReady, setWhenReady] = useState(false);
   const [sharing, setSharing] = useState<Turn | null>(null);
   const [sent, setSent] = useState<Handoff[]>([]);
+  const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
   const loadSent = useCallback(() => { meShare.list(room.room_id).then((r) => setSent(r.handoffs)).catch(() => setSent([])); }, [room.room_id]);
   useEffect(() => { loadSent(); }, [loadSent]);
   const pick = useRef<HTMLInputElement>(null);
@@ -425,6 +428,10 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
               <p key={h.handoff_id} className="rooms-sent">
                 <Word tone={h.status === "withdrawn" ? "muted" : "accent"}>{h.snapshot_label}</Word>
                 <span>{h.visible ? `${h.project_name} 아이디어방 · ${h.status_label}` : h.status_label}</span>
+                {h.visible && h.status === "submitted" && h.project_id && (
+                  <button type="button" className="btn-quiet" onClick={() => setMailInit({ context_type: "share_snapshot",
+                    context_id: `${h.project_id}:${h.snapshot_label.replace(/^S-/, "")}` })}>메일 초안</button>
+                )}
                 {h.visible && h.status === "submitted" && (
                   <button type="button" className="btn-quiet" onClick={async () => {
                     if (!(await ask({ title: `${h.snapshot_label} 사본을 철회할까요?`, body: "아이디어방에는 철회한 사본으로 표시되고 기록은 남습니다.", ok: "철회" }))) return;
@@ -456,6 +463,7 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
       )}
       {issue && <IssueBox issue={issue} onChoose={(id) => void choose(id)} onClose={() => setIssue(null)} />}
       {sharing && <ShareSheet room={room} turn={sharing} toast={toast} onClose={() => setSharing(null)} onDone={() => loadSent()} />}
+      <MailDraftModal open={mailInit !== null} init={mailInit} onClose={() => setMailInit(null)} toast={toast} />
       {whenReady && <p className="rooms-note">자료를 다 읽으면 보냅니다.</p>}
       <DropZone att={att}>
         <AttachBar att={att} pickRef={pick} />

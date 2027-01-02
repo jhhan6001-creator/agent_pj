@@ -598,7 +598,7 @@ NOT_RECORDED = {
     "팀장 지원 약속 · 근거 정정 (지원 · 정정 표에 요청자 · 받는 사람 · 답 · 판단 사유 · 시각을 남기고, 약속과 정정 판단은 감사 기록에도 남김 — ADR 089)":
         "add_lead_support close_lead_support answer_my_support request_my_correction decide_lead_correction",
     "구매 건 · ERP 대응표 · 이카운트 등록 (건 · 표마다 판 번호 · 고친 사람 · 시각, 등록은 작업 기록에 보낸 사람 · 결과를 남기고 감사 기록에도 남김)":
-        "erp_map_put erp_item_link purchase_open purchase_edit purchase_table purchase_rows purchase_draft purchase_external "
+        "erp_map_put erp_item_link purchase_open purchase_edit purchase_table purchase_rows purchase_draft purchase_codes purchase_external "
         "ecount_sync ecount_purchase ecount_job_resolve",
 }
 

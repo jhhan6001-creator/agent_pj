@@ -874,6 +874,8 @@ export interface SlackDelivery {
 export interface CharterConflictItem { field: string; base: any; current: any; mine: any }
 export interface MailAttachment {
   name: string; path: string; size: number; file_id: string; sendable: boolean; reason: "" | "missing" | "too_large"; reason_label: string;
+  /** 4.97.0 (단위 19): 팀 한정 자료(공유 사본의 가린 그림). 보내기 직전 받는 사람과 대조한다 */
+  scope?: boolean;
 }
 // ---------------------------------------------------------------- v0.8
 export interface Segment {
@@ -1247,13 +1249,23 @@ export interface MailContact {
 export interface MailPerson {
   email: string; name: string; freq: number; last_seen_at: string; member: boolean; team: string;
   rank: number; external: boolean | null; // 회사 도메인 설정이 없으면 null (판정하지 않음)
+  /** 4.97.0 (단위 19): 후보 안에서 이름이 같은 사람 수(2 이상일 때만). 서버는 누구도 대신 고르지 않는다 */
+  same_name?: number; role?: string;
+}
+/** 4.97.0 (단위 19): 공유 사본에서 만든 메일의 공개 범위 */
+export interface MailScope { kind: "share_snapshot"; project_id: string; snapshot_id: number; source: string; private: boolean; label: string }
+export interface MailCheckRow { address: string; name: string; field: "to" | "cc"; kind: "in_scope" | "no_access" | "inactive" | "internal" | "external" | "unknown"; label: string; outside: boolean }
+/** 발송 전 확인표: 받는 사람마다 종류, 막힘, 확인 필요, 확인 지문(받는 사람 · 첨부 · 범위가 바뀌면 달라진다) */
+export interface MailCheck {
+  scope: MailScope | null; recipients: MailCheckRow[]; attachments: { name: string; scoped: boolean; scope_label: string }[];
+  outside: MailCheckRow[]; blocked: { code: string; text: string }[]; need_ack: boolean; fingerprint: string; summary: string; external: string[];
 }
 export interface MailDraft {
   id: string; user_email: string; to_addrs: string; cc_addrs: string;
   subject: string; body_text: string; attachments: MailAttachment[];
   collected_files?: MailAttachment[];
   attachment_summary?: { collected: number; selected: number; sendable: number; blocked: MailAttachment[]; max_bytes: number };
-  context_type: string; context_id: string;
+  context_type: string; context_id: string; scope?: MailScope | null; reused?: boolean;
   status: "draft" | "saved_imap" | "sending" | "sent" | "failed" | "unknown"; status_label?: string; message_id?: string;
   imap_folder: string; sent_at: string; error_msg: string; created_at: string; updated_at: string;
 }
@@ -1885,6 +1897,9 @@ export const api = {
     req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/rows/${enc(kind)}`, { expected_version: version, rows, header }),
   savePurchaseDraft: (projectId: string, id: string, version: number, print: string) =>
     req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/draft`, { expected_version: version, print }),
+  // 5.0 단위 19: 구매 코드 대조표(print)를 본 그대로 「코드 확인」
+  confirmPurchaseCodes: (projectId: string, id: string, version: number, print: string) =>
+    req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/codes`, { expected_version: version, print }),
   linkPurchaseNumber: (projectId: string, id: string, version: number, number: string) =>
     req<PurchaseFull>("POST", `/api/projects/${enc(projectId)}/purchase/${enc(id)}/external`, { expected_version: version, number }),
   purchaseExportUrl: (projectId: string, id: string, fmt: "csv" | "md" | "json") => `${API_BASE_URL}/api/projects/${enc(projectId)}/purchase/${enc(id)}/export?fmt=${fmt}`,
@@ -2393,7 +2408,9 @@ export const api = {
   saveMailDraftImap: (id: string) => req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/save-imap`, {}),
   // 1.21: expected_attachments = 확인 화면에 보인 첨부 이름. 실제 발송 목록과 다르면 서버가 409로 막는다
   // 4.73.0: resend_unknown = 앞선 발송이 도착하지 않았음을 사람이 확인함, confirm_inactive = 비활성 팀원 주소를 확인함
-  sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[], opts: { resend_unknown?: boolean; confirm_inactive?: boolean } = {}) =>
+  // 4.97.0 (단위 19): scope_ack = 확인표의 지문. 팀 한정 자료를 범위 밖 사람에게 보낼 때 사람이 본 그 확인표와 같아야 보낸다
+  mailDraftCheck: (id: string) => req<MailCheck>("GET", `/api/me/mail/drafts/${enc(id)}/check`),
+  sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[], opts: { resend_unknown?: boolean; confirm_inactive?: boolean; scope_ack?: string } = {}) =>
     req<MailDraft & { confirmed_from_sent?: boolean }>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send, expected_attachments, ...opts }),
   // 코어 PR 3: 공학 툴체인 (팀장 전용). 설치는 고정된 공식 주소 + SHA256 일치 시에만, 보드 기록은 서버가 하지 않음
   toolchains: (probe = false) => load<ToolchainOverview>(`/api/admin/toolchains?probe=${probe ? "true" : "false"}`, "tools", "policy"),

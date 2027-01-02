@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Send } from "lucide-react";
 import { IconDownload, IconFiles } from "./icons/AxIcons";
 import { OpticalPrism } from "./fx";
-import { api, ApiError, type MailAccount, type MailAttachment, type MailDraft, type MailPerson } from "../api/client";
+import { api, ApiError, type MailAccount, type MailAttachment, type MailCheck, type MailDraft, type MailPerson } from "../api/client";
 import { type Ask, ask } from "../lib/ask";
 import { sizeText } from "../lib/library";
 import { addressOf, externalOf, splitRecipients } from "../lib/recipients";
@@ -174,11 +174,23 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
     if (who.cc.trim()) facts.push(["참조", named(who.cc).join(", ")]);
     if (outside.length) facts.push([`외부 ${outside.length}명`, outside.join(", "), "warn"]);
     facts.push(["제목", subject || "제목 없음"], [`첨부 ${names.length}건`, names.join(", ") || "없음"]);
-    if (!(await ask({ title: "이 내용으로 회사 메일을 보낼까요?", facts, ok: "메일 보내기" }))) return;
+    // 4.97.0 (단위 19): 팀 한정 자료(공유 사본)는 지금 받는 사람 · 첨부로 확인표를 다시 받아 범위 밖 사람을 보인다. 보내지 않는다
+    let check: MailCheck | null = null;
+    if (draft.scope) {
+      setBusy("send");
+      try { await syncEdits(draft.id, who.to, who.cc); check = await api.mailDraftCheck(draft.id); }
+      catch (e: any) { toast(e.message, "err"); setBusy(""); return; }
+      setBusy("");
+      if (check.blocked.length) { toast(check.blocked[0].text, "err"); return; }
+      facts.push(["공개 범위", `${draft.scope.source} · ${draft.scope.label}`, check.outside.length ? "warn" : undefined]);
+      if (check.outside.length) facts.push([`범위 밖 ${check.outside.length}명`, check.outside.map((r) => `${r.name ? `${r.name} ` : ""}${r.address}(${r.label})`).join(", "), "warn"]);
+    }
+    if (!(await ask({ title: check?.need_ack ? "팀 한정 자료를 범위 밖 사람에게도 보낼까요?" : "이 내용으로 회사 메일을 보낼까요?", facts, ok: "메일 보내기",
+      body: check?.need_ack ? `${check.summary} 첨부를 빼려면 닫고 첨부 목록에서 「빼기」를 누르세요.` : undefined }))) return;
     setBusy("send");
     try {
       const cur = await syncEdits(draft.id, who.to, who.cc);
-      let opts: { resend_unknown?: boolean; confirm_inactive?: boolean } = {};
+      let opts: { resend_unknown?: boolean; confirm_inactive?: boolean; scope_ack?: string } = check?.need_ack ? { scope_ack: check.fingerprint } : {};
       for (;;) {
         try {
           const res = await api.sendMailDraft(cur.id ?? draft.id, true, names, opts);
@@ -195,6 +207,10 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
               body: "퇴사 · 정지 · 이동한 팀원일 수 있습니다. 그래도 이 주소로 보낼까요?", ok: "그래도 보내기", no: "주소 고치기" }))) return;
             opts = { ...opts, confirm_inactive: true };
             continue;
+          }
+          if (d?.code === "scope_ack" || d?.code === "scope_blocked") { // 확인한 뒤 받는 사람 · 첨부 · 사본이 바뀌었다. 보내지 않았다
+            toast(String(d.message), "err");
+            return;
           }
           if (d?.code === "send_unknown") {
             api.updateMailDraft(draft.id, {}).then(setDraft).catch(() => undefined);
@@ -279,6 +295,10 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
             <input className="input" disabled={busy === "write"} value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
           <label className="wide"><span className="label">본문</span>
             <textarea className="input min-h-[14rem] leading-relaxed" disabled={busy === "write"} value={bodyText} onChange={(e) => setBodyText(e.target.value)} /></label>
+          {draft?.scope && (
+            <p className="wide text-t5 text-fg-secondary"><Word tone="warn" shape="warn">팀 한정</Word> {draft.scope.source} · {draft.scope.label}.
+              {" "}보내기 전에 받는 사람이 이 범위 안인지 다시 확인합니다{draft.scope.private ? ". 비공개 과제라 참여한 팀원에게만 보낼 수 있습니다" : ""}.</p>
+          )}
           {(attached.length > 0 || addable.length > 0) && (
             <div className="wide">
               <div className="flex min-h-[2.4rem] items-center justify-between gap-2"><span className="label !mb-0">첨부<span>{attached.length ? `${attached.length}건` : "없음"}</span></span>
