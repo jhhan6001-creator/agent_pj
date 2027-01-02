@@ -1,5 +1,25 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.94.0 · Engine 4.31.0 · 주간보고 · 캘린더 · 협조 요청의 결과 연결 · Claude Code · 56d42b2(#181) 위 · claude/platform-15-weekly-links
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 15(15.1 · 15.2 · 18.1), 통합개발기준 4장 15행(개선안 6.3) · S07 · S17(보고 행) · C1. [ADR 096](adr/096-weekly-report-links.md).
+P1 첫 단위다. main 56d42b2(#181, Platform 4.93.0 · Engine 4.30.0 · ADR 095)를 합쳐 다음 번호 Platform 4.94.0 · Engine 4.31.0 · ADR 096 을 썼다.
+08(#179)이 main 에 들어와 제안 시험은 실제 `ProposalStore` 표로 돈다.
+새 모듈 `core/weekly_links.py`(제안 · 협조 · 일정 근거, 줄 분류, 점검 · 옮기기, 시범 지표). 고친 곳: `weekly_evidence.py`(`contribution` · `support`), `weekly_writer.py`(지시 두 줄),
+`weekly_flow.py`(초안 화면의 지원 요청 · 처음 본 시각, 제출 때 지표), `engine.py`(한 줄), `api_server.py`(주소 둘 · 응답 칸 둘), `morning_desk.py`(칩), `copilot_surfaces.py`(주석),
+화면 `components/WeeklyDraftCard.tsx`, `api/client.ts`.
+
+자동: `tests/test_platform_4940_weekly_links.py`(협조 요청: 요청 보냄 · 상대 완료 분리 · 지원 요청 후보 · 다음 주 기한 · 연결 안 된 과제 제외, 일정: 연결 과제의 다음 주 확정만 · 취소 제외,
+제안: 제안 · 결정 · 검토 기여 · 채택은 반영 전 · 변경 번호 없는 반영은 완료 아님, 작성 검증: 남이 한 일의 「완료」는 확인으로, S17: 근거로 답하는 문장 · 점검은 바꾸지 않음 ·
+고른 줄만 옮김 · 다른 과제 그대로 · 옛 판본 거절 · 진행 중 줄 · 기록 못 찾은 줄, S07: 제출 뒤 옮기기 없음 · 칩 닫힘, 끝난 요청이 남은 줄 알림(자동 삭제 없음),
+시범 지표: 다시 쓴 줄 · 과장 줄 · 팀 합계에 이름 없음, 완료 조건: 등록 양식 → 목요일 웹 점검 · 옮기기 · 제출 → 금요일 취합에 제출본만),
+기존 주간보고 시험 8묶음, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다
+(`watchdog` 이 필요한 시험 파일은 이 작업의 설치 허락 범위 밖이라 로컬에서 모으지 못했다).
+
+미검증: 실제 등록 양식 · 실제 팀원 계정으로 한 주를 완주한 기록(개선안 6.3 의 시범), 실제 모델이 `contribution` 지시를 지키는지, 08 병합 뒤 실제 제안 표에서 사건 이름 일치,
+실제 브라우저 화면(PC · 휴대폰, 이 환경에 브라우저 확인 없음), Slack 창의 점검(웹만 붙였다), 운영 서버.
+범위 밖: Slack 모달의 「이대로 진행해도 돼?」, 양식의 지원 요청 칸, 메일 발송 결과 연결(단위 19), 개인 이력 학습(단위 24).
+다음 행동: 배포 뒤 목요일에 가상 과제 하나로 초안 카드의 「이대로 진행해도 돼?」를 눌러 답 · 변경 전후가 보이는지, 옮긴 뒤 제출하고 금요일 취합에 그 문장만 들어가는지, 취합 화면의 시범 합계를 본다.
 ## Platform 4.93.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · 936e3be(#182) 위 · claude/platform-14-rollout
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 30.3, 통합개발기준 4장 14 행 · 2.9 · 2.13 · C4 · C5). [ADR 095](adr/095-rollout-recovery-and-measurement.md).

@@ -104,7 +104,8 @@ ROUTE_SURFACES: tuple[Surface, ...] = (
     Surface("models", "내 AI 연결", ("연결 상태", "최근 성공"), "", "연결 정보", ("연결 확인",), route="models"),
     Surface("office", "라이브 오피스", ("실행 중인 작업",), "", "작업 패널", ("작업 보기",), route="office"),
     Surface("settings", "내 설정", ("메일 계정", "서명"), "", "설정 화면", ("설정 열기",), route="settings"),
-    # 주간보고는 아직 독립 화면이 아니다(취합판은 과제 도구 안). 정의만 먼저 두고 화면 연결은 단위 15에서 한다.
+    # 주간보고는 독립 화면이 아니다. 단위 15(Platform 4.94.0): 현황 홈 주간보고 초안 카드의 「이대로 진행해도 돼?」가
+    # 이 정의의 근거 · 답 · 단추를 쓴다(core/weekly_links.py check, GET /api/weekly/me/check).
     Surface("weekly", "주간보고", ("본인의 확정 근거", "지난주 계획"),
             "두 건은 검토까지 끝났고, 한 건은 실물 확인이 남았습니다.", "본인 보고 양식",
             ("실적 · 계획 나누기",), route="weekly",

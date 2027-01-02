@@ -1460,12 +1460,27 @@ export type WeeklyDraftItem = {
   question: WeeklyQuestion | null; proposal: WeeklyProposal | null;
   submitted: { result: string; plan: string; at: string; via: string } | null;
   new_since_submit?: { id: string; kind: string; text: string }[];
+  // Platform 4.94.0 · 5.0 단위 15: 열린 보낸 협조 요청(지원 요청 후보) · 초안에 남은 이미 끝난 요청
+  support?: { id: string; title: string; state: string; due: string }[];
+  stale_support?: { id: string; title: string; status: string; text: string }[];
+};
+// 시범 지표(수만). 본인 화면은 본인 것, 팀장 취합은 팀 합계만
+export type WeeklyPilot = { items: number; median_minutes: number | null; ai_lines: number; rewritten: number; overclaims: number;
+  moved: number; people?: number };
+// 「이대로 진행해도 돼?」(S17 보고 행, GET /api/weekly/me/check). 읽기만 한다
+export type WeeklyCheck = {
+  item_id: string; state: "ok" | "needs_split" | "submitted" | "locked"; answer: string; evidence: string[];
+  rows: { line: string; state: "backed" | "unbacked" | "progress" | "unmatched"; evidence: { id: string; kind: string; text: string; contribution: string }[] }[];
+  preview?: { lines: string[]; result_before: string; result_after: string; plan_before: string; plan_after: string; version: number; button: string } | null;
+  support: { id: string; text: string; due: string }[];
+  stale_support?: { id: string; title: string; status: string; text: string }[];
 };
 export type WeeklyDraftView = {
   week: string; due: string; locked: boolean; state: string; state_label: string; summary: string;
   items: WeeklyDraftItem[]; auto_submit: false;
   ai?: { state: string; attempts: number; error: string; action?: string; message?: string };
   ai_settings?: { enabled: boolean; scheduled: boolean; allow_switch: boolean; scope: string[]; weekly_cap: number; style: string };
+  pilot?: WeeklyPilot;
 };
 
 // Engine 4.18.0 · 주간보고 취합(팀장, GET /api/admin/weekly/board, WR-01 · ADR 071). 제출본만 담는다. 개인 초안 · 질문 · 근거 ID 는 오지 않는다
@@ -1491,6 +1506,7 @@ export type WeeklyBoard = {
   draft: { version: number; filename: string; created_at: string; submitted: number; total: number; warnings: string[]; compared: boolean } | null;
   after_draft: { resubmitted: string[]; items: { id: string; title: string; added: number; removed: number }[]; changed_lines: number };
   trial: WeeklyTrial | null;
+  pilot?: WeeklyPilot;
 };
 
 // Engine 4.16.0 시험 결과 대조(core/lab_routes.py, LAB-01, ADR 068). 판정은 서버가 하고 화면은 읽는 말로만 바꾼다
@@ -2227,6 +2243,10 @@ export const api = {
   weeklyProposal: (week: string, item_id: string, accept: boolean) =>
     req<WeeklyDraftView>("POST", "/api/weekly/me/draft/proposal", { week, item_id, accept }),
   // Engine 4.18.0 · 팀장 「주간보고 취합」 (WR-01)
+  weeklyCheck: (week: string, item_id: string) =>
+    req<WeeklyCheck>("GET", `/api/weekly/me/check?week=${enc(week)}&item_id=${enc(item_id)}`),
+  weeklySplit: (week: string, item_id: string, lines: string[], version: number) =>
+    req<WeeklyDraftView>("POST", "/api/weekly/me/draft/split", { week, item_id, lines, version }),
   weeklyBoard: (week = "") => req<WeeklyBoard>("GET", `/api/admin/weekly/board${week ? `?week=${enc(week)}` : ""}`),
   weeklyTrial: (item_id: string) => req<WeeklyTrial>("POST", "/api/admin/weekly/template/trial", { item_id }),
   weeklyTrialUrl: () => `${API_BASE_URL}/api/admin/weekly/template/trial`,

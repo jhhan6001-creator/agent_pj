@@ -2476,7 +2476,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         _ctx, email = me_or_403(request)
         wk = _report_week(week)
         return {**engine.weekly_flow.draft_view(email, wk, run=engine.weekly.run(wk, email)),
-                "ai": engine.weekly_copilot.status(email, wk), "ai_settings": engine.weekly.ai_settings(email)}
+                "ai": engine.weekly_copilot.status(email, wk), "ai_settings": engine.weekly.ai_settings(email),
+                "pilot": engine.weekly_links.mine(email, wk)}
 
     @app.post("/api/weekly/me/draft/generate")
     async def generate_weekly_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -2525,6 +2526,36 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         email, wk, item_id = _draft_call(body, request)
         try:
             engine.weekly_copilot.decide_revision(email, wk, item_id, bool(body.get("accept")))
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return engine.weekly_flow.draft_view(email, wk, run=engine.weekly.run(wk, email))
+
+    # ---------------------------------------------------------------- Platform 4.94.0 · 5.0 단위 15 (ADR 096)
+    @app.get("/api/weekly/me/check")
+    async def check_weekly_item(request: Request, item_id: str = "", week: str = "") -> dict[str, Any]:
+        """「이대로 진행해도 돼?」(S17 보고 행). 읽기만 한다. 바꿀 줄이 있으면 변경 전후를 함께 준다."""
+        _ctx, email = me_or_403(request)
+        wk = _report_week(week)
+        try:
+            return engine.weekly_links.check(email, wk, item_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/weekly/me/draft/split")
+    async def split_weekly_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """완료 기록이 없는 실적 줄만 다음 주 계획으로 옮긴다. 본인이 고른 줄만, 판본이 맞을 때만."""
+        from .weekly_report import DraftConflict
+
+        email, wk, item_id = _draft_call(body, request)
+        lines = body.get("lines")
+        if not isinstance(lines, list) or not all(isinstance(x, str) for x in lines):
+            raise HTTPException(400, "lines 는 옮길 실적 줄 목록입니다.")
+        version = body.get("version")
+        try:
+            engine.weekly_links.split(email, wk, item_id, lines, int(version) if version is not None else None)
+        except DraftConflict as exc:
+            raise HTTPException(409, {"message": "다른 곳에서 먼저 고친 초안입니다. 다시 확인해 주세요.",
+                                      "version": exc.current["version"]}) from exc
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
         return engine.weekly_flow.draft_view(email, wk, run=engine.weekly.run(wk, email))
@@ -2843,7 +2874,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         """팀장 웹 「주간보고 취합」: 준비 점검 · 양식 대조 · 제출 현황 · 제출본 취합 미리보기 · 초안 뒤 바뀐 줄. 개인 초안은 읽지 않는다."""
         from .weekly_collect import board
 
-        return board(engine.weekly_flow, _report_week(week))
+        wk = _report_week(week)
+        return {**board(engine.weekly_flow, wk), "pilot": engine.weekly_links.team(wk)}  # 5.0 단위 15: 팀 합계만
 
     @app.post("/api/admin/weekly/template/trial", dependencies=[Depends(need("manage_users_permissions"))])
     async def weekly_template_trial(body: dict[str, Any], request: Request) -> dict[str, Any]:

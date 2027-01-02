@@ -3,8 +3,10 @@
 //  펼치면 과제별로 지난 계획 · 이번 실적 · 다음 계획을 한 줄에 비교한다(휴대폰은 과제별 세로 카드).
 //  질문 선택지 · 수정안(변경 전후) · 제출. 저장 · 대기 · 작성 · 실패 상태는 누른 자리에서 바로 보인다.
 //  본인 초안은 제출 전에는 팀장에게 가지 않는다. 자동 제출은 없다.
+//  Platform 4.94.0(5.0 단위 15): 「이대로 진행해도 돼?」는 본인 기여 · 시험 기록 · 제출 상태로 답하고, 완료 기록이 없는 줄만
+//  다음 주 계획으로 옮기는 변경 전후를 보인다(누를 때 그 줄만 바뀐다). 열린 보낸 협조 요청과 이미 끝난 요청이 남은 줄을 알린다.
 import { useCallback, useEffect, useState } from "react";
-import { api, type WeeklyDraftItem, type WeeklyDraftView } from "../api/client";
+import { api, type WeeklyCheck, type WeeklyDraftItem, type WeeklyDraftView } from "../api/client";
 import ActionButton from "./ActionButton";
 import { Disclosure } from "./motion";
 import { Led, type LedTone } from "./ui";
@@ -34,6 +36,52 @@ function Field({ label, value, onSave, disabled }: {
       <textarea className="input h-24" value={text} disabled={disabled} aria-label={label}
         onChange={(e) => { setText(e.target.value); setState(""); }} onBlur={() => { void save(); }} />
     </label>
+  );
+}
+
+function GoCheck({ view, item, reload, toast }: {
+  view: WeeklyDraftView; item: WeeklyDraftItem; reload: (v?: WeeklyDraftView) => void;
+  toast: (t: string, tone?: Tone) => void;
+}) {
+  const [got, setGot] = useState<WeeklyCheck | null>(null);
+  const [open, setOpen] = useState(false);
+  const pv = got?.preview;
+  return (
+    <div className="mt-2" aria-label={`${item.title} 제출 전 점검`}>
+      <ActionButton className="btn-ghost touch" done="확인함" onAction={async () => {
+        try { setGot(await api.weeklyCheck(view.week, item.id)); setOpen(false); return true; }
+        catch (e: any) { toast(e.message || "점검하지 못했습니다.", "err"); return false; }
+      }}>이대로 진행해도 돼?</ActionButton>
+      {got && (
+        <div className="mt-2 rounded-md border border-line p-3">
+          <p className="break-keep text-t4 text-fg-strong">{got.answer}</p>
+          <p className="mt-1 text-t4-sub text-fg-muted">근거: {got.evidence.join(" · ")}</p>
+          {pv && !open && (
+            <button type="button" className="btn-ghost touch mt-2" onClick={() => setOpen(true)}>{pv.button}</button>
+          )}
+          {pv && open && (
+            <>
+              <div className="mt-2 grid gap-2 md:grid-cols-2">
+                <p className="whitespace-pre-line break-words text-t4-sub text-fg-muted">실적 · 바꾸기 전{"\n"}{pv.result_before}</p>
+                <p className="whitespace-pre-line break-words text-t4-sub text-fg-strong">실적 · 바꾼 뒤{"\n"}{pv.result_after || "(비움)"}</p>
+                <p className="whitespace-pre-line break-words text-t4-sub text-fg-muted">계획 · 바꾸기 전{"\n"}{pv.plan_before}</p>
+                <p className="whitespace-pre-line break-words text-t4-sub text-fg-strong">계획 · 바꾼 뒤{"\n"}{pv.plan_after}</p>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <ActionButton className="btn-primary" done="옮김" onAction={async () => {
+                  try { reload(await api.weeklySplit(view.week, item.id, pv.lines, pv.version)); setGot(null); return true; }
+                  catch (e: any) {
+                    toast(e?.status === 409 ? "초안이 바뀌었습니다. 다시 점검해 주세요." : e.message || "옮기지 못했습니다.", "err");
+                    reload(); setGot(null); return false;
+                  }
+                }}>이 줄만 계획으로 옮기기</ActionButton>
+                <button type="button" className="btn-quiet" onClick={() => setGot(null)}>그대로 두기</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -108,6 +156,13 @@ function ItemRow({ view, item, reload, toast }: {
           </div>
         </div>
       )}
+      {!!item.support?.length && (
+        <p className="mt-2 break-keep text-t4-sub text-fg-secondary">
+          열린 지원 요청 {item.support.length}건: {item.support.map((x) => `${x.title}${x.state ? ` (${x.state})` : ""}`).join(" · ")}. 필요하면 다음 주 계획에 직접 적습니다.
+        </p>
+      )}
+      {item.stale_support?.map((x) => <p key={x.id} className="mt-1 break-keep text-t4-sub text-fg-secondary">{x.text}</p>)}
+      {d && !locked && <GoCheck view={view} item={item} reload={reload} toast={toast} />}
       {!!item.new_since_submit?.length && (
         <p className="mt-2 text-t4-sub text-fg-secondary">제출 뒤 새 기록 {item.new_since_submit.length}건: {item.new_since_submit.map((e) => e.text).join(" · ")}. 다시 낼지는 직접 정합니다.</p>
       )}

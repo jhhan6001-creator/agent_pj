@@ -573,7 +573,7 @@ NOT_RECORDED = {
     "계측 원본만 보관함 (결과를 낼 때 결과 기록에 파일 이름 · 지문을 남김)": "lab_upload",
     "바깥 원천(연구소 일정 시트)을 다시 읽어 스냅샷만 바꿈": "sheet_sync_now",
     "본인 주간보고 입력 (제출 시각 · 경로를 입력 기록에 함께 남김)": "submit_weekly",
-    "본인만 보는 제출 전 주간보고 초안 (판 번호 · 고친 칸 · 경로를 초안 기록에 함께 남김)": "edit_weekly_draft",
+    "본인만 보는 제출 전 주간보고 초안 (판 번호 · 고친 칸 · 경로를 초안 기록에 함께 남김)": "edit_weekly_draft split_weekly_draft",
     "내 주간보고 AI 작성 설정 · 「내 AI로 작성」 (본인만 보는 값, 실행은 예약 실행 기록에 남김)":
         "put_weekly_ai_settings generate_weekly_draft answer_weekly_question revise_weekly_draft decide_weekly_proposal",
     "입력을 모아 초안 파일만 새 판으로 만듦 (판 번호 · 만든 사람을 초안 기록에 남김)": "make_weekly_draft",
