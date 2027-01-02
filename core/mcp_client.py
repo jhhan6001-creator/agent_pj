@@ -10,7 +10,7 @@
 - rag    : ingest_document / search_knowledge
 - ppt    : build_presentation / update_presentation_slides / refresh_presentation_figures (코어 PR 4)
 - web    : search_web_market / search_pubmed_papers / search_patents          (v0.3)
-           search_papers / search_fda_devices                                  (Engine 4.25.0)
+           search_papers / search_fda_devices                                  (Engine 4.27.0)
 - compute: run_engineering_calc / generate_wbs_excel                          (v0.3)
 """
 from __future__ import annotations

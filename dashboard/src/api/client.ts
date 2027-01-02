@@ -1089,13 +1089,21 @@ export type CopilotAction =
 export interface CopilotSource { kind: string; title: string; snippet?: string; url?: string; link?: Partial<CopilotNavigate> & { route?: string } }
 export interface CopilotFollowup { label: string; prompt?: string; action?: CopilotAction }
 export interface CopilotJob { job_id: string; title: string; status: string; project_id?: string; thread_id?: string }
+// Engine 4.26.0 가르친 기억 (ADR 085). 카드는 서버 저장소에 적힌 것을 그대로 보인다. 모델의 말로 「기억했다」를 그리지 않는다
+export interface CopilotMemory {
+  id: string; text: string; status: "active" | "off" | "proposed"; scope_project_id: string; scope_name: string; origin: "say" | "fix" | "legacy"; origin_label: string;
+  /** 사용자가 한 말 그대로 */ said: string; where_route: string; where_project_id: string; where_name: string; created_at: string; updated_at: string;
+}
+export interface CopilotMemoryNews { kind: "saved" | "same" | "proposed"; memory: CopilotMemory; /** 이 기억이 바꾼 앞의 글 */ replaced?: string }
+export interface CopilotMemoryBook { items: CopilotMemory[]; proposed: CopilotMemory[]; projects: { id: string; name: string }[]; max_items: number; max_text: number }
 export type CopilotEvent =
+  | { event: "memory"; data: CopilotMemoryNews }
   | { event: "status"; data: { text: string; tool?: string; session_id?: string } }
   | { event: "delta"; data: { text: string } }
   | { event: "client_action"; data: CopilotAction }
   | { event: "background_job"; data: CopilotJob }
   | { event: "error"; data: { message: string } }
-  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string; tier?: string; recovery?: string } };
+  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string; tier?: string; recovery?: string; /** 이 답의 지시문에 넣은 기억 수 */ memories?: number } };
 export interface CopilotChatBody {
   message: string; session_id?: string; view_context: CopilotViewContext; history: { role: "user" | "assistant"; content: string }[];
 }
@@ -1733,7 +1741,7 @@ export const api = {
   uploadPartLibrary: (file: File) => postPartFile<PartLibrarySummary>("/api/parts/library", file),
   // 4.76.0: 올리기 전 미리 보기(저장하지 않는다) · 회로 사례
   previewPartLibrary: (file: File) => postPartFile<LedgerReport>("/api/parts/library/preview", file),
-  partCases: (projectId: string) => req<PartCases>("GET", `/api/projects/${enc(projectId)}/parts/cases`),
+  partCases: (projectId: string) => load<PartCases>(`/api/projects/${enc(projectId)}/parts/cases`, "cases", "can"),
   addPartCase: (projectId: string, body: { code: string; title: string; conditions: Record<string, any>; expect: { mpn: string; role: string; outcome: CasePlace; reason: string }[] }) =>
     req<PartCase>("POST", `/api/projects/${enc(projectId)}/parts/cases`, body),
   replayPartCase: (projectId: string, caseId: string) => req<PartCase>("POST", `/api/projects/${enc(projectId)}/parts/cases/${enc(caseId)}/replay`),
@@ -1768,7 +1776,7 @@ export const api = {
   fwRun: (projectId: string, runId: string) => req<FwRun>("GET", `/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}`),
   fwBundleUrl: (projectId: string, runId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}/bundle`,
   // Engine 4.20.0: 핀표 · 조건표로 펌웨어 만들기
-  fwMakeHome: (projectId: string, board: string) => req<FwMakeHome>("GET", `/api/projects/${enc(projectId)}/fw/make?board=${enc(board)}`),
+  fwMakeHome: (projectId: string, board: string) => load<FwMakeHome>(`/api/projects/${enc(projectId)}/fw/make?board=${enc(board)}`, "specs", "makes", "templates", "signals", "actions", "limits"),
   saveFwSpec: (projectId: string, board: string, spec: FwSpec) =>
     req<{ spec: FwSpecRow; new: boolean; check: FwSpecCheck; diff: FwSpecDiff }>("PUT", `/api/projects/${enc(projectId)}/fw/make/spec`, { board, spec }),
   startFwMake: (projectId: string, board: string, specId: string, templateId: string) =>
@@ -1914,7 +1922,7 @@ export const api = {
       { pcb_sha: pcbSha, mech_sha: mechSha, verdict }),
   shareDesignView: (projectId: string, pairId: string, state: DesignViewState) =>
     req<{ token: string; path: string }>("POST", `/api/projects/${enc(projectId)}/design-box/views`, { pair_id: pairId, state }),
-  designRoles: (projectId: string, fileId: string) => req<DesignRoles>("GET", `/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/roles`),
+  designRoles: (projectId: string, fileId: string) => load<DesignRoles>(`/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/roles`, "layers", "confirmed", "choices"),
   setDesignRoles: (projectId: string, fileId: string, roles: Record<string, string>) =>
     req<DesignRoles>("PUT", `/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/roles`, { roles }),
   pinDesignItem: (projectId: string, pairId: string, body: { item_key: string; note?: string; request_id: string }) =>
@@ -2158,7 +2166,7 @@ export const api = {
   myPlanStages: () => req<{ stages: MyPlanStage[] }>("GET", "/api/me/plan-stages"),
   // 3.2.0 내 업무 데스크 · 내 백그라운드 AI 작업함
   morningDesk: () => load<MorningDesk>("/api/me/morning-desk", "focus", "commands", "projects", "jobs"),
-  weeklyDraft: () => req<WeeklyDraftView>("GET", "/api/weekly/me/draft"),
+  weeklyDraft: () => load<WeeklyDraftView>("/api/weekly/me/draft", "items"),
   weeklyDraftEdit: (week: string, item_id: string, field: "result" | "plan", text: string, version?: number) =>
     req<WeeklyDraftView>("PATCH", "/api/weekly/me/draft", { week, item_id, [field]: text, version }),
   weeklyAnswer: (week: string, item_id: string, choice: string) =>
@@ -2178,7 +2186,7 @@ export const api = {
   weeklyLinkItem: (item_id: string, project_ids: string[]) => req<{ item: unknown }>("PUT", `/api/admin/weekly/items/${enc(item_id)}`, { project_ids }),
   weeklySubmitDraft: (week: string, versions: Record<string, number>) =>
     req<{ week: string; entries: unknown[] }>("PUT", "/api/weekly/me", { week, from_draft: true, versions }),
-  myJobs: (limit = 20) => req<{ jobs: BackgroundJob[]; running: number }>("GET", `/api/me/jobs?limit=${limit}`),
+  myJobs: (limit = 20) => load<{ jobs: BackgroundJob[]; running: number }>(`/api/me/jobs?limit=${limit}`, "jobs"),
   promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),
   // Platform 1.7.0
@@ -2237,6 +2245,13 @@ export const api = {
   deleteCopilotDirective: (id: string) => req<{ deleted: string }>("DELETE", `/api/copilot/directives/${enc(id)}`),
   forgetCopilotMemory: (keepDirectives = false) =>
     req<{ ok: boolean; deleted: Record<string, number> }>("DELETE", `/api/me/copilot/memory?keep_directives=${keepDirectives ? "true" : "false"}`),
+  // 4.85.0 가르친 기억: 본인 것만
+  memories: () => load<CopilotMemoryBook>("/api/me/memories", "items", "proposed", "projects"),
+  editMemory: (id: string, body: { text?: string; scope_project_id?: string; active?: boolean }) => req<CopilotMemory>("PATCH", `/api/me/memories/${enc(id)}`, body),
+  deleteMemory: (id: string) => req<{ deleted: string }>("DELETE", `/api/me/memories/${enc(id)}`),
+  acceptMemory: (id: string) => req<CopilotMemoryNews>("POST", `/api/me/memories/${enc(id)}/accept`, {}),
+  declineMemory: (id: string) => req<{ declined: string }>("POST", `/api/me/memories/${enc(id)}/decline`, {}),
+  undoMemory: (id: string) => req<{ undone: string; restored: CopilotMemory | null }>("POST", `/api/me/memories/${enc(id)}/undo`, {}),
   copilotConfirm: (a: CopilotConfirm) => {
     if (!copilotConfirmAllowed(a)) return Promise.reject(new Error("허용되지 않은 동작입니다."));
     return req<Record<string, any>>(a.method, a.path, a.body || {});

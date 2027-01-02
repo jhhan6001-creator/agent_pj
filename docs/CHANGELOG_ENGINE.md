@@ -1,8 +1,8 @@
 # RD-AX Engine 변경 이력
 
-## 4.25.0 · 공학 논문 · 미국 FDA 검색, 철회 논문 제외와 공휴일 · 부품 저장 오류 수정
+## 4.27.0 · 공학 논문 · 미국 FDA 검색, 철회 논문 제외와 공휴일 · 부품 저장 오류 수정
 
-공개 API 도입 검토의 첫 단계(키 없는 것만). [ADR 088](adr/088-keyless-public-sources.md). 새 라이브러리 없음. 4.24.0 은 코파일럿 기억 작업이 쓴다.
+공개 API 도입 검토의 첫 단계(키 없는 것만). [ADR 088](adr/088-keyless-public-sources.md). 새 라이브러리 없음. 4.24.0 · 4.25.0 은 병렬 작업의 번호 조정으로 쓰지 않았다.
 
 - 새 모듈 `core/public_sources.py`: Crossref · Europe PMC · arXiv 논문 검색과 병합, openFDA 제품 분류 → 510(k) · 리콜 · 이상사례 신고 건수. 요청 간격, 한 번 재시도, 빠진 자료원 알림.
 - MCP 도구 `search_papers` · `search_fda_devices`. 학술 · 문헌과 특허 · 규제 서브에이전트가 쓴다. 리서치 계획에 `fda_query`.
@@ -13,6 +13,17 @@
 - 고침: 심사 전 논문 · 제목만 확인한 논문은 B등급까지.
 - 고침: 공휴일 표에 노동절 · 제헌절과 2027년 대체공휴일(5월 3일 · 7월 19일)을 더했다. 근무일 계산 · 아침 브리핑 · 시간 찾기가 이 날을 쉰다.
 - 고침: Mouser 부품 조회 결과를 저장하지 않고, 저장돼 있던 행을 지운다.
+
+## 4.26.0 · 코파일럿에게 가르친 기억 · 승인된 팀 규칙과 회사 절차 전달
+
+[ADR 085](adr/085-copilot-taught-memory.md). 새 라이브러리 없음.
+
+- 새 모듈 `core/copilot_memory.py`: 가르친 말 알아듣기(`detect_teaching`), 쓰는 범위(`scope_of`), 저장하지 않는 것(`check_text`), 같은 지시 바꾸기(`same_place`), 저장소 `CopilotMemory`.
+- `Copilot.chat`: 가르치기만 한 말은 모델 없이 답하고, `memory` 이벤트로 저장소에 적힌 것을 보낸다. 「뭐 기억하고 있어?」에는 목록으로 답한다. 비밀 값이 든 말은 모델로 보내지 않는다.
+- `Copilot.knowledge`: 가르친 기억(1,500자), 승인된 팀 규칙, 물은 회사 절차 한 건을 지시문에 넣는다. `done.memories` 는 그 답에 실제로 넣은 기억 수다.
+- `WorkProfileStore.remember(learn=)` · `take_preferences`: 다섯 낱말 답변 형식은 더 쌓지 않고 새 저장소로 한 번 옮긴다.
+- `RoomStore(shared=)`: 「모든 곳」 기억을 `CopilotMemory` 에서 읽고 쓴다. 예전 `me_memories` 의 `all` 행은 번호 그대로 한 번 옮긴다. 비밀 값은 방 기억에도 저장하지 않는다.
+- DB: `copilot_memories`, 계정 번호 은퇴 때 지우는 트리거.
 
 ## 4.23.0 · 팀 부품 대장 · 회로 사례 비교
 

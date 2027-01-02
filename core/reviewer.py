@@ -27,7 +27,7 @@ BUDGET_OVERRUN_RATIO = 1.3
 COST_METRIC_KEYS = ("est_proto_cost_krw", "proto_cost_krw", "예상_시제품_비용", "예상시제품비용", "시제품_비용")
 _MAX_REVIEW_CHARS = 30000
 
-# Engine 4.25.0 (ADR 088): 공학 산출물 검토의 웹 검색. 영어 일반 낱말 뒤에 붙이는 분야 말
+# Engine 4.27.0 (ADR 088): 공학 산출물 검토의 웹 검색. 영어 일반 낱말 뒤에 붙이는 분야 말
 _SEARCH_FIELD = {"hw_eng": "circuit design", "me_eng": "mechanical design", "fw_eng": "embedded firmware"}
 # 과제 이름에 들어 있어도 검색어로 남기는 기술 약어 (그 밖의 과제 이름 낱말은 암호명일 수 있어 뺀다)
 _COMMON_TECH = frozenset("rf led ems hifu ipl laser ultrasound plasma iontophoresis usb ble pcb mcu".split())
@@ -110,7 +110,7 @@ class Reviewer:
         self.rules_fn: Optional[Callable[[str], str]] = None
         # v1.0: 공학 전문 리뷰어가 최신 기술·부품 검색 결과를 참고하기 위한 선택적 검색 콜백
         self.search_fn: Optional[Callable[[str], Awaitable[list[dict[str, Any]]]]] = None
-        # Engine 4.25.0: 개요서 제목 · 과제 코드. 웹 검색어에서 뺄 이름
+        # Engine 4.27.0: 개요서 제목 · 과제 코드. 웹 검색어에서 뺄 이름
         self.names_fn: Optional[Callable[[str], list[str]]] = None
         # Engine 2.3: Slack 프로젝트 기억(원본/.md) + 공학 온톨로지(충돌/의존성) 주입 콜백
         self.memory_fn: Optional[Callable[[str, str], tuple[str, str]]] = None

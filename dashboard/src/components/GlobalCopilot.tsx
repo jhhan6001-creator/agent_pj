@@ -28,9 +28,10 @@ import { OpticalAperture } from "./fx";
 import { artOfKind } from "./fx/fxClips";
 import ResultArt from "./fx/ResultArt";
 import { LensHello, LensSign } from "./CopilotLens";
+import MemoryCard from "./MemoryCard";
 import {
   api, ApiError, copilotConfirmAllowed,
-  type CopilotAction, type CopilotClarify, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotSource,
+  type CopilotAction, type CopilotClarify, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotMemoryNews, type CopilotSource,
   type CopilotDirective, type NextActionItem, type NextActionOutcome, type NextActionsResponse,
 } from "../api/client";
 import type { Route } from "../layouts/AppShell";
@@ -60,6 +61,7 @@ import { useArmed } from "../hooks/useArmed";
 import { justArrived, useBgJobs } from "../lib/bgJobs";
 import { offerText, offerWord } from "../lib/deskKinds";
 import { useCopilotLife } from "../lib/copilotLife";
+import { memoryChanged } from "../lib/memory";
 import { named, tie } from "../lib/text";
 
 type Tone = "info" | "ok" | "err";
@@ -82,6 +84,8 @@ interface Msg {
   jobs?: CopilotJob[];
   clarify?: CopilotClarify; // 3.3.0 역질문 선택지
   tier?: string; // 3.3.0 응답 모델 등급 (balanced = 심층 분석)
+  memory?: CopilotMemoryNews; // 4.85.0 방금 기억했거나 물어볼 것
+  memories?: number; // 이 답에 넣은 기억 수
   quick?: boolean; // 구버전 서버 즉답
   ms?: number;
 }
@@ -469,8 +473,8 @@ export default function GlobalCopilot({
     catch (e: any) { toast(e.message || "삭제하지 못했습니다.", "err"); }
   };
   const forgetMemory = async () => {
-    if (!(await ask({ title: "개인 학습 기록을 모두 지울까요?", body: "화면 행동 · 제안에 답한 기록 · 학습된 순서 · 상시 지시가 사라집니다. 과제 자료는 남습니다.", ok: "모두 지우기", danger: true }))) return;
-    try { await api.forgetCopilotMemory(false); toast("개인 기억을 삭제했습니다.", "ok"); loadDirectives(); load(); }
+    if (!(await ask({ title: "개인 학습 기록을 모두 지울까요?", body: "가르쳐 주신 기억 · 화면 행동 · 제안에 답한 기록 · 학습된 순서 · 상시 지시가 사라집니다. 과제 자료는 남습니다.", ok: "모두 지우기", danger: true }))) return;
+    try { await api.forgetCopilotMemory(false); toast("개인 기억을 삭제했습니다.", "ok"); memoryChanged(); loadDirectives(); load(); }
     catch (e: any) { toast(e.message || "삭제하지 못했습니다.", "err"); }
   };
 
@@ -719,6 +723,12 @@ export default function GlobalCopilot({
             patch(aid, (m) => ({ ...m, held: [...(m.held || []), c] }));
           }
           break;
+        case "memory": {
+          const news = e.data;
+          patch(aid, (m) => ({ ...m, memory: news }));
+          memoryChanged(); // 열려 있는 「내 기억」 목록도 새로 읽는다
+          break;
+        }
         case "background_job": {
           gotAnswer = true;
           const job = e.data;
@@ -733,7 +743,7 @@ export default function GlobalCopilot({
           break;
         case "done":
           if (e.data.session_id) chat.sessions.current.set(at, e.data.session_id);
-          patch(aid, (m) => ({ ...m, sources: e.data.sources, followups: e.data.followups, ms: e.data.elapsed_ms, tier: e.data.tier, recovery: e.data.recovery }));
+          patch(aid, (m) => ({ ...m, sources: e.data.sources, followups: e.data.followups, ms: e.data.elapsed_ms, tier: e.data.tier, recovery: e.data.recovery, memories: e.data.memories }));
           if (!ended) {
             if (gotAnswer) finish("done");
             else finish("failed", "답변 본문을 받지 못했습니다. 질문을 짧게 고쳐 다시 시도하세요.");
@@ -1016,6 +1026,10 @@ export default function GlobalCopilot({
                   )}
                 </div>
               ))}
+              {!m.streaming && m.memory && (
+                <MemoryCard news={m.memory} here={scope} hereName={scope ? scopeName(scope) : ""} toast={toast}
+                  onOpen={() => navigate({ route: "settings", highlight_id: "settings-memory" })} />
+              )}
               {m.jobs?.map((j) => <JobRow key={j.job_id} j={j} onOpen={j.project_id ? () => navigate({ route: "project", project_id: j.project_id, tab: "flow" }) : undefined} />)}
               {!!m.sources?.length && (
                 <ul className="cop-src" aria-label="근거와 관련 화면">
@@ -1046,6 +1060,7 @@ export default function GlobalCopilot({
                   {canRun && m.id === msgs[msgs.length - 1]?.id && lastUser && (
                     <button type="button" onClick={() => { const q = lastUser.text; void sendAsCommand(q); }} className="btn-quiet">과제에 AI 지시로 넘기기</button>
                   )}
+                  {!!m.memories && <button type="button" className="btn-quiet" title="가르쳐 주신 작업 방식을 참고했습니다" onClick={() => navigate({ route: "settings", highlight_id: "settings-memory" })}>기억 {m.memories}건 참고</button>}
                   {(m.tier === "balanced" || m.quick) && <small>{m.quick ? `팀 공용 경량 모델${m.ms ? ` · ${(m.ms / 1000).toFixed(1)}초` : ""}` : "심층 분석 모델"}</small>}
                 </div>
               )}
@@ -1094,12 +1109,12 @@ export default function GlobalCopilot({
           aria-label="코파일럿에게 보낼 말"
         />
         {sending ? (
-          <button type="button" onClick={stop} className={`btn-icon-metal ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="응답 중지">
+          <button type="button" onClick={stop} className={`btn-icon-metal ${mobile ? "h-[44px] w-[44px]" : "h-9 w-9"}`} aria-label="응답 중지">
             <Square aria-hidden className="h-3.5 w-3.5 fill-current" />
           </button>
         ) : (
           <button type="button" disabled={uploading || !askText.trim()} onClick={() => void send()}
-            className={`optical-push flex shrink-0 items-center justify-center ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="보내기">
+            className={`optical-push flex shrink-0 items-center justify-center ${mobile ? "h-[44px] w-[44px]" : "h-9 w-9"}`} aria-label="보내기">
             <Send className="h-4 w-4" />
           </button>
         )}

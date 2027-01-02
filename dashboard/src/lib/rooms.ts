@@ -16,7 +16,7 @@ export interface Turn {
   turn_id: string; room_id: string; parent_id: string; role: "user" | "assistant"; content: string; status: TurnStatus;
   reason: string; memory_rev: number; memory_ids: string[]; excluded_memory_ids: string[]; created_at: string; updated_at: string;
   siblings?: string[]; branch_index?: number; stale?: boolean; memory_notice?: string; recovery?: string;
-  memory_created?: { memory_id: string; text: string; scope_label: string };
+  memory_created?: { memory_id: string; text: string; scope_label: string; replaced?: string };
 }
 export interface Memory {
   memory_id: string; scope: "room" | "all"; scope_label: string; room_id: string; room_title?: string; text: string;
@@ -24,7 +24,7 @@ export interface Memory {
 }
 export interface RoomView { room: Room; turns: Turn[]; draft: { text: string; parent_id: string; at: string }; memory_rev: number }
 
-export const MEMORY_MODE_LABEL: Record<MemoryMode, string> = { on: "이 방 + 내 방 전체", room: "이 방만", off: "기억 쓰지 않음" };
+export const MEMORY_MODE_LABEL: Record<MemoryMode, string> = { on: "이 방 + 모든 곳", room: "이 방만", off: "기억 쓰지 않음" };
 
 /** 첫 화면의 연결 없이도 해 볼 수 있는 질문 세 개(U01). 과제 자료는 읽지 않는다 */
 export const STARTERS = ["애자일 뜻이 뭐야?", "회의록을 실적과 다음 할 일로 나누는 틀을 만들어 줘", "기억해: 표에는 단위 열을 넣어"];

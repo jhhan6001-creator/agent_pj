@@ -14,12 +14,12 @@
 
 .hcal-btn {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0.2rem;
-  width: 100%; min-height: 2.75rem; padding: 0.3rem 0.15rem; border-radius: var(--radius-control);
+  width: 100%; min-height: max(2.75rem, 44px); padding: 0.3rem 0.15rem; border-radius: var(--radius-control);
   border: 1px solid transparent; color: rgb(var(--c-fg)); text-align: center;
   transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
 }
 .hcal[data-mode="rich"] .hcal-btn { align-items: stretch; min-height: 4.75rem; padding: 0.35rem 0.4rem; text-align: left; }
-.hcal[data-mode="list"] .hcal-btn { flex-direction: row; align-items: baseline; gap: 0.75rem; min-height: 2.75rem; padding: 0.5rem 0.625rem; text-align: left; }
+.hcal[data-mode="list"] .hcal-btn { flex-direction: row; align-items: baseline; gap: 0.75rem; min-height: max(2.75rem, 44px); padding: 0.5rem 0.625rem; text-align: left; }
 @media (hover: hover) and (pointer: fine) { .hcal-btn:hover { background-color: rgb(var(--c-surface-hover)); } }
 .hcal-btn:focus-visible { outline: 2px solid rgb(var(--c-accent-icon)); outline-offset: 1px; }
 .hcal-btn[data-sel] { border-color: rgb(var(--c-accent-icon)); background-color: rgb(var(--c-accent-soft)); }
@@ -54,7 +54,7 @@
 .hcal-ev + .hcal-ev { border-top: 1px solid rgb(var(--c-line)); }
 .hcal-ev-btn {
   display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: baseline; gap: 0.5rem;
-  width: 100%; min-height: 2.75rem; padding: 0.55rem 0.25rem; text-align: left; border-radius: var(--radius-control);
+  width: 100%; min-height: max(2.75rem, 44px); padding: 0.55rem 0.25rem; text-align: left; border-radius: var(--radius-control);
 }
 .hcal-ev-btn > .ev-mark { align-self: center; }
 @media (hover: hover) and (pointer: fine) { .hcal-ev-btn:hover { background-color: rgb(var(--c-surface-hover)); } }
@@ -67,7 +67,7 @@
 
 @media (max-width: 767px) {
   .hcal { padding-inline: 0.75rem; }
-  .hcal-acts > * { min-height: 2.75rem; }
+  .hcal-acts > * { min-height: max(2.75rem, 44px); }
 }
 @media (prefers-reduced-motion: reduce) { .hcal-btn { transition: none; } }
 @media (forced-colors: active) {

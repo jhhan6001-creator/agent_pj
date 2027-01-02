@@ -13,6 +13,7 @@ import MobileBottomSheet from "../components/MobileBottomSheet";
 import { api, dayWord, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, GradeCounts, TrackStepper } from "../components/Workspace";
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
+import CardBoundary from "../components/CardBoundary";
 import BaselinePanel from "../components/BaselinePanel";
 import LabPanel from "../components/LabPanel";
 import AiObservePanel from "../components/AiObservePanel";
@@ -167,6 +168,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     setObserved(first);
     let live = true;
     const t = window.setInterval(() => {
+      if (document.hidden) return; // 다시 볼 때 App 이 화면을 한 번 새로 읽는다
       api.flow(projectId).then(f => {
         if (!live) return;
         setFlow(f);
@@ -437,7 +439,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
 
       {curSub === "brief" && (
         <div className="space-y-5">
-          {incubating && <IdeaRoomPanel key={projectId} projectId={projectId} data={idea} progress={progress} toast={toast} go={ideaGo} onWent={() => setIdeaGo(null)} />}
+          {incubating && <CardBoundary name="아이디어방" k={projectId}><IdeaRoomPanel key={projectId} projectId={projectId} data={idea} progress={progress} toast={toast} go={ideaGo} onWent={() => setIdeaGo(null)} /></CardBoundary>}
           <div className={`grid gap-5 ${incubating ? "" : "xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"}`}>
             <section className={`card ${brief ? "" : "self-start"}`} aria-label="프로젝트 개요서">
               <div className="sec-h"><h2>프로젝트 개요서</h2>
@@ -452,9 +454,9 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             </section>
             <div className={incubating || mobile ? "hidden" : "space-y-5"}>
               {!incubating && (
-                <ProjectDialogPanel projectId={projectId} tick={tick} progress={progress} busy={!!busy}
+                <CardBoundary name="과제 대화" k={projectId}><ProjectDialogPanel projectId={projectId} tick={tick} progress={progress} busy={!!busy}
                   canCommand={can("run_commands")} gps={planRes?.gps} toast={toast}
-                  onBriefChanged={onBriefChanged} onOpenTab={(t) => setSub(t)} />
+                  onBriefChanged={onBriefChanged} onOpenTab={(t) => setSub(t)} /></CardBoundary>
               )}
               {!incubating && can("manage_rules") && (
                 <Card title="표준 레퍼런스 과제로 지정">
@@ -474,25 +476,25 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                 d === "correction" ? "이전 결과의 정정으로 표시했습니다. 인용한 보고서에 값 변경을 알립니다." : "별도 측정으로 표시했습니다. 두 자료를 모두 유지합니다.")} />}
             </Card>
           )}
-          {!incubating && <IdeaRoomPanel key={projectId} projectId={projectId} data={idea} progress={progress} toast={toast} archived />}
+          {!incubating && <CardBoundary name="아이디어방 기록" k={projectId}><IdeaRoomPanel key={projectId} projectId={projectId} data={idea} progress={progress} toast={toast} archived /></CardBoundary>}
         </div>
       )}
       {promoting && <PromoteModal projectId={projectId} onClose={() => setPromoting(false)} toast={toast}
         onDone={() => { reload(); load(); }} />}
-      {curSub === "plan" && <PlanReviewBoard projectId={projectId} data={planRes} lost={lost.plan} reload={load} onData={setPlanRes} toast={toast}
-        onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} />}
-      {curSub === "spec" && <ArtifactStudio projectId={projectId} busy={busy} tick={tick} toast={toast} />}
-      {curSub === "base" && <BaselinePanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
-      {curSub === "lab" && <LabPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
-      {curSub === "aio" && <AiObservePanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
-      {curSub === "buy" && <PurchasePanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
-      {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} toast={toast} />}
-      {curSub === "ecad" && <PartsAdvisor key={`parts-${projectId}`} projectId={projectId} toast={toast} />}
-      {curSub === "fw" && <FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
-      {curSub === "design" && <DesignBox key={projectId} projectId={projectId} tick={tick} toast={toast} viewToken={designView} />}
-      {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
-      {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} toast={toast} />}
-      {curSub === "history" && <ProjectHistory key={projectId} projectId={projectId} tick={tick} />}
+      {curSub === "plan" && <CardBoundary name="과제 계획" k={projectId}><PlanReviewBoard projectId={projectId} data={planRes} lost={lost.plan} reload={load} onData={setPlanRes} toast={toast}
+        onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} /></CardBoundary>}
+      {curSub === "spec" && <CardBoundary name="목표 · 입력자료 · 산출물" k={projectId}><ArtifactStudio projectId={projectId} busy={busy} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "base" && <CardBoundary name="과제 기준" k={projectId}><BaselinePanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "lab" && <CardBoundary name="시험 대조" k={projectId}><LabPanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "aio" && <CardBoundary name="AI 관측" k={projectId}><AiObservePanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "buy" && <CardBoundary name="구매 품의" k={projectId}><PurchasePanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "ecad" && <CardBoundary name="회로" k={projectId}><SchematicViewer key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "ecad" && <CardBoundary name="부품 추천" k={projectId}><PartsAdvisor key={`parts-${projectId}`} projectId={projectId} toast={toast} /></CardBoundary>}
+      {curSub === "fw" && <CardBoundary name="펌웨어 빌드" k={projectId}><FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "design" && <CardBoundary name="설계함" k={projectId}><DesignBox key={projectId} projectId={projectId} tick={tick} toast={toast} viewToken={designView} /></CardBoundary>}
+      {curSub === "files" && <CardBoundary name="세부 산출물" k={projectId}><ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "flow" && <CardBoundary name="AI 분석 흐름도" k={projectId}><LivePipeline projectId={projectId} project={project} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "history" && <CardBoundary name="변경 이력" k={projectId}><ProjectHistory key={projectId} projectId={projectId} tick={tick} /></CardBoundary>}
       </div>
 
       {thumbBar && (

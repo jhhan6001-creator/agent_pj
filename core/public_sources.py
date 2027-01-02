@@ -1,4 +1,4 @@
-"""키 없이 쓰는 공개 자료 검색: 논문(Crossref · Europe PMC · arXiv)과 미국 FDA 의료기기(openFDA). (Engine 4.25.0, ADR 088)
+"""키 없이 쓰는 공개 자료 검색: 논문(Crossref · Europe PMC · arXiv)과 미국 FDA 의료기기(openFDA). (Engine 4.27.0, ADR 088)
 
 - 밖으로 나가는 것은 짧은 영어 검색어와 DOI · 제품코드뿐이다. 과제 이름 · 연구 원문 · 파일 · 이메일은 보내지 않는다.
 - 한 곳이 답하지 않아도 나머지로 계속하고, 빠진 곳은 notices 에 적는다. 모두 실패하면 PublicSourceError.

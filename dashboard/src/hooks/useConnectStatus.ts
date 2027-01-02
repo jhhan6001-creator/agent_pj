@@ -1,6 +1,7 @@
 // 내 PC(Connect) 상태. 로그인 · 확인 요청이 진행 중이면 3초, 아니면 15초마다 다시 읽는다. 못 읽어도 보던 값을 지우지 않는다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ConnectStatus } from "../api/client";
+import usePoll from "./usePoll";
 
 export default function useConnectStatus(revision = 0) {
   const [data, setData] = useState<ConnectStatus | null>(null);
@@ -15,8 +16,8 @@ export default function useConnectStatus(revision = 0) {
   const fast = busyJob || !!data?.pending;
   useEffect(() => {
     refresh();
-    const t = window.setInterval(refresh, fast ? 3000 : 15000);
-    return () => { seq.current++; window.clearInterval(t); };
+    return () => { seq.current++; };
   }, [refresh, fast, revision]);
+  usePoll(refresh, fast ? 3000 : 15000);
   return { data, error, refresh };
 }

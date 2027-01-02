@@ -1,15 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
-## Engine 4.25.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · 12f9737(#174) 위 · claude/project-thread-lwpieh
+## Engine 4.27.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · 4fdd24f(#169) 위 · claude/project-thread-lwpieh
 
-공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 088](adr/088-keyless-public-sources.md)(같은 번호를 쓰는 병렬 작업이 여럿이라 비워 둔 번호). Platform 4.83.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
+공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 088](adr/088-keyless-public-sources.md)(같은 번호를 쓰는 병렬 작업이 여럿이라 비워 둔 번호). Platform 4.85.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
 새 모듈 `core/public_sources.py`, 바꾼 곳 `mcp_servers/web_search_server.py` · `core/mcp_client.py` · `agents/researcher/*` · `core/parts_lookup.py` · `config/holidays_kr.yaml` · `adapters/slack_spark.py`.
-Slack 의 문헌 · 특허 검색이 대화 글을 그대로 내보내던 것도 같은 날 사용자 요청으로 고쳤다(짧은 영어 검색어만, 못 만들면 검색 안 함). 시험 `tests/test_engine_4250_slack_queries.py`, 실제 Slack 과 실제 모델은 미검증.
+Slack 의 문헌 · 특허 검색이 대화 글을 그대로 내보내던 것도 같은 날 사용자 요청으로 고쳤다(짧은 영어 검색어만, 못 만들면 검색 안 함). 시험 `tests/test_engine_4270_slack_queries.py`, 실제 Slack 과 실제 모델은 미검증.
 심층리서치도 계획의 검색어가 비면 지시 앞 80자를 내보내던 것을 없앴다(`agents/researcher/common.py` 의 `outside_query`, 사용자 결정).
-회로 · 기구 · 펌웨어 산출물 검토가 제목과 핵심 내용 앞 160자를 웹 검색에 보내던 것도 영어 일반 낱말만 나가게 바꿨다(`core/reviewer.py` 의 `review_search_query`, 사용자 결정). 시험 `tests/test_engine_4250_review_queries.py`.
-Engine 4.24.0 은 병렬 작업인 코파일럿 기억이 쓴다.
+회로 · 기구 · 펌웨어 산출물 검토가 제목과 핵심 내용 앞 160자를 웹 검색에 보내던 것도 영어 일반 낱말만 나가게 바꿨다(`core/reviewer.py` 의 `review_search_query`, 사용자 결정). 시험 `tests/test_engine_4270_review_queries.py`.
+Engine 4.24.0 · 4.25.0 은 병렬 작업의 번호 조정으로 쓰지 않았다.
 
-자동: `tests/test_engine_4250_public_sources.py`(합치기 · 철회 제외 · 심사 전 표시 · 나가는 검색어 · 한 곳 장애 · 전부 장애 · 재시도 · PubMed 철회와 DOI · 등급 상한 · FDA 흐름과 장애 ·
+자동: `tests/test_engine_4270_public_sources.py`(합치기 · 철회 제외 · 심사 전 표시 · 나가는 검색어 · 한 곳 장애 · 전부 장애 · 재시도 · PubMed 철회와 DOI · 등급 상한 · FDA 흐름과 장애 ·
 MCP 연결 · 서브에이전트 · 공휴일 누락 검사 · Mouser 미저장), 합성 응답만 쓴다. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
 실제 확인: 개발 환경에서 이 코드로 PubMed · Crossref · Europe PMC · arXiv 에 일반 검색어를 보내 결과 · 철회 제외(DOI 10.1111/srt.13484 와 그 공지)를 보았다.
 
@@ -17,6 +17,36 @@ MCP 연결 · 서브에이전트 · 공휴일 누락 검사 · Mouser 미저장)
 범위 밖: 키가 필요한 API(식약처 · KIPRISPlus · 특일 정보 · Digi-Key 대장 연결), 이미 만든 보고서의 등급 재계산,
 주말만 세는 영업일 계산(`core/action_policy.py` · `core/handoffs.py` · `core/personal_timing.py`).
 다음 행동: 배포 뒤 과제 하나에서 심층리서치를 돌려 Evidence Matrix 에 doi.org · fda.gov 출처가 붙는지, 「추가 조사 필요」에 FDA 안내가 나오는지 본다. MCP 서버를 따로 켜 둔 PC 는 다시 켜야 새 도구가 보인다.
+
+## Engine 4.26.0 · Platform 4.85.0 · 코파일럿에게 가르친 기억 · Claude Code · b0fb101(#166) 위 · claude/project-thread-b3l4w3
+
+2027-01-02 사용자 결정 「1단계 기억 카드부터」. [ADR 085](adr/085-copilot-taught-memory.md).
+새 모듈 `core/copilot_memory.py`(알아듣기 · 저장하지 않는 것 · 저장소) · `core/copilot_memory_routes.py`, `core/copilot.py`(`_teach` · `knowledge`), 화면 `components/MemoryCard.tsx` · `components/MemorySettings.tsx` · `lib/memory.ts` · `styles/memory.css`.
+나의 워크스페이스(#174)의 「내 방 전체」 기억을 이 저장소로 합쳤다(`core/me_rooms.py` 의 `shared`, 「모든 곳」). 방 기억은 그대로 `me_memories` 에 있다.
+
+자동: `tests/test_engine_4260_copilot_memory.py`(가르친 여덟 마디가 새 대화 지시문에 모두 있음 · 지운 것은 없음 · 고쳐 준 말은 눌러야 저장 · 거절 · 7일 · 예사 부탁과 붙여 넣은 메일은 배우지 않음 ·
+비밀 값과 설계값 거절 · 바꾸기와 되돌리기 · 한도 · 과제 범위와 권한 · 승인된 규칙만 · 절차 있음과 없음 · 예전 설정 옮기기 · 팀장도 남의 기억 404 · 계정 은퇴 · 방과 코파일럿이 같은 기억을 쓰고 지움 · 예전 방 기억 옮기기 · 끄기와 켜기), 모델은 가짜다.
+`npm run build`, `lint:design --strict`, `lint:impeccable -- --strict`. 실제 Chromium 으로 합성 자료의 기억 카드 두 가지와 「내 기억」을 1440px · 390px 에서 보았다(`npm run shots -- --only memory,copilot-memory,copilot-memory-ask`).
+전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 모델이 기억을 얼마나 따르는지, 실제 팀원의 말투에서 알아듣는 비율, 실제 팀 규칙 · 절차 문서, 실제 휴대폰, 운영 서버.
+범위 밖: 대화 원문 저장과 되짚기(2단계), 업무 방법 문서(3단계), Slack @AX 와 과제 에이전트에서 기억 쓰기.
+다음 행동: 배포 뒤 코파일럿에 「앞으로 결론부터 말해줘」라고 하고 새로 고친 다음 질문해 답이 결론부터 나오는지 본다. 내 설정 「내 기억」에서 지운 뒤 다시 물어 본다.
+
+## Platform 4.84.0 · 웹 화면 반응성 · Claude Code · 12f9737(#174) 위 · claude/project-thread-j8e4f5
+
+[ADR 084](adr/084-web-responsiveness.md). 대시보드만 바꿨다. 새 파일 `lib/pageFiles.ts`(미리 받기) · `hooks/usePoll.ts`(정기 조회) · `components/CardBoundary.tsx`(칸 오류).
+바꾼 곳 `App.tsx`(알림에 따른 다시 읽기), `lib/mobileToday.ts`(`refreshScope` · `listMark`), `pages/StatusHome.tsx`(팀 자료는 팀 화면에서만), `MorningDesk` · `ProjectWorkspace` · `PartsAdvisor`(칸 감싸기), 정기 조회 여덟 곳, 단추 크기 CSS.
+열려 있는 #169 · #172 는 번호(4.81.0, ADR 081)가 이미 쓰여 다시 매겨야 한다. 버전 파일 · 이력 · `dashboard/dist` 가 겹치므로 나중에 병합하는 쪽이 main 을 받아 다시 빌드한다.
+
+새 화면을 만들 때: 정기 조회는 `usePoll`, 과제 탭과 첫 화면의 칸은 `CardBoundary` 로 감싼다. 첫 화면에 필요 없는 페이지는 `lib/pageFiles.ts` 의 `lazy` 로 만들고 `App.tsx` 의 `FILES` 에 넣는다.
+
+자동: `tests/test_platform_4840_responsiveness.py`, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+합성 자료와 실제 Chromium 으로 첫 진입 시간 전후 3회, 1분 요청 수 전후, 숨긴 탭 28초 동안 요청 0건과 돌아온 뒤 한 번 읽기, 망가진 답을 넣었을 때 그 칸만 안내로 바뀌는 것, 휴대폰 390px 아홉 화면에서 실제로 눌리는 크기를 확인했다.
+
+미검증: 회사 PC 와 실제 휴대폰의 체감, 실제 운영 자료와 통신, 운영 서버.
+범위 밖: 보던 값을 먼저 보여 주는 저장, 알림별로 바뀐 자료만 받기.
+다음 행동: 배포 뒤 회사 PC 에서 새로 고친 다음 일정 · 긴급 · 과제를 처음 눌러 보고, AI 실행 중 팀 현황의 시작 · 끝 표시가 바로 바뀌는지 본다.
 
 ## Platform 4.83.0 · 나의 워크스페이스 개인방 · 갈래 · 명시 기억 · 찾기 · 지우기 · Claude Code · 6571187(#173) 위 · claude/platform-05-personal-rooms
 
@@ -34,7 +64,7 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 05(+ U01 · U02 · U03 개인방 �
 
 미검증: 실제 브라우저 두 대(PC · 휴대폰)에서 같은 계정으로 이어 가기 · 두 창 동시 전송(이 작업 환경에 Chromium 이 없다), 실제 모델의 답과 기억 반영, 운영 서버 재시작 뒤 중단 표시.
 범위 밖: 개인방 첨부 · 개인 구독 경로(06), 공유 사본 · 팀에 제안 · 결과로 저장(07), 과제 참조 연결(4.5), 행동 기반 기억 후보 · 추천 학습(24), 오른쪽 작업 패널(11).
-겹침: #169 가 같은 계정의 「가르친 기억」과 `/api/me/memories` 를 만든다. 05 의 주소는 `/api/me/room-memories` 로 나눴고, 뒤에 병합하는 쪽이 「내 방 전체」 기억을 그쪽으로 합친다.
+겹침: #169 가 같은 계정의 「가르친 기억」과 `/api/me/memories` 를 만든다. 05 의 주소는 `/api/me/room-memories` 로 나눴고, 뒤에 병합하는 쪽이 「내 방 전체」 기억을 그쪽으로 합친다. → 4.85.0 에서 합쳤다(ADR 085).
 다음 행동: 배포 뒤 PC 에서 「애자일 뜻이 뭐야?」로 방을 만들고 「기억해: 표에는 단위 열을 넣어」를 보낸 다음, 휴대폰에서 같은 계정으로 「나의 워크스페이스」를 열어
 같은 방 · 같은 갈래 · 쓰던 글이 보이는지, 다른 계정으로 로그인하면 목록이 비는지 본다.
 

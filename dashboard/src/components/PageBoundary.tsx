@@ -5,7 +5,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Empty } from "./ui";
 
-const STALE = /dynamically imported module|importing a module script|loading chunk|preload CSS/i;
+export const STALE = /dynamically imported module|importing a module script|loading chunk|preload CSS/i;
 
 export default class PageBoundary extends Component<{ page: string; whole?: boolean; children: ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };

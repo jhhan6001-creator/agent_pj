@@ -1,0 +1,129 @@
+{
+ "_comment": "Engine 4.26.0 답을 고쳐 준 말(합성): 「다음에도 이렇게 할까요?」",
+ "routes": [
+  {
+   "path": "^/api/me/memories$",
+   "body": {
+    "items": [
+     {
+      "id": "cm_e279f24ab0e44f27",
+      "text": "결론부터 말해줘",
+      "status": "active",
+      "scope_project_id": "",
+      "scope_name": "",
+      "origin": "say",
+      "origin_label": "대화에서 가르침",
+      "said": "앞으로 결론부터 말해줘",
+      "where_route": "project",
+      "where_project_id": "P-SYN-001",
+      "where_name": "VCSEL 피부 리프팅 모듈",
+      "created_at": "2026-12-21T00:10:00+00:00",
+      "updated_at": "2026-12-21T00:10:00+00:00"
+     },
+     {
+      "id": "cm_618686d8e1d2428e",
+      "text": "오실로스코프 CSV는 2번 열이 시간이야",
+      "status": "active",
+      "scope_project_id": "",
+      "scope_name": "",
+      "origin": "say",
+      "origin_label": "대화에서 가르침",
+      "said": "기억해줘: 오실로스코프 CSV는 2번 열이 시간이야",
+      "where_route": "project",
+      "where_project_id": "P-SYN-001",
+      "where_name": "VCSEL 피부 리프팅 모듈",
+      "created_at": "2026-12-21T00:10:00+00:00",
+      "updated_at": "2026-12-21T00:10:00+00:00"
+     },
+     {
+      "id": "cm_b84ed6f9ddf14695",
+      "text": "LED 마스크 과제 보고서 수치는 항상 평균±표준편차로 써줘",
+      "status": "active",
+      "scope_project_id": "P-SYN-002",
+      "scope_name": "LED 마스크 열 분산 개선",
+      "origin": "say",
+      "origin_label": "대화에서 가르침",
+      "said": "LED 마스크 과제 보고서 수치는 항상 평균±표준편차로 써줘",
+      "where_route": "project",
+      "where_project_id": "P-SYN-001",
+      "where_name": "VCSEL 피부 리프팅 모듈",
+      "created_at": "2026-12-21T00:10:00+00:00",
+      "updated_at": "2026-12-21T00:10:00+00:00"
+     },
+     {
+      "id": "cm_2471b970b84d44f7",
+      "text": "항상 표 말고 글로 정리해줘",
+      "status": "active",
+      "scope_project_id": "",
+      "scope_name": "",
+      "origin": "say",
+      "origin_label": "대화에서 가르침",
+      "said": "항상 표 말고 글로 정리해줘",
+      "where_route": "project",
+      "where_project_id": "",
+      "where_name": "",
+      "created_at": "2026-12-21T00:10:00+00:00",
+      "updated_at": "2026-12-21T00:10:00+00:00"
+     }
+    ],
+    "proposed": [
+     {
+      "id": "cm_cf0085155ec44771",
+      "text": "우리 팀은 LED 전류를 mA가 아니라 정격 대비 %로 적어",
+      "status": "proposed",
+      "scope_project_id": "",
+      "scope_name": "",
+      "origin": "fix",
+      "origin_label": "답을 고쳐 준 말",
+      "said": "아니야, 우리 팀은 LED 전류를 mA가 아니라 정격 대비 %로 적어",
+      "where_route": "project",
+      "where_project_id": "P-SYN-001",
+      "where_name": "VCSEL 피부 리프팅 모듈",
+      "created_at": "2026-12-21T00:10:00+00:00",
+      "updated_at": "2026-12-21T00:10:00+00:00"
+     }
+    ],
+    "projects": [
+     {
+      "id": "P-SYN-001",
+      "name": "VCSEL 피부 리프팅 모듈"
+     },
+     {
+      "id": "P-SYN-002",
+      "name": "LED 마스크 열 분산 개선"
+     }
+    ],
+    "max_items": 60,
+    "max_text": 200
+   }
+  },
+  {
+   "path": "^/api/copilot/chat$",
+   "method": "POST",
+   "type": "text/event-stream",
+   "body": "event: memory\ndata: {\"kind\": \"proposed\", \"memory\": {\"id\": \"cm_cf0085155ec44771\", \"text\": \"우리 팀은 LED 전류를 mA가 아니라 정격 대비 %로 적어\", \"status\": \"proposed\", \"scope_project_id\": \"\", \"scope_name\": \"\", \"origin\": \"fix\", \"origin_label\": \"답을 고쳐 준 말\", \"said\": \"아니야, 우리 팀은 LED 전류를 mA가 아니라 정격 대비 %로 적어\", \"where_route\": \"project\", \"where_project_id\": \"P-SYN-001\", \"where_name\": \"VCSEL 피부 리프팅 모듈\", \"created_at\": \"2026-12-21T00:10:00+00:00\", \"updated_at\": \"2026-12-21T00:10:00+00:00\"}}\n\nevent: delta\ndata: {\"text\": \"네. 정격 전류 대비 비율로 다시 정리했습니다. 가상 보드 A 의 LED 전류는 정격의 80%입니다.\"}\n\nevent: done\ndata: {\"session_id\": \"s\", \"sources\": [], \"followups\": [], \"tools\": [], \"mode\": \"llm\", \"tier\": \"fast\", \"memories\": 3}\n\n"
+  },
+  {
+   "path": "^/api/me/memories/[^/]+/accept$",
+   "method": "POST",
+   "body": {
+    "kind": "saved",
+    "memory": {
+     "id": "cm_cf0085155ec44771",
+     "text": "우리 팀은 LED 전류를 mA가 아니라 정격 대비 %로 적어",
+     "status": "active",
+     "scope_project_id": "",
+     "scope_name": "",
+     "origin": "fix",
+     "origin_label": "답을 고쳐 준 말",
+     "said": "아니야, 우리 팀은 LED 전류를 mA가 아니라 정격 대비 %로 적어",
+     "where_route": "project",
+     "where_project_id": "P-SYN-001",
+     "where_name": "VCSEL 피부 리프팅 모듈",
+     "created_at": "2026-12-21T00:10:00+00:00",
+     "updated_at": "2026-12-21T00:10:00+00:00"
+    }
+   }
+  }
+ ]
+}

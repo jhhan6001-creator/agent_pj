@@ -5,8 +5,8 @@
 도구
 - search_web_market   : Tavily 웹 검색 (시장 동향, 경쟁사 스펙, 리뷰)
 - search_pubmed_papers: PubMed E-utilities (esearch + efetch, 키 불필요) 논문 초록/PMID/URL
-- search_papers       : Crossref · Europe PMC · arXiv (키 불필요) 공학 · 의학 논문, 철회 논문 제외 (Engine 4.25.0)
-- search_fda_devices  : openFDA (키 불필요) 제품 분류 · 510(k) · 리콜 · 이상사례 신고 건수 (Engine 4.25.0)
+- search_papers       : Crossref · Europe PMC · arXiv (키 불필요) 공학 · 의학 논문, 철회 논문 제외 (Engine 4.27.0)
+- search_fda_devices  : openFDA (키 불필요) 제품 분류 · 510(k) · 리콜 · 이상사례 신고 건수 (Engine 4.27.0)
 - search_patents      : Tavily + patents.google.com / patents.justia.com 도메인 제한
 TAVILY_API_KEY 가 없으면 웹/특허는 빈 결과(note 포함), 모의 모드(LLM_MOCK=1)는 고정 예시를 돌려준다.
 """

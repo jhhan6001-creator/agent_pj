@@ -11,7 +11,8 @@ AX 코파일럿 · AI 엔진 통합개발기준 2.5 · 2.12(명시 기억 · 관
   방은 지금 보는 갈래의 끝(active_leaf)을 서버에 둔다 → 다른 기기에서 같은 자리를 연다. 채택한 갈래만 이후 대화 맥락이 된다.
 - 같은 요청 번호 + 같은 내용은 처음 접수한 결과를 돌려준다(ADR 079 규약). 같은 번호 · 다른 내용은 거절.
   두 창에서 같은 방에 보내면 부모 번호가 어긋난 두 번째를 409 로 돌려준다. 답이 도는 동안에는 「응답 뒤에 보내기 / 여기서 새 대화」를 고르게 한다.
-- 기억(memory): 사용자가 명시한 것만 즉시 활성(이 방만 · 내 방 전체). 수치 · 단위가 든 문장은 기억으로 올리지 않는다(검증된 사실은 원본 번호로만).
+- 기억(memory): 사용자가 명시한 것만 즉시 활성(이 방만 · 모든 곳). 「모든 곳」은 코파일럿에게 가르친 기억(core/copilot_memory.py, ADR 085)과 같은 저장소라
+  어느 쪽에서 가르치고 지워도 같다. me_memories 표에는 방 기억만 둔다. 수치 · 단위가 든 문장은 기억으로 올리지 않는다(검증된 사실은 원본 번호로만).
   기억을 고치거나 지우면 계정의 기억 변경 번호(memory_rev)가 오른다. 답마다 쓴 기억 번호와 변경 번호를 남겨, 생성 중에 기억이 지워지면
   그 답을 「다시 준비 필요」로 표시하고 맥락 재사용에서 뺀다.
 - 삭제: 방 삭제는 즉시 목록 · 검색 · 재개 · 맥락에서 빠지고 휴지통에 14일 남는다(12.3 가정). 영구 삭제는 본문 · 갈래 · 방 기억 · 초안을 지운다.
@@ -28,11 +29,12 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
 from . import data_scope as ds
+from .copilot_memory import PROMPT_MAX_CHARS, CopilotMemory, MemoryRefused, check_text
 from .db_utils import connect, retry_locked
 
 KINDS = ("general", "work", "temp")
 KIND_LABEL = {"general": "일반 질문", "work": "업무방", "temp": "임시 대화"}
-MEMORY_MODES = ("on", "room", "off")  # on: 이 방 + 내 방 전체 기억, room: 이 방 기억만, off: 기억 쓰지 않음
+MEMORY_MODES = ("on", "room", "off")  # on: 이 방 + 모든 곳의 기억, room: 이 방 기억만, off: 기억 쓰지 않음
 MEMORY_SCOPES = ("room", "all")
 TURN_STATES = ("pending", "done", "error", "stopped", "interrupted")
 
@@ -43,7 +45,6 @@ MAX_TEXT = 4000
 MAX_TITLE = 60
 MAX_MEMORY_TEXT = 200
 MAX_ROOM_MEMORIES = 20
-MAX_ALL_MEMORIES = 50
 HISTORY_TURNS = 8        # 모델에 넘기는 갈래 안의 최근 발화 수(코파일럿 MAX_HISTORY 와 같다)
 
 NOT_FOUND = "찾을 수 없거나 볼 수 없는 방입니다."
@@ -56,7 +57,8 @@ _NUMERIC_FACT = re.compile(r"\d+(?:[.,]\d+)?\s*" + _UNIT + r"(?![A-Za-z])")
 _REMEMBER = re.compile(r"^\s*(?:기억해\s*(?:줘|둬|두세요|주세요)?\s*[:：]\s*)(?P<body>.+)$", re.S)
 _REMEMBER_TAIL = re.compile(r"^(?P<body>.+?)\s*(?:라고|이라고|고)?\s*기억해\s*(?:줘|둬|두세요|주세요)?[.!\s]*$", re.S)
 _FROM_NOW = re.compile(r"^\s*(?:앞으로(?:는)?|이제부터(?:는)?|이 방에서(?:는)?|모든 방에서(?:는)?|내 방 전체에서(?:는)?)\s+(?P<body>.+?)\s*$", re.S)
-_ALL_SCOPE = re.compile(r"(모든 방|내 방 전체|어느 방에서나|다른 방에서도)")
+_ALL_SCOPE = re.compile(r"(모든 방|내 방 전체|어느 방에서나|다른 방에서도|모든 곳)")
+_ALL_HEAD = re.compile(r"^(?:앞으로(?:는)?\s+)?(?:모든 방에서|내 방 전체에서|어느 방에서나|다른 방에서도|모든 곳에서)(?:는)?\s+")
 
 
 def now_iso() -> str:
@@ -95,6 +97,10 @@ def memory_problem(text: str) -> str:
         return f"기억은 {MAX_MEMORY_TEXT}자까지 적을 수 있습니다."
     if _NUMERIC_FACT.search(t):
         return "수치가 든 문장은 기억으로 저장하지 않습니다. 시험 기록 · 기준판처럼 원본 번호로 참조해 주세요."
+    try:
+        check_text(t)          # 비밀 값은 방 기억에도 두지 않는다
+    except MemoryRefused as exc:
+        return str(exc)
     return ""
 
 
@@ -170,12 +176,38 @@ class RoomError(Exception):
 class RoomStore:
     """개인방 저장소. 모든 공개 메서드는 소유 계정 번호(owner)를 받고, 남의 방은 없는 방처럼 다룬다."""
 
-    def __init__(self, db_path: Path, *, clock: Callable[[], str] = now_iso):
+    def __init__(self, db_path: Path, *, clock: Callable[[], str] = now_iso, shared: Optional[CopilotMemory] = None):
         self._db = db_path
         self._now = clock
         with closing(connect(db_path)) as conn, conn:
             for stmt in _DDL:
                 conn.execute(stmt)
+        self.shared = shared or CopilotMemory(db_path)      # 「모든 곳」 기억. 코파일럿과 같은 저장소 (ADR 085)
+        self._move_all_scope()
+        self.shared.watchers.append(self._shared_changed)
+
+    def _move_all_scope(self) -> None:
+        """4.83.0 에서 me_memories 에 두던 「내 방 전체」 기억을 번호 그대로 옮긴다. 도중에 멈춰도 다시 하면 된다."""
+        for m in self._all("SELECT * FROM me_memories WHERE scope='all' ORDER BY created_at"):
+            self.shared.adopt(m["owner"], m["memory_id"], m["text"], created_at=m["created_at"], on=bool(m["active"]), route="rooms")
+            with closing(self._conn()) as conn, conn:
+                conn.execute("DELETE FROM me_memories WHERE memory_id=? AND scope='all'", (m["memory_id"],))
+
+    @retry_locked
+    def _shared_changed(self, owner: str, gone: set[str]) -> None:
+        """코파일럿 · 내 기억 · 방 어디서 바꿔도: 변경 번호를 올리고, 지운 기억으로 만든 답을 맥락에서 뺀다."""
+        with closing(self._conn()) as conn, conn:
+            self._bump_rev(conn, owner)
+            for mid in gone:
+                self._mark_stale(conn, owner, mid)
+
+    def _mark_stale(self, conn: Any, owner: str, memory_id: str) -> None:
+        """이 기억을 쓴 답: 이후 대화 맥락 · 재사용에서 뺀다(본문은 사용자가 볼 수 있게 남긴다)"""
+        for t in conn.execute("SELECT turn_id, meta FROM me_turns WHERE owner=? AND role='assistant' AND instr(memory_ids, ?)>0",
+                              (owner, memory_id)).fetchall():
+            meta = {**json.loads(t["meta"] or "{}"), "stale": True,
+                    "memory_notice": "이 답이 쓴 기억을 잊게 했습니다. 이 답은 이후 대화 맥락에 쓰지 않습니다."}
+            conn.execute("UPDATE me_turns SET meta=? WHERE turn_id=?", (json.dumps(meta, ensure_ascii=False), t["turn_id"]))
 
     # ------------------------------------------------------------ 내부
     def _conn(self) -> Any:
@@ -606,14 +638,19 @@ class RoomStore:
                 "memory_rev": self.memory_rev(owner)}
 
     def memories_for(self, owner: str, room: dict[str, Any]) -> list[dict[str, Any]]:
-        """이 방의 답에 넣을 기억. 임시 대화 · 기억 끔은 없음, room 은 이 방 기억만, on 은 이 방 + 내 방 전체."""
+        """이 방의 답에 넣을 기억. 임시 대화 · 기억 끔은 없음, room 은 이 방 기억만, on 은 이 방 + 모든 곳."""
         mode = room.get("memory_mode", "off")
         if room.get("kind") == "temp" or mode == "off":
             return []
-        rows = self._all("SELECT * FROM me_memories WHERE owner=? AND active=1 AND ((scope='room' AND room_id=?) OR scope='all') "
-                         "ORDER BY scope DESC, created_at", (owner, room["room_id"]))
-        if mode == "room":
-            rows = [m for m in rows if m["scope"] == "room"]
+        rows = self._all("SELECT * FROM me_memories WHERE owner=? AND active=1 AND scope='room' AND room_id=? ORDER BY created_at",
+                         (owner, room["room_id"]))
+        if mode == "on":
+            used, pick = 0, []
+            for m in reversed(self.shared.shared(owner)):      # 한도를 넘으면 새로 가르친 것부터 넣는다
+                if used + len(m["text"]) <= PROMPT_MAX_CHARS:
+                    used += len(m["text"])
+                    pick.append(self._from_shared(m))
+            rows += reversed(pick)
         return [self._mem_out(m) for m in rows]
 
     @retry_locked
@@ -635,7 +672,7 @@ class RoomStore:
             if used:
                 alive = {r["memory_id"] for r in conn.execute(
                     f"SELECT memory_id FROM me_memories WHERE owner=? AND active=1 AND memory_id IN ({','.join('?' * len(used))})",
-                    (owner, *used)).fetchall()}
+                    (owner, *used)).fetchall()} | {r["id"] for r in self.shared.shared(owner)}
                 if set(used) - alive:
                     m["stale"] = True
                     m["memory_notice"] = "답을 만드는 동안 쓰던 기억이 바뀌었습니다. 이 답은 맥락에 쓰지 않습니다. [다시 답하기]로 새로 받으세요."
@@ -731,6 +768,7 @@ class RoomStore:
     @retry_locked
     def forget_account(self, owner: str) -> dict[str, int]:
         """계정 정리(퇴사 · 삭제): 그 계정의 방 · 발화 · 기억을 모두 지운다. 팀에 제출한 사본은 여기에 없다."""
+        self.shared.forget(owner)
         with closing(self._conn()) as conn, conn:
             return {"rooms": conn.execute("DELETE FROM me_rooms WHERE owner=?", (owner,)).rowcount,
                     "turns": conn.execute("DELETE FROM me_turns WHERE owner=?", (owner,)).rowcount,
@@ -754,19 +792,27 @@ class RoomStore:
         return {"memory_id": m["memory_id"], "scope": m["scope"], "room_id": m["room_id"], "text": m["text"],
                 "active": bool(m["active"]), "source_turn_id": m["source_turn_id"], "last_used_at": m["last_used_at"],
                 "created_at": m["created_at"], "updated_at": m["updated_at"],
-                "scope_label": "이 방에만" if m["scope"] == "room" else "내 방 전체"}
+                "scope_label": "이 방에만" if m["scope"] == "room" else "모든 곳"}
+
+    @staticmethod
+    def _from_shared(r: dict[str, Any]) -> dict[str, Any]:
+        """코파일럿 저장소의 한 줄을 방 기억과 같은 모양으로."""
+        return {"memory_id": r["id"], "owner": r["account_id"], "scope": "all", "room_id": "", "text": r["text"],
+                "active": r["status"] == "active", "source_turn_id": "", "last_used_at": "",
+                "created_at": r["created_at"], "updated_at": r["updated_at"]}
 
     def list_memories(self, owner: str, room_id: str = "") -> list[dict[str, Any]]:
-        """내 기억. room_id 가 있으면 그 방 기억 + 내 방 전체 기억. 지운 방의 기억은 보이지 않는다."""
+        """내 기억. room_id 가 있으면 그 방 기억 + 모든 곳의 기억. 지운 방의 기억은 보이지 않는다."""
         if not owner:
             return []
         if room_id:
             self._room_row(owner, room_id)
-            rows = self._all("SELECT * FROM me_memories WHERE owner=? AND ((scope='room' AND room_id=?) OR scope='all') ORDER BY created_at",
+            rows = self._all("SELECT * FROM me_memories WHERE owner=? AND scope='room' AND room_id=? ORDER BY created_at",
                              (owner, room_id))
         else:
-            rows = self._all("SELECT m.* FROM me_memories m LEFT JOIN me_rooms r ON r.room_id=m.room_id "
-                             "WHERE m.owner=? AND (m.scope='all' OR (r.room_id IS NOT NULL AND r.deleted_at='')) ORDER BY m.created_at", (owner,))
+            rows = self._all("SELECT m.* FROM me_memories m JOIN me_rooms r ON r.room_id=m.room_id "
+                             "WHERE m.owner=? AND r.deleted_at='' ORDER BY m.created_at", (owner,))
+        rows += [self._from_shared(r) for r in self.shared.shared(owner, off=True)]
         titles = {r["room_id"]: r["title"] for r in self._all("SELECT room_id, title FROM me_rooms WHERE owner=?", (owner,))}
         return [{**self._mem_out(m), "room_title": titles.get(m["room_id"], "")} for m in rows]
 
@@ -787,24 +833,32 @@ class RoomStore:
             if r["kind"] == "temp":
                 raise RoomError("임시 대화에서는 기억을 만들지 않습니다.", 422, "memory_rejected")
         t = re.sub(r"\s+", " ", text).strip()
+        if scope == "all":
+            try:
+                out = self.shared.teach(owner, _ALL_HEAD.sub("", t) or t, said=t, route="rooms")
+            except MemoryRefused as exc:
+                raise RoomError(str(exc), 409 if exc.reason == "full" else 422, "memory_full" if exc.reason == "full" else "memory_rejected") from exc
+            return {**self._mem_out(self._from_shared(out["memory"])), "same": out["same"], "replaced": (out["replaced"] or {}).get("text", "")}
         with closing(self._conn()) as conn, conn:
-            same = conn.execute("SELECT * FROM me_memories WHERE owner=? AND scope=? AND room_id=? AND text=? AND active=1",
-                                (owner, scope, room_id if scope == "room" else "", t)).fetchone()
+            same = conn.execute("SELECT * FROM me_memories WHERE owner=? AND scope='room' AND room_id=? AND text=? AND active=1",
+                                (owner, room_id, t)).fetchone()
             if same:
-                return self._mem_out(same)
-            n = conn.execute("SELECT count(*) AS n FROM me_memories WHERE owner=? AND scope=? AND room_id=?",
-                             (owner, scope, room_id if scope == "room" else "")).fetchone()["n"]
-            if n >= (MAX_ROOM_MEMORIES if scope == "room" else MAX_ALL_MEMORIES):
+                return {**self._mem_out(same), "same": True}
+            n = conn.execute("SELECT count(*) AS n FROM me_memories WHERE owner=? AND scope='room' AND room_id=?",
+                             (owner, room_id)).fetchone()["n"]
+            if n >= MAX_ROOM_MEMORIES:
                 raise RoomError("기억이 너무 많습니다. 쓰지 않는 기억을 먼저 잊게 해 주세요.", 409, "memory_full")
             mid = _new("m")
             now = self._now()
             conn.execute("INSERT INTO me_memories(memory_id, owner, scope, room_id, text, source_turn_id, created_at, updated_at) "
-                         "VALUES(?,?,?,?,?,?,?,?)", (mid, owner, scope, room_id if scope == "room" else "", t, source_turn_id, now, now))
+                         "VALUES(?,?,'room',?,?,?,?,?)", (mid, owner, room_id, t, source_turn_id, now, now))
             self._bump_rev(conn, owner)
             return self._mem_out(conn.execute("SELECT * FROM me_memories WHERE memory_id=?", (mid,)).fetchone())
 
     def _mem_row(self, owner: str, memory_id: str) -> dict[str, Any]:
         m = self._one("SELECT * FROM me_memories WHERE memory_id=?", (memory_id,)) if owner else None
+        if m is None:
+            m = next((self._from_shared(r) for r in self.shared.shared(owner, off=True) if r["id"] == memory_id), None)
         if m is None or not _mine(owner, m["owner"]):
             raise RoomError("기억을 찾지 못했습니다.", 404, "not_found")
         return m
@@ -814,47 +868,56 @@ class RoomStore:
                       room_id: str = "", active: Optional[bool] = None) -> dict[str, Any]:
         """고치기 · 범위 변경 · 끄기/켜기. 바뀌면 기억 변경 번호가 오른다."""
         m = self._mem_row(owner, memory_id)
-        sets, args = [], []
+        t, rid, to, on = m["text"], m["room_id"], m["scope"], bool(m["active"])
         if text is not None:
             problem = memory_problem(text)
             if problem:
                 raise RoomError(problem, 422, "memory_rejected")
-            sets.append("text=?")
-            args.append(re.sub(r"\s+", " ", text).strip())
+            t = re.sub(r"\s+", " ", text).strip()
         if scope is not None:
             if scope not in MEMORY_SCOPES:
                 raise RoomError("기억 범위가 올바르지 않습니다.")
-            rid = room_id or m["room_id"]
-            if scope == "room":
-                r = self._room_row(owner, rid)
-                if r["kind"] == "temp":
-                    raise RoomError("임시 대화에서는 기억을 만들지 않습니다.", 422, "memory_rejected")
-            sets += ["scope=?", "room_id=?"]
-            args += [scope, rid if scope == "room" else ""]
+            to, rid = scope, (room_id or m["room_id"]) if scope == "room" else ""
+            if scope == "room" and self._room_row(owner, rid)["kind"] == "temp":
+                raise RoomError("임시 대화에서는 기억을 만들지 않습니다.", 422, "memory_rejected")
         if active is not None:
-            sets.append("active=?")
-            args.append(1 if active else 0)
-        if not sets:
+            on = bool(active)
+        if text is None and scope is None and active is None:
             return self._mem_out(m)
+        if m["scope"] == "all" and to == "all":
+            if t != m["text"]:
+                self.shared.update(owner, memory_id, text=t)
+            return self._mem_out(self._from_shared(self.shared.turn(owner, memory_id, on)))
+        now = self._now()
+        if to == "all":        # 이 방 → 모든 곳
+            got = self.shared.adopt(owner, memory_id, t, created_at=m["created_at"], on=on, route="rooms")
+            with closing(self._conn()) as conn, conn:
+                conn.execute("DELETE FROM me_memories WHERE memory_id=? AND owner=?", (memory_id, owner))
+                self._bump_rev(conn, owner)
+            return self._mem_out(self._from_shared(got))
         with closing(self._conn()) as conn, conn:
-            conn.execute(f"UPDATE me_memories SET {', '.join(sets)}, updated_at=? WHERE memory_id=?", (*args, self._now(), memory_id))
+            conn.execute("INSERT INTO me_memories(memory_id, owner, scope, room_id, text, source_turn_id, active, created_at, updated_at) "
+                         "VALUES(?,?,'room',?,?,?,?,?,?) ON CONFLICT(memory_id) DO UPDATE SET room_id=excluded.room_id, text=excluded.text, "
+                         "active=excluded.active, updated_at=excluded.updated_at",
+                         (memory_id, owner, rid, t, m["source_turn_id"], 1 if on else 0, m["created_at"], now))
             self._bump_rev(conn, owner)
-            return self._mem_out(conn.execute("SELECT * FROM me_memories WHERE memory_id=?", (memory_id,)).fetchone())
+        if m["scope"] == "all":     # 모든 곳 → 이 방
+            self.shared.release(owner, memory_id)
+        return self._mem_out(self._mem_row(owner, memory_id))
 
     @retry_locked
-    def forget_memory(self, owner: str, memory_id: str) -> dict[str, Any]:
-        """잊기: 기억 자체를 지운다(「이후 질문에서 제외」와 다르다). 지운 기억으로 만든 답은 맥락에서 빠진다."""
-        self._mem_row(owner, memory_id)
-        with closing(self._conn()) as conn, conn:
-            conn.execute("DELETE FROM me_memories WHERE memory_id=? AND owner=?", (memory_id, owner))
-            rev = self._bump_rev(conn, owner)
-            # 이 기억을 쓴 답: 이후 대화 맥락 · 재사용에서 뺀다(본문은 사용자가 볼 수 있게 남긴다)
-            for t in conn.execute("SELECT turn_id, meta FROM me_turns WHERE owner=? AND role='assistant' AND instr(memory_ids, ?)>0",
-                                  (owner, memory_id)).fetchall():
-                meta = {**json.loads(t["meta"] or "{}"), "stale": True,
-                        "memory_notice": "이 답이 쓴 기억을 잊게 했습니다. 이 답은 이후 대화 맥락에 쓰지 않습니다."}
-                conn.execute("UPDATE me_turns SET meta=? WHERE turn_id=?", (json.dumps(meta, ensure_ascii=False), t["turn_id"]))
-        return {"deleted": memory_id, "memory_rev": rev}
+    def forget_memory(self, owner: str, memory_id: str, *, undo: bool = False) -> dict[str, Any]:
+        """잊기: 기억 자체를 지운다(「이후 질문에서 제외」와 다르다). 지운 기억으로 만든 답은 맥락에서 빠진다.
+        undo 는 방금 넣은 것을 되돌리는 것이라, 앞의 기억을 바꾼 것이었으면 앞의 것이 돌아온다."""
+        m = self._mem_row(owner, memory_id)
+        if m["scope"] == "all":
+            (self.shared.undo if undo and m["active"] else self.shared.delete)(owner, memory_id)
+        else:
+            with closing(self._conn()) as conn, conn:
+                conn.execute("DELETE FROM me_memories WHERE memory_id=? AND owner=?", (memory_id, owner))
+                self._bump_rev(conn, owner)
+                self._mark_stale(conn, owner, memory_id)
+        return {"deleted": memory_id, "memory_rev": self.memory_rev(owner)}
 
     @retry_locked
     def forget_all_memories(self, owner: str, room_id: str = "") -> dict[str, Any]:
@@ -868,6 +931,8 @@ class RoomStore:
                                                               (owner, room_id)).fetchall()]
             else:
                 ids = [x["memory_id"] for x in conn.execute("SELECT memory_id FROM me_memories WHERE owner=?", (owner,)).fetchall()]
+        if not room_id:
+            ids += [r["id"] for r in self.shared.shared(owner, off=True)]
         for mid in ids:
             self.forget_memory(owner, mid)
         return {"deleted": len(ids), "memory_rev": self.memory_rev(owner)}

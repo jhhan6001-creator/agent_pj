@@ -13,6 +13,7 @@ import { ProviderMark } from "../components/ProviderMark";
 import { useAuth } from "../context/AuthContext";
 import { useProjects } from "../context/ProjectsContext";
 import { useIsMobile } from "../hooks/useIsMobile";
+import usePoll from "../hooks/usePoll";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import { AccountCard, AccountNotice } from "../components/AccountCard";
 import { Word, type WordTone } from "../components/ui";
@@ -63,16 +64,12 @@ function useMyAi(enabled = true) {
   useSettingsChange("connect admin account", () => setRevision(n => n + 1));
   const [w, setW] = useState<MyWorker | null>(null);
   const [pc, setPc] = useState<ConnectStatus | null>(); // undefined = 아직 모름, null = 이 계정은 Connect 를 쓰지 않음
-  useEffect(() => {
-    if (!enabled) return;
-    const load = () => { // 한 번 못 읽었다고 보던 상태를 지우지 않는다. 20초 뒤 다시 읽는다
-      api.myWorker().then(setW).catch(() => undefined);
-      api.connectStatus().then(setPc).catch((e) => { if (e?.status === 403) setPc(null); });
-    };
-    load();
-    const t = window.setInterval(load, 20000);
-    return () => window.clearInterval(t);
-  }, [enabled, revision]);
+  const load = () => { // 한 번 못 읽었다고 보던 상태를 지우지 않는다. 20초 뒤 다시 읽는다
+    api.myWorker().then(setW).catch(() => undefined);
+    api.connectStatus().then(setPc).catch((e) => { if (e?.status === 403) setPc(null); });
+  };
+  useEffect(() => { if (enabled) load(); }, [enabled, revision]);
+  usePoll(load, 20000, enabled);
   if (!w) return null;
   // 1.8.0: 내 PC(Connect)를 쓰면 그 PC 상태와 GPT·Claude 응답 확인 결과를, 아니면 서버 구독 · 레거시 워커 상태를 보여 준다
   const selected = pc?.devices.find((d) => pc.route === "@auto" ? d.online && d.version === pc.version : d.id === pc.route);
