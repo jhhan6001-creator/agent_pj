@@ -2982,7 +2982,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_lab(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit)
     from .assistant_routes import install as install_assistant  # Platform 4.71.0: 개인 비서 일정 (PA-01, ADR 072)
     install_assistant(app, engine, ctx_of=ctx_of, identity=identity, project_filter=project_filter, audit=audit)
-    from .copilot_memory_routes import install as install_copilot_memory  # Platform 4.84.0: 코파일럿에게 가르친 기억 (ADR 084)
+    from .copilot_memory_routes import install as install_copilot_memory  # Platform 4.85.0: 코파일럿에게 가르친 기억 (ADR 085)
 
     async def my_project_names(request: Request) -> dict[str, str]:
         visible = project_filter(ctx_of(request))
@@ -5179,7 +5179,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         out = await asyncio.to_thread(engine.proactive_store.forget_user, em, include_directives=not keep_directives)
         out["suggestion_events"] = await asyncio.to_thread(engine.commitments.store.forget_user, em)
         out.update(await asyncio.to_thread(engine.work_profiles.forget_learning, em))
-        out["memories"] = await asyncio.to_thread(lambda: engine.copilot_memory.forget(engine.ops.account_id(em, create=False)))  # 4.84.0: 가르친 기억
+        out["memories"] = await asyncio.to_thread(lambda: engine.copilot_memory.forget(engine.ops.account_id(em, create=False)))  # 4.85.0: 가르친 기억
         out.update(await asyncio.to_thread(engine.assistant.forget_user, em))  # 4.71.0: 개인 카드 · 습관 답 · 숨김 (저장한 일정은 남긴다)
         return {"ok": True, "deleted": out}
 

@@ -1,8 +1,8 @@
 # RD-AX 개발 현황과 인수인계
 
-## Engine 4.26.0 · Platform 4.84.0 · 코파일럿에게 가르친 기억 · Claude Code · b0fb101(#166) 위 · claude/project-thread-b3l4w3
+## Engine 4.26.0 · Platform 4.85.0 · 코파일럿에게 가르친 기억 · Claude Code · b0fb101(#166) 위 · claude/project-thread-b3l4w3
 
-2027-01-02 사용자 결정 「1단계 기억 카드부터」. [ADR 084](adr/084-copilot-taught-memory.md).
+2027-01-02 사용자 결정 「1단계 기억 카드부터」. [ADR 085](adr/085-copilot-taught-memory.md).
 새 모듈 `core/copilot_memory.py`(알아듣기 · 저장하지 않는 것 · 저장소) · `core/copilot_memory_routes.py`, `core/copilot.py`(`_teach` · `knowledge`), 화면 `components/MemoryCard.tsx` · `components/MemorySettings.tsx` · `lib/memory.ts` · `styles/memory.css`.
 
 자동: `tests/test_engine_4260_copilot_memory.py`(가르친 여덟 마디가 새 대화 지시문에 모두 있음 · 지운 것은 없음 · 고쳐 준 말은 눌러야 저장 · 거절 · 7일 · 예사 부탁과 붙여 넣은 메일은 배우지 않음 ·

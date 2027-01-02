@@ -1,4 +1,4 @@
-// Platform 4.84.0 · 가르친 기억을 화면에 적는 말 (ADR 084). 어디에 쓰는지 · 언제 어디서 배웠는지
+// Platform 4.85.0 · 가르친 기억을 화면에 적는 말 (ADR 085). 어디에 쓰는지 · 언제 어디서 배웠는지
 import type { CopilotMemory } from "../api/client";
 import { fmtNear } from "./dates";
 

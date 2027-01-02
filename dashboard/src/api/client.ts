@@ -1089,7 +1089,7 @@ export type CopilotAction =
 export interface CopilotSource { kind: string; title: string; snippet?: string; url?: string; link?: Partial<CopilotNavigate> & { route?: string } }
 export interface CopilotFollowup { label: string; prompt?: string; action?: CopilotAction }
 export interface CopilotJob { job_id: string; title: string; status: string; project_id?: string; thread_id?: string }
-// Engine 4.26.0 가르친 기억 (ADR 084). 카드는 서버 저장소에 적힌 것을 그대로 보인다. 모델의 말로 「기억했다」를 그리지 않는다
+// Engine 4.26.0 가르친 기억 (ADR 085). 카드는 서버 저장소에 적힌 것을 그대로 보인다. 모델의 말로 「기억했다」를 그리지 않는다
 export interface CopilotMemory {
   id: string; text: string; status: "active" | "proposed"; scope_project_id: string; scope_name: string; origin: "say" | "fix" | "legacy"; origin_label: string;
   /** 사용자가 한 말 그대로 */ said: string; where_route: string; where_project_id: string; where_name: string; created_at: string; updated_at: string;
@@ -2245,7 +2245,7 @@ export const api = {
   deleteCopilotDirective: (id: string) => req<{ deleted: string }>("DELETE", `/api/copilot/directives/${enc(id)}`),
   forgetCopilotMemory: (keepDirectives = false) =>
     req<{ ok: boolean; deleted: Record<string, number> }>("DELETE", `/api/me/copilot/memory?keep_directives=${keepDirectives ? "true" : "false"}`),
-  // 4.84.0 가르친 기억: 본인 것만
+  // 4.85.0 가르친 기억: 본인 것만
   memories: () => load<CopilotMemoryBook>("/api/me/memories", "items", "proposed", "projects"),
   editMemory: (id: string, body: { text?: string; scope_project_id?: string }) => req<CopilotMemory>("PATCH", `/api/me/memories/${enc(id)}`, body),
   deleteMemory: (id: string) => req<{ deleted: string }>("DELETE", `/api/me/memories/${enc(id)}`),
