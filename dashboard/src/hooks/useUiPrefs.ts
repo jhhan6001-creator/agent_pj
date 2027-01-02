@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type UiPrefs } from "../api/client";
 
-const DEFAULT: UiPrefs = { preset: "minimal", office_collapsed: false, office_lights_off: false, agents: {} };
+const DEFAULT: UiPrefs = { preset: "minimal", office_collapsed: false, office_lights_off: false, panel_office_open: false, agents: {} };
 let cache: UiPrefs | null = null;
 let loading: Promise<void> | null = null;
 const subs = new Set<(p: UiPrefs) => void>();
@@ -42,8 +42,8 @@ export function useUiPrefs() {
     loading = null;
     emit(next);
     try {
-      const { preset, office_collapsed, office_lights_off, agents } = next;
-      const saved = await api.putUiPrefs({ preset, office_collapsed, office_lights_off, agents });
+      const { preset, office_collapsed, office_lights_off, panel_office_open = false, agents } = next;
+      const saved = await api.putUiPrefs({ preset, office_collapsed, office_lights_off, panel_office_open, agents });
       if (id === generation) emit(saved);
     } catch (e) { if (id === generation) emit(prev); throw e; }
   }, []);

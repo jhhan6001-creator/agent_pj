@@ -22,6 +22,13 @@ export function setBgJobs(list: BackgroundJob[]): void {
   emit();
 }
 
+/** 4.80.0: 일부 목록(홈 데스크의 최근 몇 건)을 덮어쓰지 않고 합친다. 전체는 lib/myWork 의 reloadMyJobs 가 갈아 끼운다 */
+export function mergeBgJobs(list: BackgroundJob[]): void {
+  const ids = new Set(list.map((j) => j.job_id));
+  jobs = sortJobs([...list, ...jobs.filter((j) => !ids.has(j.job_id))]).slice(0, MAX);
+  emit();
+}
+
 /** bg_job 이벤트 한 건을 반영한다. 끝난 작업이면 그 작업을 돌려준다 (알림용) */
 export function feedBgJob(e: BusEvent): BackgroundJob | null {
   if (e.type !== "bg_job" || !e.job || !e.job.job_id) return null;

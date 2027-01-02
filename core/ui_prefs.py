@@ -4,6 +4,7 @@
 - 저장 전에 허용 값만 남긴다(프리셋·색·소품·별명·64×64 PNG 아바타). 알 수 없는 키는 버린다.
 - 아바타는 브라우저에서 64×64 PNG 로 줄여 data URL 로 보낸다. 서버는 PNG 서명과 크기만 확인한다(SVG·스크립트 차단).
 - 4.58.0(ADR 060)부터 화면은 색과 별명만 쓴다. 테마·소품·그림은 예전에 저장한 값을 잃지 않도록 받고 돌려주기만 한다.
+- 4.80.0(ADR 080): panel_office_open = 오른쪽 「내 작업」 아래 축소 오피스를 펼쳐 둘지. 처음은 접힘(5.0 설계안 18.1).
 """
 from __future__ import annotations
 
@@ -29,7 +30,8 @@ NICK_MAX = 12
 AVATAR_MAX_BYTES = 24 * 1024  # 64×64 PNG 는 보통 2~12KB
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
-DEFAULTS: dict[str, Any] = {"preset": "minimal", "office_collapsed": False, "office_lights_off": False, "agents": {}}
+DEFAULTS: dict[str, Any] = {"preset": "minimal", "office_collapsed": False, "office_lights_off": False,
+                            "panel_office_open": False, "agents": {}}
 
 
 def _connect(db: Path) -> sqlite3.Connection:
@@ -124,7 +126,8 @@ def clean_prefs(body: Any, *, previous_images: dict[str, str] | None = None) -> 
         if out:
             agents[key] = out
     return {"preset": preset, "office_collapsed": bool(body.get("office_collapsed", False)),
-            "office_lights_off": body.get("office_lights_off") is True, "agents": agents}
+            "office_lights_off": body.get("office_lights_off") is True,
+            "panel_office_open": body.get("panel_office_open") is True, "agents": agents}
 
 
 class UiPrefsStore:
