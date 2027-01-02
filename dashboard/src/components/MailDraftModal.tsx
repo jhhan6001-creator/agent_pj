@@ -178,10 +178,34 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
     setBusy("send");
     try {
       const cur = await syncEdits(draft.id, who.to, who.cc);
-      const res = await api.sendMailDraft(cur.id ?? draft.id, true, names);
-      const n = res.attachments?.length ?? names.length;
-      toast(`회사 메일을 보냈습니다.${n ? ` 첨부 ${n}건,` : ""} 보낸편지함에도 남습니다.`, "ok");
-      sheet.close();
+      let opts: { resend_unknown?: boolean; confirm_inactive?: boolean } = {};
+      for (;;) {
+        try {
+          const res = await api.sendMailDraft(cur.id ?? draft.id, true, names, opts);
+          const n = res.attachments?.length ?? names.length;
+          toast(res.confirmed_from_sent ? "보낸편지함에서 앞선 발송을 찾았습니다. 다시 보내지 않았습니다."
+            : `회사 메일을 보냈습니다.${n ? ` 첨부 ${n}건,` : ""} 보낸편지함에도 남습니다.`, "ok");
+          sheet.close();
+          return;
+        } catch (e: any) {
+          const d = e instanceof ApiError && e.status === 409 && e.detail && typeof e.detail === "object" ? e.detail : null;
+          // 4.73.0 (COL-01): 비활성 팀원 주소 · 결과를 모르는 앞선 발송은 사람에게 확인받은 뒤에만 다시 보낸다
+          if (d?.code === "inactive_recipients" && !opts.confirm_inactive) {
+            if (!(await ask({ title: "비활성으로 바뀐 팀원 주소가 있습니다", facts: [["주소", (d.addresses as string[]).join(", "), "warn"]],
+              body: "퇴사 · 정지 · 이동한 팀원일 수 있습니다. 그래도 이 주소로 보낼까요?", ok: "그래도 보내기", no: "주소 고치기" }))) return;
+            opts = { ...opts, confirm_inactive: true };
+            continue;
+          }
+          if (d?.code === "send_unknown") {
+            api.updateMailDraft(draft.id, {}).then(setDraft).catch(() => undefined);
+            if (opts.resend_unknown || !(await ask({ title: "앞선 발송이 도착했는지 확인하지 못했습니다", body: String(d.message),
+              ok: "도착하지 않았음을 확인, 다시 보내기", no: "나중에 확인", danger: true }))) { toast(String(d.message), "info"); return; }
+            opts = { ...opts, resend_unknown: true };
+            continue;
+          }
+          throw e;
+        }
+      }
     } catch (e: any) {
       // 서버 대조 결과로 첨부 상태를 다시 불러온다 (발송하지 않음)
       if (e instanceof ApiError && e.status === 409) api.updateMailDraft(draft.id, {}).then(setDraft).catch(() => undefined);
@@ -245,10 +269,10 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
           {failed && <p role="alert" className="win-fail"><Word tone="danger" shape="stop">초안을 쓰지 못했습니다</Word><span>{failed}</span><button type="button" className="btn-quiet" onClick={() => void write(!!draft)}>다시 쓰기</button></p>}
         </div>
         {first ? <div className="wide"><SkeletonRows rows={5} cols={[30, 70]} /></div> : <>
-          <div className="wide"><RecipientInput ref={toRef} label="받는 사람" value={toAddrs} onChange={setToAddrs} otherLabel="참조" otherValue={ccAddrs}
+          <div className="wide"><RecipientInput ref={toRef} label="받는 사람" value={toAddrs} onChange={setToAddrs} otherLabel="참조" otherValue={ccAddrs} onOtherChange={setCcAddrs}
             startQuery={init?.to_query} placeholder="이름이나 메일 주소" people={people} onPeople={learnPeople}
             onSync={account?.verified ? syncContactsNow : undefined} syncing={syncing} synced={syncCount} /></div>
-          <div className="wide"><RecipientInput ref={ccRef} label="참조" optional value={ccAddrs} onChange={setCcAddrs} otherLabel="받는 사람" otherValue={toAddrs}
+          <div className="wide"><RecipientInput ref={ccRef} label="참조" optional value={ccAddrs} onChange={setCcAddrs} otherLabel="받는 사람" otherValue={toAddrs} onOtherChange={setToAddrs}
             placeholder="이름이나 메일 주소" people={people} onPeople={learnPeople}
             onSync={account?.verified ? syncContactsNow : undefined} syncing={syncing} synced={syncCount} /></div>
           <label className="wide"><span className="label">제목</span>

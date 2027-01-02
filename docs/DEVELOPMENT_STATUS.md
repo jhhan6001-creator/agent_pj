@@ -4,6 +4,22 @@
 
 PR #13의 병목 필터는 현행 API에 있다. 진단기는 운영 HTML에서 루트가 약 6KB 뒤에 있어 읽기 범위를 조정했다. PR #61에서 동일 버전의 다른 빌드를 배포 성공으로 오인하지 않도록 커밋 대조를 가져왔다. 기존 운영 배포 정책과 설치된 런처 설정은 그대로다. PR #87·#90의 계획·시안은 현재 트리와 일치한다. #32·#34의 구형 구독 클라이언트는 가져오지 않았다. 진단과 배포 판정 시험 2건을 추가했다.
 
+## Engine 4.21.0 · Platform 4.73.0 · 협업 요청 · 동명이인 수신자 · 결과를 모르는 메일 · Claude Code · 2678c7b(#159) 위 · claude/engine-4210-collab
+
+전 분야 통합 상세실행계획안의 COL-01. [ADR 074](adr/074-collab-recipients-view-and-send-result.md). 바꾼 곳 `core/collab_requests.py`(조작 번호 · 동명이인 후보 · 대상 판본 · 완료 범위 · 늦은 조작),
+`core/mail_client.py`(메시지 식별값 · 결과 미확인 · 보낸편지함 대조 · 멈춘 발송 · 비활성 주소), `core/api_server.py`(주소 · 409 detail · 설계함 보기 → 대상), 화면 `components/CollabCard.tsx` ·
+`components/design/FixAsk.tsx`(새) · `components/DesignBox.tsx` · `components/PlanReviewBoard.tsx` · `components/MailDraftModal.tsx` · `components/RecipientInput.tsx` · `styles/instruments.css`.
+
+자동: `tests/test_engine_4210_collab.py`(동명이인 후보와 미생성 · 같은 번호 재전송 한 건 · 같은 번호 동시 6건 한 건 · 동시 의견 보존과 늦은 조작의 전후 · 달력 장애 뒤 합의 유지와 재시도 중복 없음 ·
+공유 보기로 만든 요청의 두 판본 지문 · 다른 과제 보기 거절 · 새 판본 표시와 완료 범위 · 공유 보기 권한 재확인 · 이전 행 · 메일 끊김 뒤 보낸편지함 대조 · 찾지 못하면 사람 확인과 같은 식별값 ·
+접수 뒤 종료 오류는 보냄 · 로그인 실패와 거절은 보내지 못함 · 멈춘 발송 · 비활성 팀원 주소), `tests/test_platform_4730_collab.py`, 기존 협업 · 메일 · 설계함 시험,
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다. 기존 시험 한 줄(409 detail 이 글 → `message`)을 새 형식에 맞췄다.
+
+미검증: 실제 회사 메일 서버(이카운트)에서 본문 전송 중 끊김, 보낸편지함 `HEADER Message-ID` 검색 지원 여부, 서버가 보낸편지함에 사본을 자동으로 남기는지, 실제 브라우저 화면(이 작업 환경에 Chromium 이 없다),
+Slack 버튼에서 막힌 조작의 안내 글, 운영 서버.
+범위 밖: 숨은 참조(Bcc) 칸, 담당자 휴직 · 이동의 미결 요청 재배정, 외부 발송 직전 권한 철회, 해결 뒤 남은 회의의 취소 확인(11장 3 · 5절), 실발송 시험 사서함(11장 5절 인수).
+다음 행동: 배포 뒤 승인된 시험 사서함 한 곳으로 메일을 보내 보낸편지함 대조가 되는지 본다. 설계함에서 가상 보드로 [담당자에게 보완 요청]을 보내고, 새 하우징 판본을 올린 뒤 카드의 「새 판본 있음」과 완료 범위를 본다.
+
 ## Engine 4.20.0 · Platform 4.72.0 · 핀표 · 조건표로 펌웨어 만들기 · Claude Code · 08529c0(#158) 위 · claude/engine-4200-fw-make
 
 전 분야 통합 상세실행계획안의 FW-03. [ADR 073](adr/073-fw-make-from-tables.md). 새 모듈 `core/fw_make.py`(조건표 정리 · 판 차이 · 핀 대조 · 조합 · 필수 시험 · HEX 재검사 · 주소),

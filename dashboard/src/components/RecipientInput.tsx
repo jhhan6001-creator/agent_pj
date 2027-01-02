@@ -19,7 +19,9 @@ export default forwardRef<RecipientHandle, {
   label: string; /** 비워 둬도 되는 칸 */ optional?: boolean; value: string; onChange: (v: string) => void; otherLabel: string; otherValue: string;
   people: Map<string, MailPerson>; onPeople: (list: MailPerson[], domains: string[]) => void;
   startQuery?: string; placeholder?: string; onSync?: () => void; syncing?: boolean; synced?: number;
-}>(function RecipientInput({ label, optional = false, value, onChange, otherLabel, otherValue, people, onPeople, startQuery = "", placeholder, onSync, syncing, synced = 0 }, ref) {
+  /** 4.73.0 (COL-01): 다른 칸에 이미 있는 주소를 이 칸으로 옮길 때. 없으면 알리기만 한다 */
+  onOtherChange?: (v: string) => void;
+}>(function RecipientInput({ label, optional = false, value, onChange, otherLabel, otherValue, people, onPeople, startQuery = "", placeholder, onSync, syncing, synced = 0, onOtherChange }, ref) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
@@ -30,6 +32,7 @@ export default forwardRef<RecipientHandle, {
   const [book, setBook] = useState(true); // 내 주소록을 한 번이라도 가져왔는지
   const [state, setState] = useState<State>("idle");
   const [note, setNote] = useState("");
+  const [moving, setMoving] = useState(""); // 다른 칸에 있어 옮길 수 있는 주소
   const tokens = splitRecipients(value ?? "");
 
   // 코파일럿이 이름만 넘겼으면(동명이인) 고를 목록을 바로 연다
@@ -54,10 +57,11 @@ export default forwardRef<RecipientHandle, {
   const put = (token: string, shown = token): string | null => {
     const r = addRecipient(value, token, otherValue);
     if (!r.added) {
-      setNote(`${shown}님은 이미 ${r.reason === "other" ? otherLabel : label}에 있습니다.`);
+      setNote(`${shown}님은 이미 ${r.reason === "other" ? otherLabel : label}에 있습니다.${r.reason === "other" && onOtherChange ? " 그대로 두거나 옮길 수 있습니다." : ""}`);
+      setMoving(r.reason === "other" ? addressOf(token) : "");
       return null;
     }
-    setNote("");
+    setNote(""); setMoving("");
     onChange(r.value);
     return r.value;
   };
@@ -74,7 +78,7 @@ export default forwardRef<RecipientHandle, {
     for (const t of splitRecipients(raw)) {
       if (!addressOf(t)) { left.push(t); continue; }
       const r = addRecipient(v, t, otherValue);
-      if (!r.added) setNote(`${addressOf(t)} 주소는 이미 ${r.reason === "other" ? otherLabel : label}에 있습니다.`);
+      if (!r.added) { setNote(`${addressOf(t)} 주소는 이미 ${r.reason === "other" ? otherLabel : label}에 있습니다.`); setMoving(r.reason === "other" ? addressOf(t) : ""); }
       v = r.value;
     }
     if (v !== value) onChange(v);
@@ -151,7 +155,14 @@ export default forwardRef<RecipientHandle, {
             if (splitRecipients(raw).filter(addressOf).length) { e.preventDefault(); takeTyped(raw); }
           }} />
       </div>
-      <p id={`${id}-note`} role="status" className={note ? "mt-1 text-t5 text-warn" : "sr-only"}>{note}</p>
+      <p id={`${id}-note`} role="status" className={note ? "mt-1 text-t5 text-warn" : "sr-only"}>{note}
+        {note && moving && onOtherChange && <button type="button" className="btn-quiet ml-1" onClick={() => {
+          const keep = splitRecipients(otherValue).filter((t) => addressOf(t) !== moving);
+          const from = splitRecipients(otherValue).find((t) => addressOf(t) === moving) ?? moving;
+          onOtherChange(keep.join(", "));
+          onChange([...tokens, from].join(", "));
+          setNote(`${moving} 주소를 ${label} 칸으로 옮겼습니다.`); setMoving("");
+        }}>{label} 칸으로 옮기기</button>}</p>
       {open && (
         <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border border-line-strong bg-surface shadow-e3" data-recipient-list>
           <div className="flex items-center justify-between gap-2 px-3 pt-2 text-t5 text-fg-muted">

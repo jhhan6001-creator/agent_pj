@@ -56,10 +56,10 @@ from .fts_index import Viewer as SearchViewer
 from .reference_vault import ReferenceVault, VaultError
 from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
                        request_user)
-from .collab_requests import CollabConflict
+from .collab_requests import AmbiguousAssignee, CollabConflict
 from .run_recovery import run_health, run_request
 from .engine import CharterConflict, PptTargetMismatch, changed_slide_numbers, check_ppt_target, friendly_error, load_deck, Engine, EngineResult, format_result
-from .mail_client import MailAttachmentError
+from .mail_client import MailAttachmentError, MailInactiveRecipients, MailResultUnknown
 from .gates import gate_question, gate_words
 from .notify_outbox import public as outbox_public
 from .personal_notices import KINDS as NOTICE_KINDS, public as notice_public
@@ -5486,12 +5486,42 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                  if visible(c["project_id"])]
         return {"items": items}
 
+    design_store = getattr(app.state, "design_box", None)
+    if design_store is not None:  # 4.21.0: 협조 요청이 가리키는 판본에 새 판본이 올라왔는지
+        engine.collab.revision_lookup = lambda pid, kind, board: design_store.latest(pid, kind, board)
+
+    def collab_target(project_id: str, token: str) -> Optional[dict[str, Any]]:
+        """설계함 공유 보기 → 협조 요청의 대상(두 판본 지문 · 자리). 다른 과제의 보기나 조합 없는 보기는 받지 않는다."""
+        if not token:
+            return None
+        v = design_store.view(token) if design_store is not None else None
+        if not v or v["project_id"] != project_id or not v["pair_id"]:
+            raise HTTPException(400, "이 과제의 설계함 공유 보기만 협조 요청에 붙일 수 있습니다.")
+        pair = design_store.get_pair(project_id, v["pair_id"])
+        if not pair:
+            raise HTTPException(400, "공유 보기의 조합을 찾을 수 없습니다.")
+        out: dict[str, Any] = {"kind": "design_view", "view_token": token, "pair_id": pair["id"]}
+        for key, fid in (("pcb", pair["pcb_id"]), ("mech", pair["mech_id"])):
+            f = design_store.get_file(project_id, fid) or {}
+            out[key] = {k: f.get(k, "") for k in ("id", "board", "revision", "sha256", "original_name", "uploaded_at")}
+        item_id = str((v.get("state") or {}).get("item_id") or "")
+        if item_id:
+            try:
+                res = design_store.result(project_id, pair["id"])
+            except (KeyError, ValueError):
+                res = {}
+            hit = next((i for i in ((res or {}).get("items") or []) if i.get("id") == item_id), None)
+            out["item_id"] = item_id
+            out["item_label"] = (hit or {}).get("title", "")[:80]
+        return out
+
     @app.post("/api/projects/{project_id}/collab-requests")
     async def create_project_collab_api(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
         ctx = ensure_visible(request, project_id)
         pm = (engine.collab.get_pm(project_id).get("pm_email") or "").lower()
         if not (ctx.can("approve_gates") or ctx.can("edit_project_plans") or (pm and pm == identity(ctx))):
             raise HTTPException(403, "협조 요청은 과제 PM · 팀장 · 계획 편집 권한이 있는 팀원만 보낼 수 있습니다.")
+        target = collab_target(project_id, str(body.get("view_token") or ""))
         try:
             item = engine.collab.create_collab(
                 project_id=project_id,
@@ -5502,9 +5532,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 description=str(body.get("description") or ""),
                 due_date=str(body.get("due_date") or ""),
                 stage_id=str(body.get("stage_id") or ""),
+                request_id=str(body.get("request_id") or ""),
+                target=target,
             )
+        except AmbiguousAssignee as exc:  # 4.21.0: 동명이인은 사람이 고른다
+            raise HTTPException(409, {"message": str(exc), "code": "ambiguous_assignee", "candidates": exc.candidates}) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+        if item.get("repeated"):  # 응답을 못 받아 다시 보낸 같은 요청: 새로 만들지도, 다시 알리지도 않는다
+            return item
         audit(request, "협조 요청 (@멘션)", project_id, f"@{item['assignee_name']} · {item['title']}")
         engine.events.broadcast({"type": "project", "project_id": project_id, "message": f"협조 요청: {item['title']}"})
         notify_collab(item, "request", identity(ctx))
@@ -5534,8 +5570,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(404, str(exc)) from exc
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from exc
-        except CollabConflict as exc:
-            raise HTTPException(409, str(exc)) from exc
+        except CollabConflict as exc:  # 4.21.0: 먼저 확정된 상태와 늦게 온 조작을 함께 돌려 화면이 전후를 보이고 다시 고르게 한다
+            raise HTTPException(409, {"message": str(exc), "code": "collab_conflict", "current": exc.current,
+                                      "attempted": exc.attempted}) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         if item["repeated"]:  # 같은 조작을 다시 받았다: 기록도 알림도 한 번만. 밀린 일정이 이번에 등록됐으면 그것만 알린다
@@ -5890,9 +5927,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             res = await asyncio.to_thread(
                 _require_mail().send_draft, draft_id, identity(ctx), confirm_send=bool(body.get("confirm_send")),
                 expected_attachments=[str(x) for x in expected] if expected is not None else None,
+                resend_unknown=body.get("resend_unknown") is True, confirm_inactive=body.get("confirm_inactive") is True,
             )
-            audit(request, "메일 발송", "", f"{res['to_addrs'][:40]} · {res['subject'][:40]} · 첨부 {len(res['attachments'])}건")
+            audit(request, "메일 발송 확인" if res.get("confirmed_from_sent") else "메일 발송", "",
+                  f"{res['to_addrs'][:40]} · {res['subject'][:40]} · 첨부 {len(res['attachments'])}건")
             return res
+        except MailResultUnknown as exc:  # 4.21.0: 결과를 모르면 다시 보내지 않고 사람에게 확인받는다
+            raise HTTPException(409, {"message": str(exc), "code": "send_unknown", "checked_sent": exc.checked_sent}) from exc
+        except MailInactiveRecipients as exc:
+            raise HTTPException(409, {"message": str(exc), "code": "inactive_recipients", "addresses": exc.addresses}) from exc
         except MailAttachmentError as exc:
             # 1.21: 확인 화면 첨부 = 실제 발송 첨부가 아니면 보내지 않는다
             raise HTTPException(409, {"message": str(exc), "blocked": exc.blocked, "sendable": exc.sendable}) from exc

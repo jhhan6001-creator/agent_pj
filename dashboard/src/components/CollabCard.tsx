@@ -4,10 +4,12 @@
 // 4.20.0: 합의한 기한 · 제안 중인 기한 · 지금 답할 사람 · 일정 반영 상태는 서버 값을 그대로 보여 준다. 일정에 못 올렸으면
 //  「일정 반영 대기」로 두고 다시 등록할 수 있다. 같은 조작은 한 번만 저장되고, 보는 사이 내용이 바뀌었으면 덮어쓰지 않는다.
 // 브라우저 입력 창 대신 카드 안에서 기한 · 의견을 적는다.
+// 4.73.0 (COL-01): 늦게 보낸 조작이 막히면 먼저 확정된 상태와 내가 고른 조작을 나란히 보이고 다시 고르게 한다.
+//  설계함에서 만든 요청은 대상 두 판본 · 자리를 보이고, 완료는 그 조합에 한정한다(새 판본은 따로 요청).
 import { useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { IconComment, IconNext } from "./icons/AxIcons";
-import { api, fmtDay, fmtAgo, type CollabAction, type CollabRequest } from "../api/client";
+import { api, ApiError, fmtDay, fmtAgo, type CollabAction, type CollabConflictDetail, type CollabRequest } from "../api/client";
 import type { MarkShape } from "./Glyphs";
 import { PersonTag } from "./People";
 import { Disclosure } from "./motion";
@@ -55,6 +57,8 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
   const [date, setDate] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  /** 4.73.0: 먼저 확정된 상태에 막힌 내 조작 (저장되지 않음) */
+  const [late, setLate] = useState<{ before: string; attempted: CollabConflictDetail["attempted"] } | null>(null);
   const main = quiet ? "btn-ghost" : "btn-primary";
   const my = (me || "").toLowerCase();
   const isAssignee = c.assignee_email.toLowerCase() === my;
@@ -75,6 +79,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
     try {
       const r = await api.respondCollab(c.id, { action, ...extra, request_id: attempt.current.id, expected_version: c.version });
       attempt.current = { key: "", id: "" };
+      setLate(null);
       onChanged(r);
       setForm(""); setNote(""); setDate("");
       // 일정 등록까지 확인된 때만 「올렸습니다」라고 알린다
@@ -83,7 +88,10 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
     } catch (e: any) {
       toast(e.message, "err");
       if (e.status === 409) {
-        const latest = (await api.projectCollabs(c.project_id).catch(() => null))?.items.find((x) => x.id === c.id);
+        const d = e instanceof ApiError && e.detail && typeof e.detail === "object" && e.detail.code === "collab_conflict" ? e.detail as CollabConflictDetail : null;
+        const before = `${c.status_label}${confirmed ? ` · 확정 기한 ${fmtDay(confirmed)}` : ""}`;
+        if (d?.attempted) setLate({ before, attempted: d.attempted });
+        const latest = d?.current ?? (await api.projectCollabs(c.project_id).catch(() => null))?.items.find((x) => x.id === c.id);
         if (latest) onChanged(latest); // 적던 글은 그대로 두고 카드만 새 내용으로 바꾼다
       }
     } finally {
@@ -137,9 +145,24 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
           {c.waiting_on && c.waiting_on.toLowerCase() === me.toLowerCase() ? "내가 답할 차례입니다" : `${c.turn_text}${myTurn ? " · 내가 대신 답할 수 있습니다" : ""}`}</b>}
       </div>
       {c.description && <p className="collab-note">{tie(c.description)}</p>}
+      {c.target && (
+        <p className="collab-note collab-target">
+          <span>대상 {c.target.text}</span>
+          {c.target.path && <a className="hover:text-fg-strong hover:underline" href={c.target.path}>공유한 시점 열기</a>}
+          {c.target.newer.length > 0 && c.status !== "done" && <Word tone="warn" shape="warn">{c.target.newer.map((n) => `${n.kind_label} ${n.revision}`).join(" · ")} 새 판본 있음</Word>}
+        </p>
+      )}
+      {late && (
+        <p className="collab-note collab-late" role="status">
+          <Word tone="warn" shape="warn">저장하지 않음</Word>
+          내가 고른 「{late.attempted.action_label}{late.attempted.proposed_due_date ? ` ${fmtDay(late.attempted.proposed_due_date)}` : ""}」보다 다른 사람의 답이 먼저 확정됐습니다.
+          {" "}이전 {late.before} → 지금 {c.status_label}{confirmed ? ` · 확정 기한 ${fmtDay(confirmed)}` : ""}. 바뀐 상태에서 다시 골라 주세요.
+          <button type="button" className="btn-quiet" onClick={() => setLate(null)}>확인</button>
+        </p>
+      )}
       {c.calendar_due && <p className="collab-note text-warn">달력에는 {fmtDay(c.calendar_due)}로 옮겨져 있습니다. 합의한 기한은 {confirmed ? fmtDay(confirmed) : "없음"} 그대로입니다.</p>}
       {unscheduled && <p className="collab-note"><Word tone="warn" shape="warn">일정 반영 대기</Word> 합의한 내용은 저장했고 일정에는 아직 올리지 못했습니다.</p>}
-      {c.status === "done" && <p className="collab-note">맡은 일을 마쳤다는 표시입니다. 산출물 승인은 따로 진행합니다.</p>}
+      {c.status === "done" && <p className="collab-note">맡은 일을 마쳤다는 표시입니다. 산출물 승인은 따로 진행합니다.{c.target?.scope_text ? ` ${c.target.scope_text}` : ""}</p>}
       {older.length > 0 && last && <ul className="collab-log">{answer(last)}</ul>}
       {older.length > 1 && <Disclosure className="text-t5 text-fg-muted" summary={<span>지난 답 <span className="num">{older.length}</span>건</span>}><ul className="collab-log">{[...older].reverse().map(answer)}</ul></Disclosure>}
 
@@ -169,7 +192,8 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
           {isAssignee && c.status === "accepted" && (
             <>
               <button type="button" className={unscheduled ? "btn-ghost" : main} disabled={busy}
-                onClick={() => respond("done", { note: "완료했습니다." }, "완료로 표시했습니다. 요청자에게 알렸습니다.")}><Check className="h-4 w-4" />완료</button>
+                title={c.target ? `${c.target.text} 기준으로만 완료됩니다` : undefined}
+                onClick={() => respond("done", { note: "완료했습니다." }, c.target ? `${c.target.text} 기준으로 완료했습니다. 요청자에게 알렸습니다.` : "완료로 표시했습니다. 요청자에게 알렸습니다.")}><Check className="h-4 w-4" />{c.target ? `${c.target.text} 기준 완료` : "완료"}</button>
               <button type="button" className="btn-quiet" onClick={() => open("propose")}>기한 다시 조율</button>
             </>
           )}

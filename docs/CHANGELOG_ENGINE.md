@@ -1,5 +1,15 @@
 # RD-AX Engine 변경 이력
 
+## 4.21.0 · 협업: 요청 조작 번호 · 동명이인 후보 · 판본에 묶인 대상 · 발송 결과 미확인
+
+전 분야 통합 상세실행계획안의 COL-01(11장 2 ~ 5절, 07장 5절, 13장 3절). [ADR 074](adr/074-collab-recipients-view-and-send-result.md). 새 라이브러리 없음.
+
+- `CollabAndInputsStore.create_collab(request_id, target)`: 요청자별 조작 번호로 한 건만 만들고(`repeated`), 대상 두 판본 · 자리를 그대로 저장한다. `_target_of` 가 같은 보드의 새 판본과 완료 범위를 계산한다.
+- `AmbiguousAssignee`: 멘션이 두 사람 이상에 맞으면 후보(주소 · 직군)를 돌려준다. `CollabConflict.attempted`: 막힌 조작을 함께 돌려준다. 완료 응답에 「완료 범위」를 남긴다.
+- `MailService.send_draft(resend_unknown, confirm_inactive)`: 초안마다 메시지 식별값, 단계별 오류 구분(보내지 못함 · 결과 미확인 · 접수 뒤 종료 오류는 보냄), 보낸편지함 대조(`_find_in_sent`),
+  10분 넘게 멈춘 발송, 비활성 팀원 주소 확인(`MailInactiveRecipients`), 결과 미확인 약속 회차의 새 초안 막기.
+- DB: `collab_requests.client_id` · `target_json`(유일 색인 `idx_collab_client`), `mail_drafts.message_id` · `send_started_at`.
+
 ## 4.20.0 · 핀표 · 조건표로 펌웨어 만들기 (기본 모듈 · 필수 시험 · HEX 재검사)
 
 전 분야 통합 상세실행계획안의 FW-03(05장 4 · 6절, 13장 3절). [ADR 073](adr/073-fw-make-from-tables.md). 새 라이브러리 없음.

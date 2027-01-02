@@ -1168,7 +1168,7 @@ export interface MailDraft {
   collected_files?: MailAttachment[];
   attachment_summary?: { collected: number; selected: number; sendable: number; blocked: MailAttachment[]; max_bytes: number };
   context_type: string; context_id: string;
-  status: "draft" | "saved_imap" | "sent" | "failed";
+  status: "draft" | "saved_imap" | "sending" | "sent" | "failed" | "unknown"; status_label?: string; message_id?: string;
   imap_folder: string; sent_at: string; error_msg: string; created_at: string; updated_at: string;
 }
 
@@ -1263,7 +1263,20 @@ export interface CollabRequest {
   // 4.20.0: 합의한 기한 · 제안 중인 기한 · 일정 반영 상태를 따로 받는다
   version?: number; confirmed_due?: string; proposed_due_date?: string; turn_text?: string; waiting_name?: string;
   schedule_state?: "" | "pending" | "synced"; calendar_due?: string;
+  /** 4.73.0 (COL-01): 설계함 공유 보기에서 만든 요청의 대상 두 판본 · 자리. 완료는 이 조합에 한정한다 */
+  target?: CollabTarget | null;
+  /** 같은 화면 조작을 다시 받아 새로 만들지 않았다 */
+  repeated?: boolean;
 }
+export interface CollabTargetFile { id: string; board: string; revision: string; sha256: string; original_name: string; uploaded_at: string }
+export interface CollabTarget {
+  kind: "design_view"; view_token: string; pair_id: string; pcb: CollabTargetFile; mech: CollabTargetFile;
+  item_id?: string; item_label?: string; text: string; path: string; scope_text: string;
+  newer: { kind: "pcb" | "mech"; kind_label: string; id: string; revision: string }[];
+}
+/** 4.73.0: 409 충돌 · 동명이인의 구조화된 detail */
+export interface CollabConflictDetail { message: string; code: "collab_conflict"; current: CollabRequest; attempted: { action: string; action_label: string; proposed_due_date: string; note: string; seen_version: number } }
+export interface AssigneeCandidate { email: string; name: string; discipline: string }
 export type CollabStatus = "pending" | "discussing" | "accepted" | "declined" | "cancelled" | "done";
 export type CollabAction = "accept" | "propose" | "decline" | "agree" | "counter" | "cancel" | "done" | "comment";
 // 3.5.0 「과제 대화」: 지시 · AI 답 · 질문 · 실패를 한 줄기로
@@ -2139,7 +2152,7 @@ export const api = {
   setProjectPm: (projectId: string, pm_email: string) => req<ProjectPm>("PUT", `/api/projects/${enc(projectId)}/pm`, { pm_email }),
   projectCollabs: (projectId: string) => load<{ items: CollabRequest[] }>(`/api/projects/${enc(projectId)}/collab-requests`, "items"),
   myCollabs: (includeClosed = false) => req<{ items: CollabRequest[] }>("GET", `/api/me/collab-requests?include_closed=${includeClosed}`),
-  createCollab: (projectId: string, body: { assignee_email?: string; title: string; description?: string; due_date?: string; stage_id?: string }) =>
+  createCollab: (projectId: string, body: { assignee_email?: string; title: string; description?: string; due_date?: string; stage_id?: string; request_id?: string; view_token?: string }) =>
     req<CollabRequest>("POST", `/api/projects/${enc(projectId)}/collab-requests`, body),
   respondCollab: (reqId: string, body: { action: CollabAction | "discuss"; note?: string; proposed_due_date?: string; request_id?: string; expected_version?: number }) =>
     req<CollabRequest>("POST", `/api/collab-requests/${enc(reqId)}/respond`, body),
@@ -2182,8 +2195,9 @@ export const api = {
     req<MailDraft>("PATCH", `/api/me/mail/drafts/${enc(id)}`, body),
   saveMailDraftImap: (id: string) => req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/save-imap`, {}),
   // 1.21: expected_attachments = 확인 화면에 보인 첨부 이름. 실제 발송 목록과 다르면 서버가 409로 막는다
-  sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[]) =>
-    req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send, expected_attachments }),
+  // 4.73.0: resend_unknown = 앞선 발송이 도착하지 않았음을 사람이 확인함, confirm_inactive = 비활성 팀원 주소를 확인함
+  sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[], opts: { resend_unknown?: boolean; confirm_inactive?: boolean } = {}) =>
+    req<MailDraft & { confirmed_from_sent?: boolean }>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send, expected_attachments, ...opts }),
   // 코어 PR 3: 공학 툴체인 (팀장 전용). 설치는 고정된 공식 주소 + SHA256 일치 시에만, 보드 기록은 서버가 하지 않음
   toolchains: (probe = false) => load<ToolchainOverview>(`/api/admin/toolchains?probe=${probe ? "true" : "false"}`, "tools", "policy"),
   toolchainCheck: () => req<ToolchainCheck>("POST", "/api/admin/toolchains/check", {}),
