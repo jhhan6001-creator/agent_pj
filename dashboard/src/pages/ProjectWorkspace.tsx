@@ -20,6 +20,7 @@ import LabPanel from "../components/LabPanel";
 import AiObservePanel from "../components/AiObservePanel";
 import PurchasePanel from "../components/PurchasePanel";
 import DesignBox from "../components/DesignBox";
+import SolidCheckPanel from "../components/SolidCheckPanel";
 import FwBuildPanel from "../components/FwBuildPanel";
 import PartsAdvisor from "../components/PartsAdvisor";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
@@ -56,8 +57,8 @@ import { ViewersNow, LastEdited } from "../components/ProjectPeople";
 import { useSwipeTabs } from "../hooks/useSwipeTabs";
 import { ThumbButton } from "../components/ProjectThumb";
 
-type Sub = "brief" | "plan" | "spec" | "base" | "props" | "ecad" | "design" | "fw" | "lab" | "aio" | "buy" | "files" | "flow" | "history";
-const SUBS: Sub[] = ["brief", "plan", "spec", "base", "props", "ecad", "design", "fw", "lab", "aio", "buy", "files", "flow", "history"];
+type Sub = "brief" | "plan" | "spec" | "base" | "props" | "ecad" | "design" | "solid" | "fw" | "lab" | "aio" | "buy" | "files" | "flow" | "history";
+const SUBS: Sub[] = ["brief", "plan", "spec", "base", "props", "ecad", "design", "solid", "fw", "lab", "aio", "buy", "files", "flow", "history"];
 const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
@@ -196,6 +197,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "props", label: "검토할 제안", show: can("view_artifacts") && !incubating, hint: "팀원이 보낸 변경 제안을 검토 · 반영하고 결과를 회신하는 곳", tool: true },
     { id: "ecad", label: "회로", show: can("view_artifacts") && !incubating, tool: true },
     { id: "design", label: "설계함", show: can("view_artifacts") && !incubating, hint: "PCB · 기구 파일을 겹쳐 보는 곳", tool: true },
+    { id: "solid", label: "정밀 검사", show: can("view_artifacts") && !incubating, hint: "등록한 솔리드 쌍의 겹침 · 접촉 · 최단거리를 보는 곳(시범)", tool: true }, // 4.97.0 단위 17
     { id: "fw", label: "펌웨어 빌드", show: can("view_artifacts") && !incubating, hint: "소스 판본을 검증 빌드하는 곳", tool: true },
     { id: "lab", label: "시험 대조", show: can("view_artifacts") && !incubating, hint: "계측 파일을 기준 · 단위 · 시간축과 대조하는 곳", tool: true },
     { id: "aio", label: "AI 관측", show: can("view_artifacts"), hint: "같은 입력의 답변 · 처리 시간 · 호출을 비교하는 곳", tool: true },
@@ -499,6 +501,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "ecad" && <CardBoundary name="회로" k={projectId}><SchematicViewer key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
       {curSub === "ecad" && <CardBoundary name="부품 추천" k={projectId}><PartsAdvisor key={`parts-${projectId}`} projectId={projectId} toast={toast} /></CardBoundary>}
       {curSub === "fw" && <CardBoundary name="펌웨어 빌드" k={projectId}><FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
+      {curSub === "solid" && <CardBoundary name="정밀 검사" k={projectId}><SolidCheckPanel key={projectId} projectId={projectId} tick={tick} toast={toast} /></CardBoundary>}
       {curSub === "design" && <CardBoundary name="설계함" k={projectId}><DesignBox key={projectId} projectId={projectId} tick={tick} toast={toast} viewToken={designView} /></CardBoundary>}
       {curSub === "files" && <CardBoundary name="세부 산출물" k={projectId}><ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} /></CardBoundary>}
       {curSub === "flow" && <CardBoundary name="AI 분석 흐름도" k={projectId}><LivePipeline projectId={projectId} project={project} tick={tick} toast={toast} /></CardBoundary>}

@@ -1,5 +1,23 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.97.0 · Engine 4.33.0 · 추가 과제 탭과 정밀 설계 검사 시범 · Claude Code · c7b40f2(#184) 위 · claude/platform-17-solid-check
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 17(14.3 정적 3D 겹침 · 최소 거리, 18.1 정밀 CAD 범위), 통합개발기준 4장 17행(개선안 6.2 기구 · PCB). [ADR 099](adr/099-solid-check-pilot.md).
+13 · 14 · 15 · 16 · 19 병합 뒤 main(c7b40f2, 4.96.0 · Engine 4.32.0 · ADR 098) 위로 옮기고 다음 번호를 썼다. 18 이 뒤에 병합한다.
+새 모듈 `core/solid_check.py`(유효성 · 후보 좁히기 · 체적 · 거리 · 깊이 · 판정 · 보고서 · 저장 · 재검사), `core/solid_routes.py`(주소). 화면: `components/SolidCheckPanel.tsx`, `api/solids.ts`, `styles/solid.css`.
+공유 파일은 작게 바꿨다: `api_server.py`(설치 한 곳), `copilot_surfaces.py`(탭 한 줄), `copilot_target.py`(선택 종류 하나), `lib/copilotSurfaces.ts`, `ProjectWorkspace.tsx`(탭 · 패널), `main.tsx`, `test_platform_4880_screen_ax.py`(탭 수 15).
+
+자동: `tests/test_platform_4970_solid_check.py`(등록 쌍 대조표 16건: 상자 겹침 100 mm³ · 원기둥 활꼴 · 원기둥 전부 안 · 45도 마름모 반쪽 · 위아래 · 옆면 · 꼭짓점 접촉 · 대각선 틈 5 ·
+원기둥 거리 5 · 여유 충족 0.70 · 명목 · 공차 미달 · 경계 · 공차 안 겹침 · 공차 끝 접촉 가능 · 좌표계 확인 전, 순서 바꿔도 같음, 형상 오류 7종 · 계산 불가 4종, 지문,
+해석식과 독립 격자 표본의 체적 대조 3건, 후보 제외 · 보고서 · 요약 문장, 단일 목록의 새 탭, 주소: 등록 · 미리보기(저장 안 함) · 기록 한 번만 · 이름만 바뀌면 유효 ·
+낡은 판 409 · 동료 변경 → 다시 확인 → 재검사에서 판정 거둠 · 두 번 재검사 409 · 삭제 → 지워짐 · 재검사 400, 권한 · 비공개 과제, 코파일럿 재조회 · 한계 문장 · 사라진 기록),
+`test_platform_4880_screen_ax.py` · `test_platform_4930_planar_review.py`, `npx tsc --noEmit`, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`.
+전체 pytest 결과는 PR 본문과 CI 를 따른다(`watchdog` 이 필요한 파일은 이 작업의 설치 허락 범위 밖이라 로컬에서 빼고 돌렸다).
+
+미검증: 실제 기구 · 보드 형상(합성 솔리드만 씀), 실제 브라우저의 그림 · 표 · 휴대폰 폭(이 작업 환경에 브라우저 확인 없음), 운영 서버.
+범위 밖: STEP 파일 해석(승인된 CAD 도구 · 시험 대상 확인 전, 18.1), X · Y축 회전 · 오목 형상 · 곡면, 조립 경로 · 단면 저장, 기준 항목 · 설계함에서 솔리드 후보 제안.
+다음 행동: 배포 뒤 합성 과제에서 직육면체 두 개와 원기둥 하나를 등록해 「미리보기」의 판정 · 그림을 보고, 한 솔리드를 옮긴 뒤 기록이 「다시 확인」으로 바뀌는지 본다.
+
 ## Platform 4.96.0 · Engine 4.32.0 · 주소록 추천 · 공유 사본 메일 초안 · 공개 범위 확인 · 구매 코드 확인 · Claude Code · main 6724cbd(#187) 위 · claude/platform-19-mail-purchase-drafts
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 19(15.2 · 15.3 · 7.2 메일 행 · 22.5 · 10.5, 통합개발기준 4장 19 행 · S17 품의 행). [ADR 098](adr/098-mail-purchase-drafts-scope-and-codes.md).
