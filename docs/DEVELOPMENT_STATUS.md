@@ -1,5 +1,25 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.93.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · 936e3be(#182) 위 · claude/platform-14-rollout
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 30.3, 통합개발기준 4장 14 행 · 2.9 · 2.13 · C4 · C5). [ADR 095](adr/095-rollout-recovery-and-measurement.md).
+07 · 08 · 13 이 먼저 병합되어 그 위로 옮겼다(Platform 4.93.0 · Engine 4.30.0 유지 · ADR 095). 13 의 평면 검토 기록 · 재검사 · 결정은 「평면 검토 기록」 스위치로 묶었다(평면 보기는 읽기라 그대로).
+새 모듈 `core/rollout.py`(스위치 · 징후 · 화면 세대) · `core/rollout_routes.py`(관문 · 주소) · `core/rollout_metrics.py` · `core/rollout_audit.py`,
+화면 `components/RolloutNotice.tsx`(안내 띠 · 화면 세대 고르기) · `components/RolloutAdmin.tsx` · `lib/rollout.ts` · `api/rollout.ts`.
+06 · 07 · 08 · 10 · 12 의 쓰기 주소는 정규식으로 미리 묶어 그 파일을 건드리지 않았다. 병합 뒤 주소가 바뀌었으면 `SWITCHES` 의 정규식만 맞춘다.
+
+자동: `tests/test_platform_4930_rollout.py`(기본 on · 이유 필수 · 쓰기만 막고 읽기 · 예외 길 통과 · 시범 명단 · 환경 변수 우선 · 징후는 그 경로만 ·
+화면 세대 선택과 강제 · 작업 관문이 아무것도 안 적음 · 관리 주소 권한 · 새 대화 보존(멈춤 → 423 과 보낸 내용 · 읽기 유지 · 다시 켜면 그대로) ·
+시범 명단 밖 차단 · 이전 화면 복귀와 자료 그대로 · 임시 대화 보관과 같은 번호 한 방 · 새 작업 맡기기 멈춤이 대화 줄 전에 돌려줌 · 자동 개입만 멈춤 ·
+개인화 멈춤(S13) · 징후 주소 · 측정에 글 · 사람 없음과 작은 표본 · 결과당 토큰 산출 불가 · 평가 기록 연결 · 이전 과제 열람 점검과 전후 대조 · Slack 조회 멈춤 한 줄),
+`test_platform_4290_changes`(새 저장 주소 분류). `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+이 작업 환경에는 watchdog 이 없어 Slack 시험(test_v09 를 쓰는 묶음)은 CI 에서만 돈다.
+
+미검증: 실제 브라우저로 안내 띠 · 이전 화면 · [개인방에 보관] · 관리 화면을 본 적 없다(이 환경에 Chromium 이 없다). 실제 Slack, 운영 서버, 실제 운영 DB 의 이전 과제 점검,
+여러 프로세스가 같은 DB 를 볼 때 스위치 캐시(3초). 06 · 07 · 08 · 10 · 12 병합 후의 실제 주소 대조.
+범위 밖: 징후 자동 탐지, 돌려받은 draft 를 각 화면 입력칸에 다시 채우기, 「연결 전」 지표(07 · 08 · 02/03 · 12 · 15 기록과 잇기), 실무 관찰(2.9 ⑤), 운영 배포.
+다음 행동: 배포 뒤 관리 화면에서 「개인방 쓰기」를 시범 명단만으로 바꿔 명단 밖 계정이 읽기만 되는지 보고, 다시 모두 사용으로 돌린다. 「과제 열람 점검」을 한 번 돌려 열리지 않는 과제가 없는지 본다.
+
 ## Platform 4.92.0 · Engine 4.30.0 · P17 비교와 평면 검토 한 건 연결 · Claude Code · f88919c(#179) 위 · claude/platform-13-p17-planar
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 13(14.1 ④–⑥ · 14.2 · 14.3 · 24.1, 통합개발기준 4장 13행 S05 · S09 · S10 · S18). [ADR 094](adr/094-p17-compare-planar-review.md).

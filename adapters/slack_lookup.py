@@ -22,6 +22,7 @@ PICK = "project_lookup_pick"
 NO_ACCOUNT = "대시보드 사용자 설정에서 Slack 계정을 연결한 뒤 다시 물어 주세요. 연결 전에는 과제 현황을 보여 드리지 않습니다."
 INACTIVE = "비활성화된 계정입니다. 팀장에게 문의하세요."
 EXPIRED = "고르기 시간이 지났습니다. 다시 물어 주세요."
+PAUSED = "Slack 에서 과제 현황을 바로 답하는 기능을 잠시 멈췄습니다. 대시보드의 과제 화면에서 같은 현황을 볼 수 있습니다. 이 질문으로 새 방은 만들지 않았습니다."
 PICK_TTL = 15 * 60
 
 
@@ -62,6 +63,14 @@ class SlackLookup:
             if not intent.strong:
                 return False
             await self._say(client, channel, thread_ts, user, place, INACTIVE)
+            return True
+        rollout = getattr(self.engine, "rollout", None)
+        if rollout is not None and not rollout.allowed("slack_lookup", row["email"]):
+            # 4.93.0 (ADR 095, 16.4 표): Slack 현황 답변만 멈춘다. 새 방은 만들지 않고 웹 현황으로 안내한다
+            if not intent.strong:
+                return False
+            LOG.info("Slack 조회 분기 place=%s paused", place)
+            await self._say(client, channel, thread_ts, user, place, PAUSED)
             return True
         viewer = ps.viewer_for_email(self.engine, row["email"], via="slack")
         key = self._key(user, channel)

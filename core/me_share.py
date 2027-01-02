@@ -362,6 +362,7 @@ class ShareStore:
         self._root = root or (Path(db_path).parent / "me_share_staging")
         self._now = clock
         self.proposals: Any = None   # 단위 08 의 ProposalStore. 과제 목적지는 이것이 있을 때만 된다
+        self.project_gate: Any = None  # 4.93.0 (단위 14, ADR 095): 「과제 반영 제안」이 멈췄으면 과제 목적지 보내기만 받지 않는다
         with closing(connect(db_path)) as conn, conn:
             for stmt in _DDL:
                 conn.execute(stmt)
@@ -509,6 +510,8 @@ class ShareStore:
                              403, "no_access")
         if payload.get("dest_kind") == "project" and self.proposals is None:
             raise ShareError("지금은 과제로 보낼 수 없습니다.", 503, "dest_unsupported")
+        if payload.get("dest_kind") == "project" and self.project_gate is not None:
+            self.project_gate(author_email)  # 멈췄으면 rollout.Paused(423). 미리보기는 그대로라 다시 켜면 같은 확인 번호로 보낸다
         if bool(is_private(pid)) != bool(payload["audience"].get("private")):
             raise ShareError("받는 곳의 공개 범위가 바뀌었습니다. 다시 미리 본 뒤 보내 주세요.", 409, "audience_changed")
         parent = payload.get("parent_note_id")

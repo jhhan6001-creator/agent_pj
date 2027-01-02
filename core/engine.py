@@ -490,6 +490,11 @@ class Engine:
         from .collab_requests import CollabAndInputsStore
 
         self.bgjobs = BackgroundJobs(notify=self.events.broadcast, db_path=settings.db_path)  # 4.79.0: 재시작 뒤에도 남김
+        # Platform 4.93.0: 운영 전환 스위치 (5.0 단위 14, ADR 095). 「새 AI 작업 맡기기」가 꺼지면 새 작업만 서지 않는다
+        from .rollout import RolloutStore
+
+        self.rollout = RolloutStore(settings.db_path)
+        self.bgjobs.gate = lambda owner: self.rollout.gate("new_delegation", owner)
         self.previews = PlanPreviews(notify=self.events.broadcast)  # Engine 4.10.0
         self.collab = CollabAndInputsStore(self)
         # Platform 3.5.0: 개요 탭 「과제 대화」 기록 (지시 ↔ AI 답 · 질문 · 실패를 새로 고쳐도 남게)

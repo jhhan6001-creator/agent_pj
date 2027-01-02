@@ -527,6 +527,9 @@ class Copilot:
         out: dict[str, Any] = {"my_memory": "", "team_rules": "", "procedure": "", "memories": 0, "memories_cut": 0, "sources": []}
         pid = str(view.get("project_id") or "")
         store = getattr(self.engine, "copilot_memory", None)
+        rollout = getattr(self.engine, "rollout", None)
+        if rollout is not None and ctx.email and not rollout.allowed("personalization", ctx.email):
+            store = None  # 4.93.0 (ADR 095, 30.3 ③): 개인화만 멈춘다. 팀 규칙 · 회사 절차 · 공식 기록은 그대로
         if store is not None and ctx.email:
             try:
                 adopt_legacy(self.engine, ctx.email)
