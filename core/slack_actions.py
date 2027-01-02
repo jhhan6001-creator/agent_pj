@@ -19,6 +19,7 @@ import logging
 from datetime import datetime
 from typing import Any, Optional
 
+from .decision_once import gate_token
 from .gates import gate_words
 from .slack_blocks import action_value, button, done_blocks, escape, link_button, summary
 from .work_calendar import KST
@@ -76,6 +77,8 @@ def close_ref(engine: Any, ref: str, outcome: str, actor: str = "") -> int:
     """같은 대상으로 보낸 DM 을 결과 한 줄로 고치고 버튼을 없앤다. 다른 알림과 묶여 간 메시지는 그대로 둔다."""
     updater = getattr(engine, "message_updater", None)
     notices = getattr(engine, "notices", None)
+    if notices is not None and ref:
+        notices.cancel_ref(ref, outcome)  # 5.0 단위 16: 아직 안 간 같은 대상의 알림은 보내지 않는다
     if updater is None or notices is None or not ref:
         return 0
     at = datetime.now(KST).strftime("%m/%d %H:%M")
@@ -99,7 +102,7 @@ def _flush(engine: Any) -> None:
 
 # ---------------------------------------------------------------- 승인 대기
 def gate_ref(project_id: str, gate: dict[str, Any]) -> str:
-    return f"gate:{project_id}:{gate.get('run_id') or gate.get('kind') or ''}"
+    return f"gate:{project_id}:{gate.get('run_id') or gate.get('gate_id') or gate.get('kind') or ''}"
 
 
 def gate_text(engine: Any, project_id: str, gate: dict[str, Any]) -> str:
@@ -116,7 +119,7 @@ def gate_blocks(engine: Any, project_id: str, gate: dict[str, Any]) -> list[dict
     text = gate_text(engine, project_id, gate)
     elements: list[dict[str, Any]] = []
     if gate.get("kind") != "stage_input":
-        value = action_value(p=project_id, t=gate.get("thread_id", ""), r=gate.get("run_id", ""))
+        value = action_value(p=project_id, t=gate.get("thread_id", ""), r=gate.get("run_id", ""), g=gate_token(gate))
         elements += [button("승인", GATE_APPROVE, value, style="primary"), button("수정 요청", GATE_REVISE, value)]
     link = project_link(engine, project_id)
     if link:
@@ -161,7 +164,8 @@ def collab_ref(item: dict[str, Any]) -> str:
 def collab_buttons(item: dict[str, Any], role: str) -> list[dict[str, Any]]:
     """받는 사람은 수락 · 조율 · 거절, 요청한 쪽은 조율 제안에 동의 · 다시 제안. 지금 그 사람 차례일 때만."""
     status = item.get("status")
-    v = lambda act: action_value(id=item.get("id"), act=act)  # noqa: E731
+    # 5.0 단위 16: 단추에 그때의 상태 번호를 싣는다. 웹에서 먼저 답했으면 늦은 단추는 바꾸지 않고 지금 상태를 알린다
+    v = lambda act: action_value(id=item.get("id"), act=act, v=item.get("version"))  # noqa: E731
     if role == "assignee" and status in ("pending", "discussing") and item.get("last_action") != "propose":
         return [button("수락", COLLAB, v("accept"), style="primary"), button("기한 조율", COLLAB, v("propose")),
                 button("거절", COLLAB, v("decline"), style="danger")]
@@ -261,3 +265,163 @@ def gate_revise_modal(meta: str) -> dict[str, Any]:
             "blocks": [{"type": "input", "block_id": "feedback", "label": {"type": "plain_text", "text": "수정할 내용"},
                         "element": {"type": "plain_text_input", "action_id": "v", "multiline": True,
                                     "max_length": 2000}}]}
+
+
+# ---------------------------------------------------------------- 검토할 제안 (5.0 단위 16)
+PROPOSAL = "ax_dm_proposal"            # value: {p, id, a, n}  n = 단추를 만들 때의 결정 번호
+PROPOSAL_VIEW = "ax_dm_proposal_view"
+# Slack 에서 할 수 있는 결정. 반영(실제 변경 번호) · 검증(확인 항목)은 AX 화면에서 한다(ADR 093 4 · 5).
+PROPOSAL_SLACK_ACTIONS = ("take", "adopt", "ask", "hold", "reject")
+PROPOSAL_NEEDS_TEXT = ("ask", "hold", "reject")
+
+
+def proposal_ref(project_id: str, proposal_id: str) -> str:
+    return f"proposal:{project_id}:{proposal_id}"
+
+
+def _proposals(engine: Any) -> Any:
+    return getattr(engine, "proposals", None)
+
+
+def reviewers(engine: Any, project_id: str, proposal_id: str) -> list[dict[str, Any]]:
+    """제안을 검토할 수 있는 팀원(검토 맡기 · 채택 권한, 과제 열람). 제안자 본인은 뺀다. 검토자가 정해졌으면 그 사람만."""
+    store = _proposals(engine)
+    try:
+        proposer = store.proposer_of(project_id, proposal_id) if store is not None else ""
+        p = store.get(project_id, proposal_id) if store is not None else {}
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for u in engine.ops.list_users():
+        if not u.get("slack_user_id") or not visible(engine, u, project_id):
+            continue
+        if not (can(engine, u, "edit_project_plans") or can(engine, u, "approve_gates")):
+            continue
+        acct = engine.ops.account_id(u["email"], create=False) if u.get("email") else ""
+        if acct and acct == proposer:
+            continue
+        if p.get("reviewer_name") and (u.get("display_name") or "") != p["reviewer_name"]:
+            continue
+        out.append(u)
+    return out
+
+
+def proposal_text(engine: Any, p: dict[str, Any]) -> str:
+    name = project_name(engine, p.get("project_id") or "")
+    where = (p.get("target") or {}).get("label") or "위치 미정"
+    body = summary(p.get("proposed_text") or "", 3)[:300]
+    head = f"📝 「{name}」 검토할 제안 {p.get('number', '')} · {p.get('title', '')}"
+    lines = [head, f"제안자 {p.get('proposer_name') or '-'} · 반영할 곳 {where} · 지금 {p.get('status_label', '')}"]
+    if body:
+        lines.append(body)
+    if p.get("status") == "reviewing" and p.get("reviewer_name"):
+        lines.append(f"검토 담당 {p['reviewer_name']}")
+    return "\n".join(lines)
+
+
+def proposal_buttons(engine: Any, p: dict[str, Any], user: dict[str, Any]) -> list[dict[str, Any]]:
+    """지금 상태에서 이 사람이 Slack 에서 누를 수 있는 결정 단추. 권한은 누를 때 다시 판정한다."""
+    from .proposals import ACTION_LABEL, ACTIONS
+
+    out: list[dict[str, Any]] = []
+    for act in PROPOSAL_SLACK_ACTIONS:
+        froms, _to, need, _stage = ACTIONS[act]
+        if p.get("status") not in froms or need == "proposer" or not can(engine, user, need):
+            continue
+        if act == "take" and p.get("status") != "received":
+            continue
+        if act != "take" and p.get("status") == "received":
+            continue  # 먼저 검토를 맡은 사람이 결정한다(웹과 같은 순서)
+        value = action_value(p=p.get("project_id"), id=p.get("id"), a=act, n=p.get("decision_no"))
+        out.append(button(ACTION_LABEL[act], PROPOSAL, value, style="primary" if act in ("take", "adopt") else ""))
+    return out
+
+
+def proposal_blocks(engine: Any, p: dict[str, Any], user: dict[str, Any]) -> list[dict[str, Any]]:
+    text = proposal_text(engine, p)
+    elements = proposal_buttons(engine, p, user)
+    link = project_link(engine, p.get("project_id") or "")
+    if link:
+        elements.append(link_button(link, "AX에서 보기"))
+    blocks = [_section(escape(text))]
+    if elements:
+        blocks.append({"type": "actions", "elements": elements})
+    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text":
+                   "반영(실제 변경 번호)과 검증은 AX 과제 화면의 「검토할 제안」에서 합니다."}]})
+    return blocks
+
+
+def notify_proposal(engine: Any, project_id: str, proposal_id: str, *, only: Optional[dict[str, Any]] = None) -> int:
+    """제안이 검토를 기다리면 검토할 사람에게 처리 단추 DM. only 가 있으면 그 사람에게만(검토를 맡은 뒤 결정 단추)."""
+    store = _proposals(engine)
+    if store is None:
+        return 0
+    p = store.get(project_id, proposal_id)
+    targets = [only] if only else reviewers(engine, project_id, proposal_id)
+    ref = proposal_ref(project_id, p["id"])
+    n = 0
+    for u in targets:
+        if not u or not u.get("slack_user_id"):
+            continue
+        text = proposal_text(engine, p)
+        engine.notices.submit(u["email"], "proposal", text, slack_user_id=u["slack_user_id"], project_id=project_id,
+                              ref=ref, link=project_link(engine, project_id), blocks=proposal_blocks(engine, p, u))
+        n += 1
+    if n:
+        _flush(engine)
+    return n
+
+
+PROPOSAL_WAITS = {"received": "review", "reviewing": "decide"}
+
+
+def proposal_changed(engine: Any, project_id: str, proposal_id: str, action: str, actor_name: str = "") -> int:
+    """제안 접수 · 결정 뒤(웹 · Slack 어디서든). 이전 DM 은 결과로 고치고 단추를 거둔다(아직 안 간 DM 은 보내지 않는다).
+    다음에 사람이 결정할 차례면 그 사람에게 새 DM: 접수 → 검토 권한자 전원, 보완한 사본 → 검토 담당."""
+    from .proposals import ACTION_LABEL
+
+    store = _proposals(engine)
+    if store is None:
+        return 0
+    p = store.get(project_id, proposal_id)
+    ref = proposal_ref(project_id, p["id"])
+    if action != "received":
+        close_ref(engine, ref, f"{ACTION_LABEL.get(action, action)} · 지금 {p.get('status_label', '')}", actor_name)
+    if action in ("received", "resubmit", "reopen"):
+        return notify_proposal(engine, project_id, p["id"])
+    if action == "ask":
+        _tell_proposer(engine, project_id, p)
+    return 0
+
+
+def _tell_proposer(engine: Any, project_id: str, p: dict[str, Any]) -> None:
+    """보완 요청은 제안자의 차례다. 질문 본문은 보내지 않고, 내 제안 결과(개인방)에서 보라고만 알린다."""
+    store = _proposals(engine)
+    try:
+        proposer = store.proposer_of(project_id, p["id"])
+    except Exception:  # noqa: BLE001
+        return
+    user = next((u for u in engine.ops.list_users()
+                 if u.get("email") and engine.ops.account_id(u["email"], create=False) == proposer), None)
+    if not user or not user.get("slack_user_id") or not user.get("is_active"):
+        return
+    text = f"✏️ 보낸 제안 {p.get('number', '')}에 보완 요청이 있습니다. AX 개인방의 「보낸 제안의 결과」에서 확인해 주세요."
+    engine.notices.submit(user["email"], "proposal", text, slack_user_id=user["slack_user_id"], project_id=project_id,
+                          ref=f"proposal_mine:{project_id}:{p['id']}")
+    _flush(engine)
+
+
+def proposal_modal(p: dict[str, Any], act: str, meta: str) -> dict[str, Any]:
+    from .proposals import ACTION_LABEL
+
+    label = {"ask": "보완할 점(질문 하나)", "hold": "보류 사유", "reject": "반려 사유"}[act]
+    blocks: list[dict[str, Any]] = [
+        _section(f"*{escape(p.get('number', ''))} · {escape(p.get('title') or '')}*"),
+        {"type": "input", "block_id": "reason", "label": {"type": "plain_text", "text": label},
+         "element": {"type": "plain_text_input", "action_id": "v", "multiline": True, "max_length": 500}}]
+    if act == "hold":
+        blocks.append({"type": "input", "block_id": "recheck", "label": {"type": "plain_text", "text": "언제 다시 볼지"},
+                       "element": {"type": "plain_text_input", "action_id": "v", "max_length": 200}})
+    return {"type": "modal", "callback_id": PROPOSAL_VIEW, "private_metadata": meta,
+            "title": {"type": "plain_text", "text": ACTION_LABEL[act]}, "submit": {"type": "plain_text", "text": "보내기"},
+            "close": {"type": "plain_text", "text": "취소"}, "blocks": blocks}

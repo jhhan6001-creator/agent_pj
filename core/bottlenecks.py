@@ -283,6 +283,20 @@ class BottleneckStore:
     def resolve(self, bid: str, note: str = "") -> Optional[dict[str, Any]]:
         return self.update(bid, status="resolved", resolution_note=(note or "").strip()[:500])
 
+    def resolve_once(self, bid: str, note: str = "") -> tuple[Optional[dict[str, Any]], bool]:
+        """5.0 단위 16: 열린 병목만 해소한다. (행, 이번에 해소했는가).
+        웹 · 과제 스레드 · DM 에서 같은 병목을 동시에 눌러도 해소 전환 · 변경 이력 · 알림은 한 번이다. 이미 해소됐으면 그대로 돌려준다."""
+        cur = self.get(bid)
+        if cur is None:
+            return None, False
+        if cur["status"] == "resolved":
+            return cur, False
+        now = now_iso()
+        n = self._exec("UPDATE project_bottlenecks SET status='resolved', resolution_note=?, resolved_at=?, updated_at=? "
+                       "WHERE id=? AND status IN ('open','escalated')",
+                       ((note or "").strip()[:500], now, now, bid), BOTTLENECK.at(bid))
+        return self.get(bid), bool(n)
+
     def delete(self, bid: str) -> bool:
         return self._exec("DELETE FROM project_bottlenecks WHERE id = ?", (bid,), BOTTLENECK.at(bid)) > 0
 

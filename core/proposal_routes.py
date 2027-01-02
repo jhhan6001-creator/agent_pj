@@ -21,6 +21,20 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
     store: ProposalStore = getattr(engine, "proposals", None) or ProposalStore(
         engine.settings.db_path, baselines=getattr(engine, "baselines", None), bottlenecks=getattr(engine, "bottlenecks", None))
     engine.proposals = store
+    if not any(getattr(fn, "_slack_dm", False) for fn in store.listeners):
+        # 5.0 단위 16: 검토할 제안 Slack DM — 접수되면 검토 권한자에게, 어디서 결정하든 같은 DM 을 결과로 고친다
+        def to_slack(project_id: str, proposal_id: str, action: str, actor_name: str) -> None:
+            fire = lambda: engine._slack_hook("proposal_changed", project_id, proposal_id, action, actor_name)  # noqa: E731
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:  # 작업 스레드(asyncio.to_thread)에서 불렸다 → DM 고치기 · 보내기는 서버 루프에서
+                loop = getattr(engine, "main_loop", None)
+                if loop is not None and loop.is_running():
+                    loop.call_soon_threadsafe(fire)
+                    return
+            fire()
+        to_slack._slack_dm = True  # type: ignore[attr-defined]
+        store.listeners.append(to_slack)
     if store.origin_of is None:
         # 원래 방 찾기는 전달 기록(단위 07, core/me_share.py)이 맡는다. 설치 순서와 무관하게 부를 때 찾는다
         def origin_of(owner: str, proposal_id: str) -> Any:

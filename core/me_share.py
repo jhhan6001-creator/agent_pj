@@ -549,6 +549,9 @@ class ShareStore:
                 conn.execute("UPDATE me_handoff_previews SET status='ready' WHERE preview_id=? AND status='sending'", (preview_id,))
             raise
         shutil.rmtree(self._stage(p["owner"], preview_id), ignore_errors=True)
+        if result.get("dest_kind") == "project" and result.get("proposal_id") and hasattr(self.proposals, "_emit"):
+            # 5.0 단위 16: 거래가 끝난 뒤 검토 권한자 Slack DM(제안 저장소의 알림 자리)
+            self.proposals._emit(result["project_id"], result["proposal_id"], "received", author_name)
         return result
 
     @retry_locked
