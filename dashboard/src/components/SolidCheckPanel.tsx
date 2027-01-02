@@ -9,6 +9,10 @@ import { fmtNear } from "../api/client";
 import { solidApi, type CheckFull, type CheckResult, type CheckRow, type CheckState, type PairRow, type RulesBody, type Solid,
   type SolidKind, type SolidStatus, type SolidView } from "../api/solids";
 import LoadState from "./LoadState";
+import AssemblyPathSection from "./eng/AssemblyPathSection";
+import { Rules, emptyRules } from "./eng/SolidRules";
+import FabFilesSection from "./eng/FabFilesSection";
+import SimRunsSection from "./eng/SimRunsSection";
 import { PersonTag } from "./People";
 import { SegChoice } from "./SegTabs";
 import { Empty, Word, type WordTone } from "./ui";
@@ -26,7 +30,6 @@ const STATE: Record<CheckState, { tone: WordTone; shape: MarkShape }> = {
 const REF_KO: Partial<Record<SolidStatus, string>> = { interfere: "간섭", contact: "접촉", clear: "떨어짐" };
 const KIND: Record<SolidKind, string> = { box: "직육면체", cylinder: "원기둥", prism: "다각형 기둥", step: "STEP 파일" };
 const n2 = (v?: number | null) => (v === undefined || v === null ? "" : `${v.toFixed(2)} mm`);
-const emptyRules: RulesBody = { tolerance_mm: "", tolerance_source: "", min_clear_mm: "", min_source: "", frame_ok: false };
 type Form = Record<string, string>;
 const blank: Form = { kind: "box", name: "", unit: "mm", source: "", ref: "", x: "0", y: "0", z: "0", rz_deg: "0", rx_deg: "0", ry_deg: "0",
   size_x: "", size_y: "", height: "", diameter: "", points: "", file: "" };
@@ -77,21 +80,6 @@ function SolidForm({ init, busy, onSave, onCancel }: { init: Form; busy: boolean
         <button type="button" className="btn-quiet" onClick={onCancel}>취소</button>
         <button type="button" className="btn-primary" disabled={busy || !f.name.trim()} onClick={() => onSave(f)}>저장</button></div>
     </div>
-  );
-}
-
-function Rules({ rules, set, locked }: { rules: RulesBody; set: (r: RulesBody) => void; locked: boolean }) {
-  const f = (k: keyof RulesBody) => (e: ChangeEvent<HTMLInputElement>) => set({ ...rules, [k]: k === "frame_ok" ? e.target.checked : e.target.value });
-  return (
-    <fieldset className="rig-form sc-rules" disabled={locked}>
-      <legend className="label">판정 기준</legend>
-      <label><span className="label">공차 합 (mm)</span><input className="input num" inputMode="decimal" value={rules.tolerance_mm} onChange={f("tolerance_mm")} placeholder="없으면 명목까지만" /></label>
-      <label><span className="label">공차 출처</span><input className="input" maxLength={200} value={rules.tolerance_source} onChange={f("tolerance_source")} /></label>
-      <label><span className="label">최소 거리 (mm)</span><input className="input num" inputMode="decimal" value={rules.min_clear_mm} onChange={f("min_clear_mm")} /></label>
-      <label><span className="label">기준 출처</span><input className="input" maxLength={200} value={rules.min_source} onChange={f("min_source")} /></label>
-      <label className="wide pl-check"><input type="checkbox" checked={rules.frame_ok} onChange={f("frame_ok")} />
-        <span>고른 솔리드를 모두 같은 조립 좌표계 · 기준면에서 적었습니다</span></label>
-    </fieldset>
   );
 }
 
@@ -180,7 +168,24 @@ function Result({ res, views }: { res: CheckResult; views: SolidView[] }) {
   );
 }
 
+type Part = "solid" | "path" | "fab" | "sim";
+const PARTS: { id: Part; label: string }[] = [{ id: "solid", label: "솔리드 검사" }, { id: "path", label: "조립 경로" }, { id: "fab", label: "제조 파일" }, { id: "sim", label: "시뮬레이션" }];
+
+/** Platform 4.99.0 (5.0 단위 20, ADR 101): 같은 탭 안에서 솔리드 검사 · 조립 경로 · 제조 파일 · 시뮬레이션을 고른다 */
 export default function SolidCheckPanel({ projectId, tick, toast }: { projectId: string; tick: number; toast: Toast }) {
+  const [part, setPart] = useState<Part>("solid");
+  return (
+    <div className="rig">
+      <SegChoice className="sc-parts" label="정밀 검사 도구" value={part} onChange={(v) => setPart(v as Part)} items={PARTS} />
+      {part === "solid" && <SolidChecks projectId={projectId} tick={tick} toast={toast} />}
+      {part === "path" && <AssemblyPathSection projectId={projectId} tick={tick} toast={toast} />}
+      {part === "fab" && <FabFilesSection projectId={projectId} toast={toast} />}
+      {part === "sim" && <SimRunsSection projectId={projectId} tick={tick} toast={toast} />}
+    </div>
+  );
+}
+
+function SolidChecks({ projectId, tick, toast }: { projectId: string; tick: number; toast: Toast }) {
   const [solids, setSolids] = useState<Solid[] | null>(null);
   const [checks, setChecks] = useState<CheckRow[]>([]);
   const [edit, setEdit] = useState(false);
@@ -227,7 +232,7 @@ export default function SolidCheckPanel({ projectId, tick, toast }: { projectId:
           {edit && <div className="sec-acts"><button type="button" className={solids.length ? "btn-ghost" : "btn-primary"} onClick={() => setEditing({ form: blank })}>
             <Plus className="h-4 w-4" strokeWidth={1.75} />솔리드 등록</button></div>}</div>
         <p className="sec-note sc-pad">시범 기능입니다. 등록한 직육면체 · Z축 원기둥 · 볼록 다각형 기둥 사이의 정적 겹침 · 접촉 · 최단거리만 해석식으로 계산합니다.
-          STEP 파일과 X · Y축 회전은 아직 계산하지 않습니다. 삽입 경로 · 조립 순서 · 변형 · 실물 조립은 따로 확인해야 합니다.</p>
+          STEP 파일과 X · Y축 회전은 아직 계산하지 않습니다. 삽입 경로 · 조립 순서는 「조립 경로」에서, 변형 · 실물 조립은 따로 확인해야 합니다.</p>
         {err && <p role="alert" className="rig-err">{err}</p>}
         {editing && <SolidForm key={editing.id ?? "new"} init={editing.form} busy={busy} onSave={(f) => void save(f)} onCancel={() => setEditing(null)} />}
         {solids.length === 0 && !editing ? <Empty compact>등록한 솔리드가 없습니다. 검사할 두 형상의 치수와 배치를 적어 주세요.</Empty>

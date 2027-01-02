@@ -39,7 +39,7 @@ export interface SolidCheck {
 export interface CheckRow { id: string; label: string; summary: string; supersedes: string; superseded_by: string; created_by: string; created_at: string; state: StateInfo; counts: Record<SolidStatus, number> }
 export interface CheckFull { check: SolidCheck; now: { state: StateInfo; result?: CheckResult }; withdrawn?: string[]; previous?: { id: string; label: string }; repeated?: boolean }
 
-async function call<T>(method: string, url: string, body?: unknown, requestId?: string): Promise<T> {
+export async function call<T>(method: string, url: string, body?: unknown, requestId?: string): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (devRole()) headers["X-Dev-Role"] = devRole();
