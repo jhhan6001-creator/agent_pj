@@ -65,6 +65,9 @@ PERMISSIONS: dict[str, tuple[str, bool, bool]] = {
     "create_ideas": ("새 아이디어방 만들기", True, True),
     # 코어 PR 2: 팀장 전용 사내 기준 자료실 (팀원은 켤 수 없고 존재도 보이지 않음)
     "manage_reference_vault": ("사내 기준 자료실(팀장 전용 보안 금고) 업로드 · 열람 · 공개 전환 · 툴체인 관리", True, False),
+    # Engine 4.22.0: 회사 ERP 대응표(창고 · 품목 코드 · 거래처 · 서식 · 비용). 구매 건 자체는 edit_project_plans
+    "manage_erp_mapping": ("ERP 대응표 관리(창고 · 품목 코드 · 거래처 · 서식 · 비용)", True, False),
+    "register_erp_entries": ("이카운트 구매 입력 전송(승인 후 등록)", True, False),
 }
 DEFAULT_PERMISSIONS: dict[str, dict[str, bool]] = {
     "lead": {k: v[1] for k, v in PERMISSIONS.items()},
