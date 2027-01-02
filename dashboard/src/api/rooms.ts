@@ -28,7 +28,7 @@ async function call<T>(method: string, url: string, body?: unknown, requestId?: 
 }
 
 const enc = encodeURIComponent;
-/** 4.90.0 (단위 06): 질문에 붙일 자료와 고른 처리 방식. 같은 글이라도 붙인 자료가 다르면 다른 요청이다 */
+/** 4.89.0 (단위 06): 질문에 붙일 자료와 고른 처리 방식. 같은 글이라도 붙인 자료가 다르면 다른 요청이다 */
 export type Attach = { asset_ids?: string[]; on_issue?: "" | "without" | "name_only"; model_route?: string };
 const attachKey = (a?: Attach) => (a?.asset_ids?.length ? `\u0000${a.asset_ids.join(",")}:${a.on_issue ?? ""}` : "");
 type Sent = { room?: Room; user: Turn | null; assistant: Turn; repeated: boolean };
@@ -82,7 +82,7 @@ export const rooms = {
   forgetMemory: (id: string) => call<{ deleted: string }>("DELETE", `/api/me/room-memories/${enc(id)}`),
 };
 
-/** 4.90.0 개인방 자료 · 내 AI 경로 (5.0 단위 06, ADR 090). 본문은 서버가 읽고, 화면에는 상태 · 읽은 범위 문장만 온다 */
+/** 4.89.0 개인방 자료 · 내 AI 경로 (5.0 단위 06, ADR 091). 본문은 서버가 읽고, 화면에는 상태 · 읽은 범위 문장만 온다 */
 export const meAssets = {
   upload: (name: string, dataUrl: string, roomId = "") => call<{ asset: Asset }>("POST", "/api/me/assets", { name, data_url: dataUrl, room_id: roomId }),
   table: (text: string, roomId = "") => call<{ asset: Asset }>("POST", "/api/me/assets/table", { text, room_id: roomId }),

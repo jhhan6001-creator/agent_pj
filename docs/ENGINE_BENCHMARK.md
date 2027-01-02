@@ -41,3 +41,20 @@ python scripts/prompt_evolve.py --agent hw_eng --budget-usd 20
 현재는 HW 전용 오프라인 연습이다. LED·충전·차단 검사 실패를 규칙 기반으로 요약해 변경안을 만들고, 별도로 남긴 온열·RF 두 과제에서 현행과 후보를 비교한다. 실모델 반성 호출, 팀 API 또는 개인 구독 과금은 없다. 호출당 0.01달러로 가정한 모의 예산을 단계 전에 검사한다. 전체 실행에는 모의 예산 0.22달러가 필요하고 부족하면 이미 완료한 기록만 남긴다.
 
 `workspace/_benchmarks/evolve_*/scores.json`에서 종료 사유와 변경 전후 PRL·추정 토큰의 파레토 후보를 확인한다. `proposal.diff`는 검토용 텍스트 차이다. `--out-dir`로 새 경로를 지정할 수 있다. 기존 경로에는 덮어쓰지 않는다. 팀장은 실제 입력으로 재검증한 뒤 별도 PR에서 채택 여부를 결정한다. 운영 프롬프트, 계열 설정, 산출물을 자동으로 바꾸지 않는다.
+
+## AX 평가 세트 · 역할 전환과 선임 검토 비교 (Engine 4.28.0)
+
+RD-AX 5.0 보조 단위 23. [ADR 087](adr/087-ax-eval-set.md). 합성 과제 P17 하나에서 인수 장면 S01–S18(조건 30개)을 고정하고,
+같은 모델 · 자료 · 입력으로 「현재 기준 → 대상 · 도구 → 선임 검토 → 허용된 개인 이력」을 차례로 돌려 통합설계안 v1.2 30.2 평가표 6항목으로 나란히 기록한다.
+
+```bash
+python -m pytest -q tests/test_engine_4280_ax_eval.py
+python scripts/ax_eval.py --out workspace/_benchmarks/ax_eval_1            # 모의 응답, 모델 호출 없음
+python scripts/ax_eval.py --subject review_core --stages senior_review --out workspace/_benchmarks/ax_eval_b   # 작업 단위 10 병합 뒤
+```
+
+- 출력: `result.json`(전체 기록), `summary.md`(결과표), `sheet.json`(단계를 가리고 섞은 사람 판정지), `key.json`(판정지 번호 → 실행 번호, 판정자에게 주지 않음).
+- 사람 판정: 판정지 번호마다 `{"verdict": "pass"|"fail", "by": "검토자"}` 를 적어 `--result … --apply-verdicts … --key …` 로 붙인다. 결과당 토큰은 이 판정이 있을 때만 나온다.
+- 자동 판정은 구조화된 응답의 규칙 항목만 본다. 글의 질, 실험 제안의 가치, 편집 시간 · 사실 정정 수는 사람 판정 항목으로 남는다.
+- 모의 응답(`stage_stub`)의 표는 실행기 흐름을 확인하는 가짜 결과이며 코파일럿 성능 근거가 아니다. 점수와 수락률은 인사평가에 쓰지 않는다.
+- 비용이 드는 피험자는 `allow_paid=True` 와 `RDAX_AX_EVAL_ALLOW_PAID=1` 이 둘 다 있어야 돌고, CI 에서는 항상 거절한다.
