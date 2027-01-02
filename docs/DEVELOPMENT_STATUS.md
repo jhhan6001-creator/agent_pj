@@ -1,5 +1,26 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.99.0 · Engine 4.35.0 · 조립 경로 · 제조 파일 · 시뮬레이션 확장 · Claude Code · 0fc59ac(#186) 위 · claude/platform-20-assembly-fab-sim
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 20(P2, 14.3 조립 경로 줄 · Gerber · 드릴 · 적층 문장, 14.4 시뮬레이션 줄, 4장 입력 표 STEP 줄, 18.1 정밀 CAD). [ADR 101](adr/101-assembly-path-fab-files-sim-runs.md).
+17(#183) · 18(#186) 병합 뒤 main(0fc59ac, 4.98.0 · Engine 4.34.0 · ADR 100) 위로 옮겨 다음 번호를 썼다.
+새 모듈 `core/assembly_path.py`(직선 삽입 경로 · 순서 · 공구 외곽 · AP-n), `core/fab_files.py`(Gerber · Excellon · 적층 · STL · STEP 머리말 · 대조 · 형식별 한계, 저장 안 함),
+`core/sim_runs.py`(닫힌 식 범위 실행 · 경계값 · RK4 독립 대조 · SIM-n 재실행), `core/eng_ext_routes.py`(주소). 화면: `components/eng/*`(정밀 검사 탭 안 고르개), `api/engExt.ts`.
+공유 파일은 작게 바꿨다: `api_server.py`(설치 한 곳), `api/solids.ts`(요청 함수 내보내기), `SolidCheckPanel.tsx`(고르개 · 판정 기준 칸을 `eng/SolidRules.tsx` 로 분리), `styles/solid.css`,
+`test_platform_4290_changes.py`(주소 분류).
+
+자동: `tests/test_platform_4990_assembly_fab_sim.py`(조립: 벽 사이 0.50 mm · 어긋난 블록 10 mm 민 곳에서 0.30 mm 간섭 · 미끄러짐 · 기준 미달 · 공차 보류 · 좌표계 전 · 출발 겹침 · 옆 삽입 · 대각선,
+뚜껑 순서 바꾸기 · 공구 공간 부족/여유 · 변형 미검토 · 입력 없음 미검토 · 회전 · STEP 계산 불가, 정적 계산 2,000칸 표본 대조 3건,
+제조 파일: 합성 FAB-REF-1 의 외곽 40 × 30 · 넓이 1200 − 4(4 − π) · 범위 · 공구별 개수 · INCH TZ 2:4 · 가장자리 1.000 mm 기준 미달 · L4 패드 0.05 mm 어긋남 · 면 층 보류 · 층 수 · 적층 합,
+단위 없음 · 형식 선언 없음은 묻기 · LZ 자릿수 · 매크로 · 단계 반복 · G74 · 이름으로 층 정하지 않음, STL ASCII · 이진 · 열린 상자, STEP 세 규격, 형식별 한계 표,
+시뮬레이션: 경계값 30·ln 4 s · 3.3(1 − e⁻¹) V, 계산 실패 까닭, 출처 없는 기준, 빠진 입력, ngspice 없으면 실행 불가, 주소: 미리보기 저장 안 함 · 기록 한 번만 · 다시 확인 · 지워짐 · 권한 · 비공개 과제 ·
+제조 파일 내부 좌표 비공개 · 재실행 지문 같음), `npx tsc --noEmit`, `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`.
+전체 pytest 결과는 PR 본문과 CI 를 따른다(`watchdog` 은 이 작업의 설치 허락 범위 밖이라 로컬에서는 가짜 모듈(커밋 안 함)로 모아 돌렸다).
+
+미검증: 실제 보드 Gerber · 드릴(합성 FAB-REF-1 만), 실제 기구 형상, 실제 브라우저의 고르개 · 표 · 파일 고르기 · 휴대폰 폭(이 작업 환경에 브라우저 확인 없음), 운영 서버.
+범위 밖: STEP 형상 계산 · CAD 커널, 조리개 매크로 · 단계 반복 · 라우팅 해석, DRC · DFM · 임피던스, 회전 삽입 · 변형 · 공구 접근 경로, 두 입력 동시 시뮬레이션 · ngspice 범위 실행, 제조 파일 저장 · 판본 연결.
+다음 행동: 배포 뒤 합성 과제의 정밀 검사 탭에서 벽 두 개와 블록을 등록해 「조립 경로」 미리보기의 처음 닿는 곳을 보고, 만든 도구에서 내보낸 합성 보드 Gerber 한 벌을 「제조 파일」로 읽어 읽지 않은 명령 목록을 본다.
+
 ## Platform 4.98.0 · Engine 4.34.0 · 펌웨어 근거 사슬 · 자연어 조건표 초안 · 검증 템플릿 · Claude Code · 879cf07(#183) 위 · claude/platform-18-fw-evidence-chain
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 18(14.4 · 24.5 · 19.3, 지능개선안 6.1 · 6.2, 통합개발기준 4장 18행 · S17 HEX 행). [ADR 100](adr/100-fw-evidence-chain-and-bench-templates.md).

@@ -566,7 +566,7 @@ NOT_RECORDED = {
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
                             "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview lab_preview "
                             "schedule_read schedule_find schedule_preview ecount_check parts_ledger_preview part_case_replay copilot_review proposal_places "
-                            "planar_view planar_reapply solids_preview fw_chain_draft",
+                            "planar_view planar_reapply solids_preview fw_chain_draft assembly_preview fab_read sim_preview",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue flash_pending flash_file flash_engine_file""",
@@ -587,6 +587,8 @@ NOT_RECORDED = {
     "AI 관측 기록 자체 (비교 실행은 실행자 · 시각을, 판정은 판정자 · 시각을 관측 기록에 함께 남김)": "ai_observe_run ai_observe_verdict",
     "정밀 검사 솔리드 · 검사 기록 자체 (솔리드는 판 번호 · 고친 사람 · 시각을, 검사 기록은 그때의 솔리드 판 · 지문 · 기록자를 함께 남기고 지우지 않음)":
         "solids_add solids_put solids_delete solid_record solid_recheck",
+    "조립 경로 · 시뮬레이션 기록 자체 (AP-n 은 그때의 솔리드 판 · 지문 · 단계 · 기록자를, SIM-n 은 조건 · 결과 지문 · 기록자를 함께 남기고 지우지 않음, 감사 기록에도 남김 — ADR 101)":
+        "assembly_record sim_record sim_rerun",
     "내 비서 카드 · 제안 숨김 · 습관 답 · 기억 지우기 (본인만 보는 값)": "assistant_prefs assistant_hide assistant_unhide assistant_offer assistant_forget",
     "본인만 보는 개인 초안 (팀 기록은 바뀌지 않음, 4.86.0)": "keep_my_edit_draft drop_my_edit_draft",
     "비서 일정 저장 · 변경 · 취소 (만든 사람 · 시각 · 취소한 사람을 일정 기록에 남기고 감사 기록에도 남김. 취소해도 지우지 않음)":

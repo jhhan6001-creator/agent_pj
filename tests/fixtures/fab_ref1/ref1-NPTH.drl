@@ -1,0 +1,13 @@
+; 합성 기준 자료 FAB-REF-1 (시험용)
+;TF.FileFunction,NonPlated,1,4,NPTH
+;FILE_FORMAT=2:4
+M48
+INCH,TZ
+T1C0.1250
+%
+T1
+X2000Y2000
+X14000
+Y10000
+X2000
+M30

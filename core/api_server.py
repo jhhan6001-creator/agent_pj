@@ -2233,6 +2233,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                    lead_only=lead_only_ids)
     from .solid_routes import install as install_solids  # Platform 4.97.0: 등록 솔리드 쌍의 정적 겹침 · 접촉 · 최소 거리 (5.0 단위 17)
     install_solids(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit, accept_once=accept_once)
+    from .eng_ext_routes import install as install_eng_ext  # Platform 4.99.0: 조립 경로 · 제조 파일 · 시뮬레이션 범위 실행 (5.0 단위 20)
+    install_eng_ext(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit, accept_once=accept_once)
 
     def toolchain_admin(request: Request) -> UserContext:
         ctx = ctx_of(request)

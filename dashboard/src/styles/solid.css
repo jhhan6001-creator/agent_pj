@@ -17,3 +17,11 @@
 .sc-table tr[data-pick] td { background-color: rgb(var(--c-surface-subtle)); }
 .sc-report { margin-top: 0.75rem; }
 .sc-report > summary { cursor: pointer; font-weight: 600; }
+/* Platform 4.99.0 · 조립 경로 · 제조 파일 · 시뮬레이션(5.0 단위 20, ADR 101) */
+.sc-parts { margin: 0 0 0.25rem; }
+.ap-picks { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.ap-steps { display: grid; gap: 0.75rem; margin: 0.5rem 0; padding: 0; list-style: none; }
+.ap-steps > li > p { margin: 0.25rem 0; }
+.ap-step { margin: 0 1rem; }
+.ff-layer { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.ff-layer > .input { flex: 1 1 8rem; min-width: 0; }
