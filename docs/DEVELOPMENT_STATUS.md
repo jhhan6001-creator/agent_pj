@@ -1,5 +1,23 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.81.0 · 오른쪽 「내 작업」 패널과 축소 오피스 · Claude Code · fe8f0dc(#167) 위 · claude/platform-11-task-panel
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 11(+ U04 · U05 나머지, 27.4 C 위임 범위의 보관 · 중지 · 1회 보완 · 영향 단계 무효화). [ADR 081](adr/081-task-panel-and-mini-office.md).
+2차 병렬(03 · 05 · 09 · 11). 02(#167)가 4.80.0 · ADR 080 으로 먼저 병합되어 그 위로 옮기고 dist 를 다시 빌드했다.
+서버: `BackgroundJobs` 의 `scope` · `stop` · `supplement` · `invalidate_steps` · `basis_changed`, `job_refs` 세 열(이전 보관소는 시작 때 열 추가), `POST /api/me/jobs/{id}/stop`,
+지시 · 코파일럿 위임의 범위(자리 · 대상 · 멈추는 조건), `ui-prefs.panel_office_open`.
+화면: `lib/myWork.ts`(묶음 · 말 · 범위 줄 · 다시 읽기) · `lib/liveExecs.ts` · `components/MyWorkPanel.tsx` · `components/MiniOffice.tsx`, 코파일럿 머리 갈래와 접힌 단추,
+App 의 작업함 다시 읽기(계정 · 재연결 · 휴대폰 복귀) · 계정 전환 때 비우기, PC 홈 작업함 한 줄(brief), 데스크 작업은 합치기(mergeBgJobs).
+
+자동: `tests/test_platform_task_panel_11.py` 12건(범위 정리 · C 는 빈 칸이면 거절 · 재시작 뒤 범위 · 4.79.0 보관소 열 추가 · 본인만 중지 · 중지 뒤 늦은 결과 무시 · 보완 한 번 ·
+기준 변경은 적은 단계만, 결과 유지 · 중단 작업은 그대로 · 권한 회수 과제 숨김 · 중지 주소: 남 · 못 멈춤 409 · 멈춘 뒤 중단 · 늦은 결과 · 없는 작업 · 코파일럿 위임의 자리 ·
+축소 오피스 처음 접힘 · 화면 묶음 · 말 · 범위 카드 · 움직이는 에이전트 고르기 · 접힌 줄 · 연결 확인), `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`.
+전체 pytest 는 `watchdog`(worker/requirements.txt, 이 작업에서 설치 허락 범위 밖)이 필요한 20개 파일을 빼고 돌렸다. 결과는 PR 본문에 적는다.
+
+미검증: 실제 브라우저의 고정 · 서랍 · 카드 · 휴대폰 시트에서 갈래 전환과 초점 이동, 작업 중지 단추로 실제 엔진 실행이 멈추는지(가상 엔진만 확인), 축소 오피스 얼굴 그림의 실제 표시, 운영 서버.
+범위 밖: 자율 작업(C) 실행기와 실제 판 변경 감지 연결(작업 단위 10), 반복 예정 작업 묶음(15), 「내일 다시」 기준 통일(U04 의 휴대폰 미루기), 왼쪽 메뉴 · AppShell 변경.
+다음 행동: 배포 뒤 과제에 지시를 보내고 다른 화면으로 옮겨 오른쪽 「내 작업」에 진행 중 한 줄이 남는지, 패널을 닫았다 열어도 같은지, 「작업 중지」를 두 번 눌러 실행 이력에 중단이 남는지 본다.
+
 ## Platform 4.80.0 · 공통 과제 현황 조회 · Claude Code · b0fb101(#166) 위 · claude/platform-project-status
 
 RD-AX 5.0 통합설계안 v1.2(주 개발 기준, 단위 02 관련 장은 v1.1 과 같음) 작업 단위 02, 코파일럿 지능 개선안 v1.1 의 「Slack · 모바일 현황」 행 반영. [ADR 080](adr/080-project-status-one-query.md). 단위 04(요청 번호 · 결과 재연결)와 병렬이며 번호는 단위 04(#166) 병합 뒤 다시 매겼다.

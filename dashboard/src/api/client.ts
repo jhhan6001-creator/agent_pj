@@ -167,6 +167,7 @@ export interface MadeBy { email: string; name: string; ai: boolean }
 export interface AgentLook { color?: string; nickname?: string }
 export interface UiPrefs {
   preset: string; office_collapsed: boolean; /** 4.64.1 라이브 오피스의 불을 껐다 */ office_lights_off: boolean; agents: Record<string, AgentLook>; updated_at?: string;
+  /** 4.80.0 오른쪽 「내 작업」 아래 축소 오피스를 펼쳐 둔다(처음은 접힘) */ panel_office_open?: boolean;
 }
 // Platform 1.7.0: 연간(간트) 보기
 export interface AnnualRow {
@@ -1300,7 +1301,14 @@ export interface BackgroundJob {
   message: string; started_at: string; finished_at: string;
   // 4.79.0 (ADR 079): 작업-결과 연결. check_state 는 서버가 정한다(옛 서버 응답에는 없을 수 있다)
   request_id?: string; run_id?: string; result_kind?: string; needs_review?: boolean; seen_at?: string; interrupted?: boolean;
-  check_state?: "running" | "failed" | "needs_review" | "seen" | "to_check";
+  check_state?: "running" | "failed" | "basis_changed" | "needs_review" | "seen" | "to_check";
+  // 4.80.0 (ADR 080 · 5.0 작업 단위 11): 맡긴 일의 범위(빈 칸은 scope_missing) · 입력 판이 바뀌어 무효가 된 단계 · 한 번 허용되는 보완 확인
+  scope?: JobScope; scope_missing?: (keyof Omit<JobScope, "role">)[]; stale_steps?: string[]; supplement_used?: boolean;
+}
+/** 4.80.0: 맡긴 일의 범위(5.0 설계안 v1.2 27.4). 요청한 사람은 작업 주인(나)이다 */
+export interface JobScope {
+  role?: "A" | "B" | "C"; origin?: string; target?: string; target_rev?: string; allowed?: string | string[]; output?: string;
+  check?: string | string[]; limits?: string; stop_when?: string;
 }
 export interface ProjectPm {
   project_id: string; pm_email: string; pm_name: string; assigned_by: string; updated_at: string;
@@ -2303,6 +2311,8 @@ export const api = {
       "POST", `/api/projects/${enc(projectId)}/brief/revise`, { instruction, sync_plan: syncPlan }),
   // 4.79.0: 결과를 실제로 연 뒤에만 부른다(본인 작업만). 승인 · 질문이 남은 결과는 「검토 필요」로 남는다
   markJobSeen: (jobId: string) => req<{ job: BackgroundJob }>("POST", `/api/me/jobs/${enc(jobId)}/seen`),
+  /** 4.80.0: 오른쪽 「내 작업」의 작업 중지. 과제 실행을 실제로 멈춘 뒤에만 중단으로 닫힌다(못 멈추면 409) */
+  stopMyJob: (jobId: string) => req<{ job: BackgroundJob; stopped: boolean }>("POST", `/api/me/jobs/${enc(jobId)}/stop`),
   projectDialog: (projectId: string, limit = 40) => load<ProjectDialogResponse>(`/api/projects/${enc(projectId)}/dialog?limit=${limit}`, "items"),
   planMarkRead: (projectId: string, ids: string[]) =>
     req<{ marked: number }>("POST", `/api/projects/${enc(projectId)}/plan/comments/read`, { ids }),
