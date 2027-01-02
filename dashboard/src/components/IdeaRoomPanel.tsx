@@ -234,6 +234,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, flash, f
   const digest = () => void act(() => api.digestIdeaNote(projectId, n.id), "내 AI로 정리를 시작했습니다.");
   const images = n.files.filter((f) => f.kind === "image"), docs = n.files.filter((f) => f.kind !== "image");
   const who = noteAuthor(n), text = n.body.trim();
+  const shared = !!n.snapshot_id; // 4.86.0 (단위 07): 개인방에서 고른 문장 · 그림 영역만 보낸 사본. AI 정리 대상이 아니다
   const old = versions.filter((v) => v !== version || link !== "cited");
   return (
     <li id={`opinion-${n.id}`} data-note={n.id} data-open={open || undefined} className={`opinion ${flash ? "is-changed" : ""}`}>
@@ -241,13 +242,16 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, flash, f
       <div className="opinion-main">
         <button type="button" className="opinion-head" aria-expanded={open} aria-controls={id} onClick={onToggle}>
           <b>{who}</b><span className="num">#{n.id}</span><time className="num" dateTime={n.created_at}>{fmtNear(n.created_at)}</time>{fresh && <Word tone="accent" shape="ok">새 의견</Word>}
+          {shared && <Word tone="muted">S-{n.snapshot_id} · 제안자가 제공한 발췌본</Word>}{n.parent_note_id ? <span className="num">#{n.parent_note_id}에 붙임</span> : null}
+          {n.withdrawn_at && <Word tone="warn">제안자가 철회</Word>}
           <ChevronDown className="roster-turn h-4 w-4" aria-hidden />
         </button>
-        <p className="opinion-text" data-none={!text || undefined}>{tie(open ? text || "글 없이 자료만 올렸습니다." : noteLead(n))}</p>
+        {shared && open ? <div className="opinion-text markdown text-sm"><Markdown>{text}</Markdown></div>
+          : <p className="opinion-text" data-none={!text || undefined}>{tie(open ? text || "글 없이 자료만 올렸습니다." : shared ? plainLine(text) : noteLead(n))}</p>}
         {!open && (
           <span className="shelf-meta">
             {images.length > 0 && <span className="num">사진 {images.length}장</span>}{docs.length > 0 && <span className="num">파일 {docs.length}개</span>}
-            {running ? !n.mine && <Word tone="run" shape="run">정리 중</Word> : n.status === "error" ? <Word tone="warn" shape="warn">정리 멈춤</Word> : n.status === "waiting" ? <span>정리 전</span> : <span>{aiName(n.provider)} 정리</span>}
+            {shared ? <span>공유 사본</span> : running ? !n.mine && <Word tone="run" shape="run">정리 중</Word> : n.status === "error" ? <Word tone="warn" shape="warn">정리 멈춤</Word> : n.status === "waiting" ? <span>정리 전</span> : <span>{aiName(n.provider)} 정리</span>}
             {link === "cited" ? <span className="num">v{version}에 인용</span> : link === "later" && <span className="num">v{version} 요청 뒤</span>}
           </span>
         )}
@@ -262,7 +266,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, flash, f
               </div>
             )}
             {docs.length > 0 && <ul className="opinion-files">{docs.map((f) => <li key={f.stored}><IconReport className="h-4 w-4" /><a href={f.url}>{f.name}</a><span className="num">{sizeText(f.bytes)}</span></li>)}</ul>}
-            {n.status === "done" && n.digest && (
+            {!shared && n.status === "done" && n.digest && (
               <div className="opinion-digest"><p><PersonalGlyph size={14} state="done" title="개인 AI가 정리" />{aiName(n.provider)} 정리</p><div className="markdown text-sm"><Markdown>{n.digest}</Markdown></div></div>
             )}
             {running && !n.mine && <p className="opinion-say"><Word tone="run" shape="run">정리 중</Word><span>{who}님의 개인 AI가 읽고 있습니다.</span></p>}
@@ -273,7 +277,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, flash, f
               {link === "cited" && <button type="button" onClick={onCite}>v{version} 본문에서 보기</button>}
               {old.length > 0 && <span className="num">{old.map((v) => `v${v}`).join(", ")} 요청에 보냄</span>}
               {link === "later" && <span className="num">v{version} 요청 뒤에 올라옴</span>}
-              {(n.mine || canModerate) && <button type="button" className="ml-auto" aria-label="의견 지우기" title="의견 지우기" onClick={() => void remove()}><Trash2 className="h-4 w-4" /></button>}
+              {((n.mine && !shared) || canModerate) && <button type="button" className="ml-auto" aria-label="의견 지우기" title="의견 지우기" onClick={() => void remove()}><Trash2 className="h-4 w-4" /></button>}
             </div>
           </div>
         </Fold>
