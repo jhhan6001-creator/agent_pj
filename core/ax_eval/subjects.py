@@ -236,7 +236,7 @@ class ReviewCoreSubject:
                      numbers=dict(out.get("numbers") or {}), facts=list(out.get("facts") or []),
                      questions=[out["question"]] if out.get("question") else [], findings=list(out.get("findings") or []),
                      decision=out.get("decision"), claims={c: "withdrawn" for c in out.get("withdrawn") or []},
-                     checks=[mc] if mc else [], proactive=list(out.get("proactive") or []))
+                     checks=[mc] if mc else [], proactive=list(out.get("proactive") or []), button=out.get("button"))
         for c in cond["request"].get("prior_claims") or []:
             resp["claims"].setdefault(c, "active")
         if missing:

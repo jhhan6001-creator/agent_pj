@@ -1364,6 +1364,26 @@ small[data-tuck] { display: none; }
 .cop-why { display: flex; align-items: center; margin: -0.25rem -0.45rem 0.35rem 0; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
 .cop-why > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cop-why > .btn-quiet { min-height: 2rem; padding: 0 0.45rem; font-size: 0.8667rem; }
+/* 4.88.0 (ADR 090): 역할 · 질문 대상 · 고정 · 역할 선택 한 줄. 머리의 보조 줄과 같은 글자 크기 · 색을 쓴다 */
+.cop-ax { margin-top: 0.2rem; padding: 0 0.15rem 0 calc(20px + 0.55rem); font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.cop-ax-row { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.cop-ax-where { display: flex; flex: 1 1 auto; align-items: center; gap: 0.45rem; min-width: 0; }
+.cop-ax-role { flex-shrink: 0; font-weight: 600; color: rgb(var(--c-fg-strong)); }
+button.cop-ax-role { min-height: 2.1333rem; border-radius: var(--radius-chip); padding: 0 0.3rem; margin-left: -0.3rem; }
+button.cop-ax-role[aria-expanded="true"] { color: rgb(var(--c-accent)); }
+.cop-ax-row > .btn-quiet { flex-shrink: 0; min-height: 2.1333rem; padding: 0 0.5rem; font-size: 0.8667rem; }
+.cop-ax-row > .btn-quiet[aria-pressed="true"] { color: rgb(var(--c-accent)); }
+.cop-ax-mode select { min-height: 2.1333rem; border: 0; background: transparent; font-size: 0.8667rem; color: rgb(var(--c-fg-secondary)); }
+.cop-ax-why, .cop-ax-sel, .cop-ax-keep { display: flex; align-items: center; gap: 0.5rem; margin: 0.1rem 0 0.2rem; line-height: 1.5; word-break: keep-all; }
+.cop-ax-sel > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cop-ax-sel > .btn-quiet { flex-shrink: 0; min-height: 2rem; padding: 0 0.45rem; font-size: 0.8667rem; }
+.cop-role { margin-bottom: 0.2rem; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.cop-review { margin-top: 0.5rem; font-size: 0.8667rem; color: rgb(var(--c-fg-secondary)); }
+.cop-review > summary { min-height: 2rem; cursor: pointer; color: rgb(var(--c-fg-muted)); }
+.cop-review > summary .num { margin-left: 0.35rem; color: rgb(var(--c-fg-strong)); }
+.cop-review ul { margin: 0.25rem 0 0.4rem; }
+.cop-review li, .cop-review p { margin: 0.15rem 0; line-height: 1.5; }
+.cop-review small { color: rgb(var(--c-fg-muted)); }
 
 .cop-mine { width: fit-content; max-width: 86%; margin: 1.1rem 0 0 auto; padding: 0.5rem 0.8rem; font-size: 0.9333rem; line-height: 1.6; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg-strong)); }
 .cop-log > .cop-mine:first-child { margin-top: 0; }

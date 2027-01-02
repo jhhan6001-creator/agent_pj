@@ -5179,6 +5179,29 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return StreamingResponse(gen(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
+    # ------------------------------------------------------------ Platform 4.88.0: 선임 연구원(B) 읽기 전용 검토 (5.0 단위 10, ADR 090)
+    @app.post("/api/copilot/review", dependencies=[Depends(rate_limited)])
+    async def copilot_review(body: dict[str, Any], request: Request) -> Any:
+        """검증된 계산기(배터리 사용 일수 · 구동 시간 · 한 축 여유)로 B 검토 한 건을 돌려준다. 아무것도 쓰지 않고 모델도 부르지 않는다.
+        prior 가 있으면 자기 정정(revise): 바뀐 값이 근거와 겹칠 때만 다시 계산하고, 의견이 바뀌면 거둔다. 단위 23 평가 세트가 같은 함수를 쓴다."""
+        from .senior_review import CALCS, review as b_review, revise as b_revise
+
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        pid = str(body.get("project_id") or "")
+        if pid and not project_filter(ctx)(pid):
+            raise HTTPException(404, "과제를 찾을 수 없습니다.")
+        kind = str(body.get("kind") or (body.get("prior") or {}).get("kind") or "")
+        if kind not in CALCS:
+            raise HTTPException(400, "검증된 계산기가 없는 검토입니다. 코파일럿 대화로 물어 주세요.")
+        keep = ("kind", "inputs", "ranges", "conditions", "checkable", "basis_rev", "depth", "decision", "axis", "standby_kind")
+        case = {k: body[k] for k in keep if k in body}
+        if isinstance(body.get("prior"), dict):
+            outs = [o for o in (body.get("outputs") or []) if isinstance(o, dict)][:40]
+            return b_revise(body["prior"], dict(body.get("changes") or {}), case=case, outputs=outs)
+        return b_review(case)
+
     # ------------------------------------------------------------ Platform 4.68.0: AI 요청 관측 (AI-01, ADR 069)
     async def observe_compare(request: Request, project_id: str, message: str, label: str) -> str:
         """비교 실행: 코파일럿과 같은 경로로 한 번 답하고, 이 실행만 질문 · 답변 글을 남긴다. 관측 기록 ID 를 돌려준다."""
