@@ -1,7 +1,7 @@
 // Platform 4.30.0 · 회로 · 부품 추천 · 펌웨어 빌드 · 설계함 탭이 함께 쓰는 낱말과 셈 (순수 함수, ADR 050)
 //  서버의 검사 이름과 상태 코드를 사람의 말로 한곳에서 바꾼다. 괜찮은 것에는 표시를 붙이지 않고, 색은 막힌 것 ■ 과 확인할 것 ▲ 에만 쓴다.
 //  기준이 있는 값은 「기준의 몇 배」로 바꿔 한 선에 맞춘다(과제 목표 lib/goals.ts 와 같은 읽는 법).
-import type { DesignItem, DesignPrim, DesignStatus, FwBinding, FwBoard, FwRun, FwStep, PartPick, PartRole } from "../api/client";
+import type { DesignItem, DesignPrim, DesignSource, DesignStatus, FwBinding, FwBoard, FwRun, FwStep, PartPick, PartRole } from "../api/client";
 import type { MarkShape } from "../components/Glyphs";
 import type { WordTone } from "../components/ui";
 
@@ -94,7 +94,9 @@ export const fitState = (s: DesignStatus | "" | undefined): State =>
 
 /** 검사한 한 곳. 기준이 없어서 판정하지 못한 것은 그 자리의 잘못이 아니므로 색을 붙이지 않는다 */
 export const spotState = (it: DesignItem): State => (it.value_mm !== undefined && (it.limit_mm === null || it.limit_mm === undefined) ? { tone: "muted", text: "기준 없음" } : fitState(it.status));
-export const isCheck = (it: DesignItem) => it.kind === "hole" || it.kind === "outline";
+export const isCheck = (it: DesignItem) => it.kind === "hole" || isGap(it);
+/** 넓을수록 좋은 값: 외곽 간격 · 개구 여유 · 금지 구역까지의 간격(4.74.0 FIT-01). 공차를 뺀 값으로 판정한다 */
+export const isGap = (it: Pick<DesignItem, "kind">) => it.kind === "outline" || it.kind === "opening" || it.kind === "keepout";
 /** 판본을 바꿔도 같은 자리를 이어서 보게 하는 이름. 번호는 앞에 붙는 지적 수에 따라 밀린다 */
 export const spotKey = (it: DesignItem) => (isCheck(it) ? pointName(it.title) : it.id);
 
@@ -102,14 +104,14 @@ export const mmText = (v: number) => `${Number(v.toFixed(3))}\u00a0mm`; // 문�
 /** 기준을 벗어난 정도. 1이 기준선이고 넘으면 벗어난 것이다. 간격은 넓을수록 좋으므로 뒤집어 견준다(기준 ÷ 공차 끝의 간격) */
 export function fitRatio(it: Pick<DesignItem, "kind" | "value_mm" | "worst_mm" | "limit_mm">): number | null {
   if (it.limit_mm === null || it.limit_mm === undefined || it.value_mm === undefined) return null;
-  if (it.kind === "outline") { const real = it.worst_mm ?? it.value_mm; return real > 0 ? it.limit_mm / real : Infinity; }
+  if (isGap(it)) { const real = it.worst_mm ?? it.value_mm; return real > 0 ? it.limit_mm / real : Infinity; }
   return it.limit_mm > 0 ? it.value_mm / it.limit_mm : it.value_mm > 0 ? Infinity : 0;
 }
 /** 줄에 적는 값과 기준. 간격은 공차를 뺀 값을 적는다: 판정이 그 값으로 이뤄진다 */
 export function fitText(it: DesignItem): { value: string; rule: string } | null {
   if (it.value_mm === undefined) return null;
   const has = it.limit_mm !== null && it.limit_mm !== undefined;
-  if (it.kind === "outline") return { value: mmText(it.worst_mm ?? it.value_mm), rule: has ? `${mmText(it.limit_mm!)} 이상` : "" };
+  if (isGap(it)) return { value: mmText(it.worst_mm ?? it.value_mm), rule: has ? `${mmText(it.limit_mm!)} 이상` : "" };
   return { value: mmText(it.value_mm), rule: has ? `${mmText(it.limit_mm!)} 이하` : "" };
 }
 /** 짧은 이름과 지름: 「PCB 홀 4 (Ø3.20)」 → 「홀 4」 · 「Ø3.2」 */
@@ -118,16 +120,25 @@ export const pointSize = (title: string) => { const d = /Ø\s*([\d.]+)/.exec(tit
 /** 고른 줄 아래의 설명: 어느 쪽으로 얼마나 어긋났고 기준까지 얼마나 남았나 */
 export function fitNote(it: DesignItem): string {
   if (it.value_mm === undefined) return it.detail;
-  const out: string[] = [], real = it.kind === "outline" ? it.worst_mm ?? it.value_mm : it.value_mm;
+  const out: string[] = [], real = isGap(it) ? it.worst_mm ?? it.value_mm : it.value_mm;
   if (it.dx_mm !== undefined && it.dy_mm !== undefined && it.value_mm > 0) {
     out.push(`하우징 홀보다 ${[it.dx_mm && `X ${signed(it.dx_mm)}`, it.dy_mm && `Y ${signed(it.dy_mm)}`].filter(Boolean).join(", ")}\u00a0mm 벗어나 있습니다.`);
   }
-  if (it.kind === "outline" && it.worst_mm !== undefined) out.push(`도면 간격 ${mmText(it.value_mm)}에서 조립 · 하우징 공차를 뺀 값입니다.`);
+  if (it.kind === "opening" && it.opening_width_mm !== undefined && it.part_width_mm !== undefined && it.offset_mm !== undefined) {
+    out.push(`개구 폭 ${mmText(it.opening_width_mm)}, 부품 폭 ${mmText(it.part_width_mm)}, 중심이 ${it.axis === "x" ? "X" : "Y"} ${signed(it.offset_mm)}\u00a0mm 어긋나 좁은 쪽이 ${mmText(it.value_mm)} 남습니다.`);
+  }
+  if (isGap(it) && it.worst_mm !== undefined) out.push(`도면 간격 ${mmText(it.value_mm)}에서 조립 · 하우징 공차를 뺀 값입니다.`);
   if (it.limit_mm === null || it.limit_mm === undefined) return [...out, "기준이 등록되지 않아 판정하지 않았습니다."].join(" ");
   if (it.status === "undetermined") return [...out, it.detail].join(" ");
-  const room = Number((it.kind === "outline" ? real - it.limit_mm : it.limit_mm - real).toFixed(3));
-  out.push(room >= 0 ? `기준까지 ${mmText(room)} 남습니다.` : it.kind === "outline" ? `기준보다 ${mmText(-room)} 모자랍니다.` : `기준을 ${mmText(-room)} 넘습니다.`);
+  const room = Number((isGap(it) ? real - it.limit_mm : it.limit_mm - real).toFixed(3));
+  out.push(room >= 0 ? `기준까지 ${mmText(room)} 남습니다.` : isGap(it) ? `기준보다 ${mmText(-room)} 모자랍니다.` : `기준을 ${mmText(-room)} 넘습니다.`);
   return out.join(" ");
+}
+/** 두 원본 파일에서 같은 자리를 찾는 좌표(4.74.0 FIT-01). 파일 단위가 mm 가 아니면 그 단위로 적는다 */
+export function sourceText(src: DesignSource): string {
+  const one = (name: string, v?: [number, number], unit?: string) => (v ? `${name} 원본 ${Number(v[0].toFixed(3))}, ${Number(v[1].toFixed(3))}\u00a0${unit || "mm"}` : "");
+  return [one("PCB", src.pcb_file ?? src.pcb_mm, src.pcb_file ? src.pcb_unit : "mm"), one("하우징", src.mech_file ?? src.mech_mm, src.mech_file ? src.mech_unit : "mm")]
+    .filter(Boolean).join(" · ");
 }
 export const signed = (v: number) => `${v > 0 ? "+" : ""}${Number(v.toFixed(3))}`;
 /** 판정 한 문장 */

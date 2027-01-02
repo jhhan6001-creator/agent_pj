@@ -7,6 +7,10 @@
 - 공유 보기 열쇠는 보기 상태만 담는다. 열 때마다 그 과제를 볼 권한을 다시 확인한다(열쇠만으로 열리지 않음).
 - 의견은 요청 번호로 한 번만 저장하고, 동시에 단 의견은 모두 남긴다. 다른 판본으로 옮기지 않는다.
 - 「검토 확인」은 사람이 본 두 판본 지문에 묶는다. 판본이 바뀐 조합에는 이전 확인을 쓰지 않는다.
+4.74.0 (FIT-01, ADR 075):
+- 도면 레이어 역할은 파일마다 사람이 정한다(board_roles). 정한 역할은 검사 결과 열쇠에 들어간다.
+- 지적 하나를 「고정」하면 그때의 조건(두 지문 · 단위 · 기준 · 정렬 선택 · 역할 · 규칙 판)과 자리 · 값을 남긴다.
+  다른 사람이 「재현 확인」을 누르면 저장된 결과를 쓰지 않고 같은 조건으로 다시 계산해 같은 자리 · 같은 값인지 적는다.
 """
 from __future__ import annotations
 
@@ -25,7 +29,7 @@ from typing import Any, Callable, Optional
 from fastapi import File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from . import board_fit, change_log
+from . import board_fit, board_roles, change_log
 from .blackboard import safe_name
 from .change_log import Entity, Field, size_text, tracking
 from .db_utils import connect, retry_locked
@@ -60,6 +64,17 @@ DDL = [
     """CREATE TABLE IF NOT EXISTS design_reviews (
         pair_id TEXT NOT NULL, reviewer TEXT NOT NULL, pcb_sha TEXT NOT NULL, mech_sha TEXT NOT NULL, verdict TEXT NOT NULL,
         reviewed_at TEXT NOT NULL, PRIMARY KEY (pair_id, reviewer, pcb_sha, mech_sha))""",
+    # 4.74.0 (FIT-01): 레이어 역할 · 고정한 지적 · 재현 확인
+    """CREATE TABLE IF NOT EXISTS design_layer_roles (
+        file_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, roles_json TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS design_pins (
+        id TEXT PRIMARY KEY, project_id TEXT NOT NULL, pair_id TEXT NOT NULL, item_key TEXT NOT NULL, title TEXT NOT NULL,
+        conditions_json TEXT NOT NULL, snapshot_json TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL,
+        created_name TEXT NOT NULL DEFAULT '', request_id TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE (pair_id, request_id))""",
+    """CREATE TABLE IF NOT EXISTS design_pin_checks (
+        pin_id TEXT NOT NULL, checker TEXT NOT NULL, checker_name TEXT NOT NULL DEFAULT '', same INTEGER NOT NULL, value_mm REAL,
+        at_json TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL, checked_at TEXT NOT NULL, PRIMARY KEY (pin_id, checker))""",
+    "CREATE INDEX IF NOT EXISTS idx_design_pins_pair ON design_pins(pair_id)",
     "CREATE INDEX IF NOT EXISTS idx_design_files_project ON design_files(project_id, kind, board)",
     "CREATE INDEX IF NOT EXISTS idx_design_comments_pair ON design_comments(pair_id)",
 ]
@@ -72,7 +87,17 @@ FILE = Entity("design_file", "설계 파일", "file", "design_files", (
 RULES = Entity("design_rule", "정합 검사 기준", "file", "design_rules", (
     Field("min_edge_clearance_mm", "외곽 최소 간격(mm)"), Field("hole_offset_max_mm", "홀 허용 편차(mm)"),
     Field("assembly_tol_mm", "조립 위치 공차(mm)"), Field("housing_tol_mm", "하우징 공차(mm)"),
-    Field("align_residual_max_mm", "정렬 잔차 한계(mm)"), Field("source", "출처")), title="board")
+    Field("align_residual_max_mm", "정렬 잔차 한계(mm)"), Field("opening_min_margin_mm", "개구 최소 여유(mm)"), Field("source", "출처")),
+    title="board")
+def _roles_text(raw: Any) -> str:
+    roles = json.loads(raw) if raw else {}
+    names = {**board_roles.PCB_ROLES, **board_roles.MECH_ROLES}
+    return ", ".join(f"{ly}={names.get(r, r)}" for ly, r in roles.items()) or "추정"
+
+
+LAYER_ROLES = Entity("design_layer_role", "도면 레이어 역할", "file", "design_layer_roles", (Field("roles_json", "역할", read=_roles_text),),
+                     pk="file_id", title=lambda r: "레이어 역할", made="지정")
+PIN = Entity("design_pin", "고정한 지적", "file", "design_pins", (Field("note", "메모", "long"),), title="title", made="고정")
 COMMENT = Entity("design_comment", "설계 의견", "talk", "design_comments", (Field("body", "의견", "long"),), title="", made="남김")
 
 
@@ -257,6 +282,48 @@ class DesignStore:
                          (UNITS[units], who, json.dumps(summary, ensure_ascii=False), file_id))
         return self.get_file(project_id, file_id) or {}
 
+    # ------------------------------------------------------------ 레이어 역할 (FIT-01)
+    def confirmed_roles(self, file_id: str) -> dict[str, str]:
+        with closing(connect(self._db)) as conn:
+            r = self._row(conn, "SELECT roles_json FROM design_layer_roles WHERE file_id=?", (file_id,))
+        return json.loads(r["roles_json"]) if r else {}
+
+    def roles(self, project_id: str, file_id: str) -> dict[str, Any]:
+        """레이어별 추정과 사람이 정한 역할. 정한 값이 있으면 그것이 검사에 쓰인다."""
+        f = self.get_file(project_id, file_id)
+        if not f:
+            raise KeyError(file_id)
+        if f["format"] != "dxf":
+            return {"file_id": file_id, "kind": f["kind"], "layers": [], "confirmed": {}, "choices": board_roles.ROLES[f["kind"]],
+                    "set_by": "", "set_at": "", "note": "평면 도면(DXF)에만 역할을 정합니다."}
+        props = board_roles.propose(parse(self.read_text(f)), f["kind"])
+        with closing(connect(self._db)) as conn:
+            r = self._row(conn, "SELECT * FROM design_layer_roles WHERE file_id=?", (file_id,))
+        confirmed = json.loads(r["roles_json"]) if r else {}
+        layers = [{**p, "role": confirmed.get(p["layer"], ""), "used": confirmed.get(p["layer"]) or (
+            p["proposed"] if p["proposed"] and p["proposed"] not in board_roles.NAME_ONLY else "")} for p in props]
+        return {"file_id": file_id, "kind": f["kind"], "layers": layers, "confirmed": confirmed, "choices": board_roles.ROLES[f["kind"]],
+                "set_by": r["set_by"] if r else "", "set_at": r["set_at"] if r else "",
+                "open": [p["layer"] for p in layers if not p["role"] and (p["conflict"] or p["proposed"] in board_roles.NAME_ONLY)]}
+
+    @retry_locked
+    def set_roles(self, project_id: str, file_id: str, mapping: Any, who: str) -> dict[str, Any]:
+        f = self.get_file(project_id, file_id)
+        if not f:
+            raise KeyError(file_id)
+        if f["format"] != "dxf":
+            raise ValueError("레이어 역할은 평면 도면(DXF)에만 정합니다.")
+        layers = board_roles.layer_names(parse(self.read_text(f)))
+        roles = board_roles.clean(mapping, f["kind"], layers)
+        with closing(connect(self._db)) as conn, conn, tracking(conn, LAYER_ROLES.at(file_id, project_id=project_id)):
+            if roles:
+                conn.execute("INSERT INTO design_layer_roles VALUES (?,?,?,?,?) ON CONFLICT(file_id) DO UPDATE SET "
+                             "roles_json=excluded.roles_json, set_by=excluded.set_by, set_at=excluded.set_at",
+                             (file_id, project_id, json.dumps(roles, ensure_ascii=False), who, _now()))
+            else:
+                conn.execute("DELETE FROM design_layer_roles WHERE file_id=?", (file_id,))
+        return self.roles(project_id, file_id)
+
     # ------------------------------------------------------------ 기준
     def rules(self, project_id: str, board: str) -> dict[str, Any]:
         with closing(connect(self._db)) as conn:
@@ -323,19 +390,50 @@ class DesignStore:
         if not pcb or not mech:
             raise KeyError(pair_id)
         rules = self.rules(project_id, pcb["board"])
-        key = hashlib.sha256(json.dumps([pcb["sha256"], mech["sha256"], pcb["units_code"], mech["units_code"], rules["rules"],
-                                         p["alignment"], board_fit.RULE_VERSION], sort_keys=True).encode()).hexdigest()
+        cond = self.conditions(pcb, mech, rules["rules"], p["alignment"])
+        key = _cond_key(cond)
         if p["result_key"] == key and p["result"]:
             return {**p["result"], "reused": True}
-        res = self._run(pcb, mech, rules, p["alignment"])
+        res = self._compute(pcb, mech, cond)
         res["inputs"] = {"pcb": {k: pcb[k] for k in ("id", "revision", "sha256", "units", "original_name")},
                          "mech": {k: mech[k] for k in ("id", "revision", "sha256", "units", "original_name")},
-                         "rules_set_by": rules["set_by"], "alignment_by": p["alignment_by"]}
+                         "rules_set_by": rules["set_by"], "alignment_by": p["alignment_by"], "key": key}
         with closing(connect(self._db)) as conn, conn:
             conn.execute("UPDATE design_pairs SET result_key=?, result_json=? WHERE id=?", (key, json.dumps(res, ensure_ascii=False), pair_id))
         return {**res, "reused": False}
 
-    def _run(self, pcb: dict[str, Any], mech: dict[str, Any], rules: dict[str, Any], choice: Optional[dict[str, Any]]) -> dict[str, Any]:
+    def conditions(self, pcb: dict[str, Any], mech: dict[str, Any], rules: dict[str, Any], choice: Optional[dict[str, Any]]) -> dict[str, Any]:
+        """검사 결과를 정하는 모든 조건. 같으면 결과가 같다(재현 확인도 이 값으로 다시 계산한다)."""
+        return {"pcb_sha": pcb["sha256"], "mech_sha": mech["sha256"], "pcb_units": pcb["units_code"], "mech_units": mech["units_code"],
+                "rules": rules, "alignment": choice, "roles": {"pcb": self.confirmed_roles(pcb["id"]), "mech": self.confirmed_roles(mech["id"])},
+                "rule_version": board_fit.RULE_VERSION, "role_version": board_roles.ROLE_VERSION}
+
+    def _compute(self, pcb: dict[str, Any], mech: dict[str, Any], cond: dict[str, Any]) -> dict[str, Any]:
+        res = self._run({**pcb, "units_code": cond["pcb_units"]}, {**mech, "units_code": cond["mech_units"]}, {"rules": cond["rules"]},
+                        cond["alignment"], cond["roles"])
+        scale = {"pcb": INSUNITS_MM.get(cond["pcb_units"] or 0), "mech": INSUNITS_MM.get(cond["mech_units"] or 0)}
+        for it in res["items"]:  # 원본 파일 단위의 좌표도 함께: 도면 프로그램에서 같은 자리를 찾는 데 쓴다
+            src = it.get("source") or {}
+            for side, code in (("pcb", cond["pcb_units"]), ("mech", cond["mech_units"])):
+                v, mm = src.get(f"{side}_mm"), scale[side]
+                if v and mm:
+                    src[f"{side}_file"] = [round(v[0] / mm, 6), round(v[1] / mm, 6)]
+                    src[f"{side}_unit"] = INSUNITS_NAME.get(code, "")
+        res["roles"] = {side: board_roles.role_summary(cond["roles"][side], side) for side in ("pcb", "mech")}
+        waiting = []
+        for f, side in ((pcb, "pcb"), (mech, "mech")):
+            if f["format"] == "dxf":
+                props = board_roles.propose(parse(self.read_text(f)), side)
+                waiting += [p["layer"] for p in props if p["proposed"] in board_roles.NAME_ONLY and p["layer"] not in cond["roles"][side]]
+        if waiting and res.get("geometry"):
+            res["items"].append({"id": f"roles-{len(res['items']) + 1}", "no": len(res["items"]) + 1, "key": "roles:waiting", "kind": "roles",
+                                 "title": "역할을 정하지 않은 레이어", "status": board_fit.NA, "status_label": board_fit.STATUS_KO[board_fit.NA],
+                                 "detail": f"{', '.join(waiting)} 레이어는 이름으로만 삽입 부품 · 개구 · 금지 구역이라 추정했습니다. "
+                                           "역할을 정하면 그 자리를 잽니다.", "layers": waiting})
+        return res
+
+    def _run(self, pcb: dict[str, Any], mech: dict[str, Any], rules: dict[str, Any], choice: Optional[dict[str, Any]],
+             roles: Optional[dict[str, dict[str, str]]] = None) -> dict[str, Any]:
         rr = board_fit.Rules.from_dict(rules["rules"])
         blocked = []
         for f, name in ((pcb, "PCB"), (mech, "하우징")):
@@ -344,14 +442,14 @@ class DesignStore:
             elif f["units_code"] is None:
                 blocked.append(f"{name} 도면의 단위가 파일에 없습니다. mm · inch 중 하나를 골라 주세요.")
         if blocked:
-            items = [{"id": f"units-{n}", "no": n, "kind": "source", "title": "원본 확인", "status": board_fit.UNDET,
+            items = [{"id": f"units-{n}", "key": f"source:units:{n}", "no": n, "kind": "source", "title": "원본 확인", "status": board_fit.UNDET,
                       "status_label": board_fit.STATUS_KO[board_fit.UNDET], "detail": b} for n, b in enumerate(blocked, 1)]
             return {"rule_version": board_fit.RULE_VERSION, "verdict": board_fit.UNDET, "verdict_label": "미판정",
                     "summary": "평면 검사 대상 미확인(분모 미확인) · 원본 확인 필요 · 입체 검사 보류", "counts": {"total": 0},
                     "items": items, "alignment": None, "rules": rr.as_dict(), "geometry": {}}
         pd = board_fit.to_mm(parse(self.read_text(pcb)), INSUNITS_MM[pcb["units_code"]])
         md = board_fit.to_mm(parse(self.read_text(mech)), INSUNITS_MM[mech["units_code"]])
-        return board_fit.check(pd, md, rr, choice)
+        return board_fit.check(pd, md, rr, choice, roles)
 
     def revision_diff(self, project_id: str, file_id: str) -> Optional[dict[str, Any]]:
         """이전 판본 대비 홀 이동량 · 외곽 크기 변화(같은 보드 좌표 기준). 두 판본 모두 단위가 있어야 한다."""
@@ -381,6 +479,69 @@ class DesignStore:
         size = lambda ft: [round(v, 4) for v in ft.outline.bbox()] if ft.outline else None  # noqa: E731
         return {"base": prev["revision"], "base_id": prev["id"], "comparable": True, "moves": moves,
                 "outline_before": size(a), "outline_after": size(b)}
+
+    # ------------------------------------------------------------ 오류 위치 고정 · 재현 확인 (FIT-01)
+    def _pin_rows(self, pair_id: str) -> list[dict[str, Any]]:
+        with closing(connect(self._db)) as conn:
+            conn.row_factory = _dict_row
+            return conn.execute("SELECT * FROM design_pins WHERE pair_id=? ORDER BY created_at, rowid", (pair_id,)).fetchall()
+
+    def pins(self, project_id: str, pair_id: str, current: Optional[dict[str, Any]] = None) -> list[dict[str, Any]]:
+        rows = self._pin_rows(pair_id)
+        if not rows:
+            return []
+        current = current or self.result(project_id, pair_id)
+        with closing(connect(self._db)) as conn:
+            conn.row_factory = _dict_row
+            checks = conn.execute("SELECT c.* FROM design_pin_checks c JOIN design_pins p ON p.id = c.pin_id WHERE p.pair_id=? "
+                                  "ORDER BY c.checked_at", (pair_id,)).fetchall()
+        return [_pin_out(r, current, [c for c in checks if c["pin_id"] == r["id"]]) for r in rows]
+
+    @retry_locked
+    def add_pin(self, project_id: str, pair: dict[str, Any], body: dict[str, Any], who: str, name: str) -> dict[str, Any]:
+        key = str(body.get("item_key") or "")[:200]
+        res = self.result(project_id, pair["id"])
+        it = next((i for i in res["items"] if i.get("key") == key), None)
+        if not it or it["kind"] == "roles":
+            raise ValueError("고정할 지적을 지금 결과에서 찾지 못했습니다. 화면을 새로 열어 다시 골라 주세요.")
+        pcb, mech = self.get_file(project_id, pair["pcb_id"]), self.get_file(project_id, pair["mech_id"])
+        cond = self.conditions(pcb, mech, self.rules(project_id, pcb["board"])["rules"], pair["alignment"])
+        req = str(body.get("request_id") or "")[:64] or uuid.uuid4().hex
+        new_id = "dpn_" + uuid.uuid4().hex[:16]
+        snap = _snap(it)
+        snap["alignment"] = {k: (res.get("alignment") or {}).get(k) for k in ("rotation_deg", "tx_mm", "ty_mm", "mirror", "residual_mm", "max_error_mm")}
+        with closing(connect(self._db)) as conn, conn, tracking(conn, PIN.at(new_id)):  # 같은 요청을 다시 보내면 새 줄이 없다
+            conn.execute("INSERT OR IGNORE INTO design_pins VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                         (new_id, project_id, pair["id"], key, it["title"][:200], json.dumps(cond, ensure_ascii=False),
+                          json.dumps(snap, ensure_ascii=False), str(body.get("note") or "").strip()[:500], who, name[:80], req, _now()))
+        return {"pins": self.pins(project_id, pair["id"], res)}
+
+    @retry_locked
+    def check_pin(self, project_id: str, pair: dict[str, Any], pin_id: str, who: str, name: str) -> dict[str, Any]:
+        """고정한 조건 그대로 다시 계산한다(저장된 결과를 쓰지 않음). 같은 자리 · 같은 값이면 재현으로 적는다."""
+        row = next((r for r in self._pin_rows(pair["id"]) if r["id"] == pin_id), None)
+        if not row:
+            raise KeyError(pin_id)
+        cond, snap = json.loads(row["conditions_json"]), json.loads(row["snapshot_json"])
+        pcb, mech = self.get_file(project_id, pair["pcb_id"]), self.get_file(project_id, pair["mech_id"])
+        value, at, same = None, None, False
+        if not pcb or not mech or (pcb["sha256"], mech["sha256"]) != (cond["pcb_sha"], cond["mech_sha"]):
+            detail = "고정할 때의 판본 파일을 찾지 못해 다시 잴 수 없습니다."
+        elif (cond.get("rule_version"), cond.get("role_version")) != (board_fit.RULE_VERSION, board_roles.ROLE_VERSION):
+            detail = "검사 규칙 판이 바뀌어 같은 조건으로 다시 잴 수 없습니다. 지금 결과로 새로 고정해 주세요."
+        else:
+            it = next((i for i in self._compute(pcb, mech, cond)["items"] if i.get("key") == row["item_key"]), None)
+            if not it:
+                detail = "같은 조건으로 다시 계산했지만 이 지적이 나오지 않았습니다."
+            else:
+                value, at = it.get("value_mm"), it.get("at")
+                same = _same_item(snap, it)
+                detail = "같은 자리 · 같은 값으로 다시 나왔습니다." if same else _differs(snap, it)
+        with closing(connect(self._db)) as conn, conn:
+            conn.execute("INSERT OR REPLACE INTO design_pin_checks VALUES (?,?,?,?,?,?,?,?)",
+                         (pin_id, who, name[:80], 1 if same else 0, value, json.dumps(at) if at else "", detail, _now()))
+            PIN.note(conn, pin_id, "재현 확인: 같음" if same else "재현 확인: 다름", action="review", summary=detail)
+        return {"pins": self.pins(project_id, pair["id"])}
 
     # ------------------------------------------------------------ 의견 · 공유 · 확인
     def comments(self, pair_id: str) -> list[dict[str, Any]]:
@@ -412,7 +573,7 @@ class DesignStore:
 
     @retry_locked
     def make_view(self, project_id: str, pair_id: str, file_id: str, state: dict[str, Any], who: str) -> str:
-        keep = {k: state.get(k) for k in ("center", "zoom", "layers", "item_id", "show") if k in state}
+        keep = {k: state.get(k) for k in ("center", "zoom", "layers", "item_id", "item_key", "pin_id", "show") if k in state}
         if len(json.dumps(keep)) > 4000:
             raise ValueError("보기 상태가 너무 큽니다.")
         token = secrets.token_urlsafe(16)
@@ -463,6 +624,60 @@ def _pair_out(r: dict[str, Any]) -> dict[str, Any]:
             "created_by": r["created_by"], "created_at": r["created_at"]}
 
 
+def _cond_key(cond: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(cond, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+SNAP_KEYS = ("key", "kind", "title", "status", "value_mm", "at", "to", "source", "limit_mm", "worst_mm", "dx_mm", "dy_mm", "offset_mm",
+             "opening_width_mm", "part_width_mm", "axis")
+
+
+def _snap(it: dict[str, Any]) -> dict[str, Any]:
+    return {k: it[k] for k in SNAP_KEYS if k in it}
+
+
+def _close(a: Any, b: Any) -> bool:
+    if a is None or b is None:
+        return a is None and b is None
+    if isinstance(a, list):
+        return isinstance(b, list) and len(a) == len(b) and all(abs(x - y) <= board_fit.EPS_MM for x, y in zip(a, b))
+    return abs(float(a) - float(b)) <= board_fit.EPS_MM
+
+
+def _same_item(snap: dict[str, Any], it: dict[str, Any]) -> bool:
+    """같은 자리 · 같은 값 · 같은 판정. 차이는 계산 허용오차(0.001 mm) 안이어야 한다."""
+    return snap.get("status") == it.get("status") and all(_close(snap.get(k), it.get(k)) for k in ("value_mm", "at", "to"))
+
+
+def _differs(snap: dict[str, Any], it: dict[str, Any]) -> str:
+    out = []
+    if not _close(snap.get("value_mm"), it.get("value_mm")):
+        out.append(f"값 {snap.get('value_mm')} → {it.get('value_mm')} mm")
+    if not _close(snap.get("at"), it.get("at")) or not _close(snap.get("to"), it.get("to")):
+        out.append("자리가 다름")
+    if snap.get("status") != it.get("status"):
+        out.append(f"판정 {board_fit.STATUS_KO.get(snap.get('status', ''), '')} → {board_fit.STATUS_KO.get(it.get('status', ''), '')}")
+    return "고정할 때와 다릅니다: " + ", ".join(out) + "."
+
+
+def _pin_out(r: dict[str, Any], current: dict[str, Any], checks: list[dict[str, Any]]) -> dict[str, Any]:
+    snap, cond = json.loads(r["snapshot_json"]), json.loads(r["conditions_json"])
+    now_it = next((i for i in current.get("items", []) if i.get("key") == r["item_key"]), None)
+    key = (current.get("inputs") or {}).get("key")
+    now = "gone" if not now_it else "same" if _same_item(snap, now_it) else "changed"
+    people = [r["created_by"]] + [c["checker"] for c in checks if c["same"] and c["checker"] != r["created_by"]]
+    return {"id": r["id"], "item_key": r["item_key"], "title": r["title"], "note": r["note"], "created_by": r["created_by"],
+            "created_name": r["created_name"], "created_at": r["created_at"], "snapshot": snap,
+            "conditions": {"pcb_sha": cond["pcb_sha"], "mech_sha": cond["mech_sha"], "rule_version": cond["rule_version"],
+                           "alignment": cond["alignment"], "roles": cond["roles"], "rules_source": (cond.get("rules") or {}).get("source", "")},
+            "same_conditions": key == _cond_key(cond) if key else None,
+            "now": now, "now_item": _snap(now_it) if now_it else None,
+            "checks": [{"checker": c["checker"], "checker_name": c["checker_name"], "same": bool(c["same"]), "value_mm": c["value_mm"],
+                        "at": json.loads(c["at_json"]) if c["at_json"] else None, "detail": c["detail"], "checked_at": c["checked_at"]}
+                       for c in checks],
+            "reproduced_by": people, "reproduced": len(set(people)) >= 2}
+
+
 def _brief(p: dict[str, Any]) -> dict[str, Any]:
     res = p.get("result") or {}
     return {k: p[k] for k in ("id", "pcb_id", "mech_id", "created_at")} | {
@@ -490,6 +705,7 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[[Request, str], A
         p = pair_or_404(project_id, pair_id)
         res = store.result(project_id, pair_id)
         return {"pair": _brief({**p, "result": res}), "result": res, "comments": store.comments(pair_id), "reviews": store.reviews(pair_id),
+                "pins": store.pins(project_id, pair_id, res),
                 "pcb_diff": store.revision_diff(project_id, p["pcb_id"]), "mech_diff": store.revision_diff(project_id, p["mech_id"])}
 
     @app.get("/api/projects/{project_id}/design-box")
@@ -542,6 +758,28 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[[Request, str], A
         audit(request, "설계함 단위 지정", project_id, f"{f['revision']} → {f['units']}")
         changed(project_id, "설계함 갱신")
         return {"file": f}
+
+    @app.get("/api/projects/{project_id}/design-box/files/{file_id}/roles")
+    async def design_roles_get(project_id: str, file_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
+        try:
+            return await asyncio.to_thread(store.roles, project_id, file_id)
+        except KeyError as exc:
+            raise HTTPException(404, "파일을 찾을 수 없습니다.") from exc
+
+    @app.put("/api/projects/{project_id}/design-box/files/{file_id}/roles")
+    async def design_roles(project_id: str, file_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """레이어 역할 지정(FIT-01). 빈 표를 보내면 사람이 정한 역할을 지우고 추정으로 돌아간다."""
+        ensure_visible(request, project_id)
+        try:
+            r = await asyncio.to_thread(store.set_roles, project_id, file_id, body.get("roles"), who(request))
+        except KeyError as exc:
+            raise HTTPException(404, "파일을 찾을 수 없습니다.") from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "설계함 레이어 역할 지정", project_id, f"{file_id}: {json.dumps(r['confirmed'], ensure_ascii=False)}")
+        changed(project_id, "설계함 갱신")
+        return r
 
     @app.put("/api/projects/{project_id}/design-box/rules")
     async def design_rules(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -596,6 +834,32 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[[Request, str], A
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         changed(project_id, "설계함 의견")
+        return out
+
+    @app.post("/api/projects/{project_id}/design-box/pairs/{pair_id}/pins")
+    async def design_pin(project_id: str, pair_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """지적 하나의 자리 · 값을 그때의 조건과 함께 고정한다(FIT-01). 같은 요청 번호는 한 번만 저장한다."""
+        ctx = ensure_visible(request, project_id)
+        p = pair_or_404(project_id, pair_id)
+        try:
+            out = await asyncio.to_thread(store.add_pin, project_id, p, body, who(request), name_of(ctx))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "설계함 지적 고정", project_id, f"{pair_id} {str(body.get('item_key') or '')[:80]}")
+        changed(project_id, "설계함 갱신")
+        return out
+
+    @app.post("/api/projects/{project_id}/design-box/pairs/{pair_id}/pins/{pin_id}/check")
+    async def design_pin_check(project_id: str, pair_id: str, pin_id: str, request: Request) -> dict[str, Any]:
+        """재현 확인: 고정한 조건으로 다시 계산해 같은 자리 · 같은 값인지 적는다."""
+        ctx = ensure_visible(request, project_id)
+        p = pair_or_404(project_id, pair_id)
+        try:
+            out = await asyncio.to_thread(store.check_pin, project_id, p, pin_id, who(request), name_of(ctx))
+        except KeyError as exc:
+            raise HTTPException(404, "고정한 지적을 찾을 수 없습니다.") from exc
+        audit(request, "설계함 재현 확인", project_id, f"{pair_id} {pin_id}")
+        changed(project_id, "설계함 갱신")
         return out
 
     @app.post("/api/projects/{project_id}/design-box/pairs/{pair_id}/review")

@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import { ChevronDown } from "lucide-react";
 import type { DesignItem } from "../../api/client";
-import { fitNote, fitRatio, fitText, isCheck, pointName, pointSize, spotKey, spotState } from "../../lib/bench";
+import { fitNote, fitRatio, fitText, isCheck, isGap, pointName, pointSize, sourceText, spotKey, spotState } from "../../lib/bench";
 import { axisSpan } from "../../lib/goals";
 import { knit } from "../../lib/text";
 import { StatusMark } from "../Glyphs";
@@ -42,7 +42,7 @@ function FitRow({ it, ratio, span, ruled, on, onPick }: { it: DesignItem; ratio:
   return (
     <li className="fit" data-on={on || undefined} data-status={it.status}>
       <button type="button" aria-expanded={on} onClick={onPick}>
-        <span className="fit-name"><b>{pointName(it.title)}</b><small>{it.kind === "outline" ? "공차를 뺀 값" : pointSize(it.title)}</small></span>
+        <span className="fit-name"><b>{pointName(it.title)}</b><small>{isGap(it) ? "공차를 뺀 값" : pointSize(it.title)}</small></span>
         {ruled && (
           <span className="goal-bar" data-side={ratio !== null && ratio > 1 ? "over" : undefined} style={{ "--to": `${ratio === null ? 0 : (Math.min(ratio, span) / span) * 100}%` } as CSSProperties} aria-hidden>
             {ratio !== null && <><i /><i /></>}
@@ -51,7 +51,7 @@ function FitRow({ it, ratio, span, ruled, on, onPick }: { it: DesignItem; ratio:
         <span className="fit-value num"><b data-tone={s.shape && s.tone}>{s.shape && <StatusMark shape={s.shape} />}{text?.value ?? "값 없음"}</b><small>{text?.rule || s.text}</small></span>
         <span className="sr-only">{s.text}</span>
       </button>
-      <Fold open={on} lazy><p className="fit-note">{fitNote(it)}</p></Fold>
+      <Fold open={on} lazy><p className="fit-note">{fitNote(it)}</p>{it.source && <p className="fit-note num">{sourceText(it.source)}</p>}</Fold>
     </li>
   );
 }
