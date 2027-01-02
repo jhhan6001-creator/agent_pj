@@ -364,6 +364,7 @@ class Engine:
         self.reviewer = Reviewer(settings, self.llm, self.bb)
         if mcp is not None and settings.web_research:
             self.reviewer.search_fn = lambda q: mcp.search_web_market(q, 3)
+            self.reviewer.names_fn = self._project_names
         self.runner = AgentRunner(settings, self.llm, self.bb, knowledge=self._search_knowledge if mcp else None,
                                   tools=mcp)
         self._locks: dict[str, asyncio.Lock] = defaultdict(lambda: ProjectLock(self.changes.requester))
@@ -1027,6 +1028,11 @@ class Engine:
                 "blocked": "blocked"}.get(result.kind, result.kind)
 
     # ================================================================ v0.2: RAG / PPT MCP
+    def _project_names(self, project_id: str) -> list[str]:
+        """검토의 웹 검색어에서 뺄 과제 이름: 개요서 제목 · 과제 코드."""
+        meta = self.ax.project_meta(project_id)
+        return [str(meta["brief"].get("title") or ""), str(meta["project_code"])]
+
     async def _search_knowledge(self, query: str, project_id: str) -> list[dict[str, Any]]:
         assert self.mcp is not None
         try:  # v0.7: 팀장이 승인한 동의어·약어로 쿼리 확장 (RETRIEVAL 버킷)

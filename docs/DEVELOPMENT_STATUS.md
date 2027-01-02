@@ -1,5 +1,23 @@
 # RD-AX 개발 현황과 인수인계
 
+## Engine 4.27.0 · 공학 논문 · 미국 FDA 검색과 오류 4건 수정 · Claude Code · 4fdd24f(#169) 위 · claude/project-thread-lwpieh
+
+공개 API 도입 검토(2027-01-02 사용자 결정 「오류 수정 + 키 없는 API」). [ADR 088](adr/088-keyless-public-sources.md)(같은 번호를 쓰는 병렬 작업이 여럿이라 비워 둔 번호). Platform 4.85.0 · Connect 0.16.0 유지, 화면 · 표 변경 없음.
+새 모듈 `core/public_sources.py`, 바꾼 곳 `mcp_servers/web_search_server.py` · `core/mcp_client.py` · `agents/researcher/*` · `core/parts_lookup.py` · `config/holidays_kr.yaml` · `adapters/slack_spark.py`.
+Slack 의 문헌 · 특허 검색이 대화 글을 그대로 내보내던 것도 같은 날 사용자 요청으로 고쳤다(짧은 영어 검색어만, 못 만들면 검색 안 함). 시험 `tests/test_engine_4270_slack_queries.py`, 실제 Slack 과 실제 모델은 미검증.
+심층리서치도 계획의 검색어가 비면 지시 앞 80자를 내보내던 것을 없앴다(`agents/researcher/common.py` 의 `outside_query`, 사용자 결정).
+회로 · 기구 · 펌웨어 산출물 검토가 제목과 핵심 내용 앞 160자를 웹 검색에 보내던 것도 영어 일반 낱말만 나가게 바꿨다(`core/reviewer.py` 의 `review_search_query`, 사용자 결정). 시험 `tests/test_engine_4270_review_queries.py`.
+Engine 4.24.0 · 4.25.0 은 병렬 작업의 번호 조정으로 쓰지 않았다.
+
+자동: `tests/test_engine_4270_public_sources.py`(합치기 · 철회 제외 · 심사 전 표시 · 나가는 검색어 · 한 곳 장애 · 전부 장애 · 재시도 · PubMed 철회와 DOI · 등급 상한 · FDA 흐름과 장애 ·
+MCP 연결 · 서브에이전트 · 공휴일 누락 검사 · Mouser 미저장), 합성 응답만 쓴다. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+실제 확인: 개발 환경에서 이 코드로 PubMed · Crossref · Europe PMC · arXiv 에 일반 검색어를 보내 결과 · 철회 제외(DOI 10.1111/srt.13484 와 그 공지)를 보았다.
+
+미검증: openFDA 실제 응답(개발 환경에서 막힘, 공개된 필드 정의와 합성 응답으로만 시험), 실제 모델이 만드는 검색어의 품질, 실제 과제 보고서, Mouser 키를 쓰는 서버의 조회, 운영 서버.
+범위 밖: 키가 필요한 API(식약처 · KIPRISPlus · 특일 정보 · Digi-Key 대장 연결), 이미 만든 보고서의 등급 재계산,
+주말만 세는 영업일 계산(`core/action_policy.py` · `core/handoffs.py` · `core/personal_timing.py`).
+다음 행동: 배포 뒤 과제 하나에서 심층리서치를 돌려 Evidence Matrix 에 doi.org · fda.gov 출처가 붙는지, 「추가 조사 필요」에 FDA 안내가 나오는지 본다. MCP 서버를 따로 켜 둔 PC 는 다시 켜야 새 도구가 보인다.
+
 ## Engine 4.26.0 · Platform 4.85.0 · 코파일럿에게 가르친 기억 · Claude Code · b0fb101(#166) 위 · claude/project-thread-b3l4w3
 
 2027-01-02 사용자 결정 「1단계 기억 카드부터」. [ADR 085](adr/085-copilot-taught-memory.md).
@@ -49,6 +67,7 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 05(+ U01 · U02 · U03 개인방 �
 겹침: #169 가 같은 계정의 「가르친 기억」과 `/api/me/memories` 를 만든다. 05 의 주소는 `/api/me/room-memories` 로 나눴고, 뒤에 병합하는 쪽이 「내 방 전체」 기억을 그쪽으로 합친다. → 4.85.0 에서 합쳤다(ADR 085).
 다음 행동: 배포 뒤 PC 에서 「애자일 뜻이 뭐야?」로 방을 만들고 「기억해: 표에는 단위 열을 넣어」를 보낸 다음, 휴대폰에서 같은 계정으로 「나의 워크스페이스」를 열어
 같은 방 · 같은 갈래 · 쓰던 글이 보이는지, 다른 계정으로 로그인하면 목록이 비는지 본다.
+
 ## Platform 4.82.0 · Slack 조회 분기와 과제 이름 찾기 · Claude Code · 636dd0a(#170) 위 · claude/slack-lookup-03-main
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 03, 통합개발기준 단위 03 행 · S12 반영. [ADR 082](adr/082-slack-lookup-branch.md). 2차(03 · 05 · 09 · 11) 병렬이다. 번호는 main(4.81.0 · ADR 081) 다음을 잡았다.
@@ -95,6 +114,7 @@ RD-AX 5.0 통합설계안 v1.2(주 개발 기준, 단위 02 관련 장은 v1.1 �
 미검증: 실제 Slack 워크스페이스의 App Home 표시, 운영 서버 · 실제 과제 자료에서의 응답 시간, 실제 브라우저 화면(화면 소스는 바꾸지 않았다).
 범위 밖: Slack 에서 링크 없이 과제명 · 코드로 찾기와 조회 · 생성 분기(단위 03), 웹 화면의 현황 카드 · 범위 바꾸기 단추(단위 10 · 11), 팀장 브리핑(단위 12).
 다음 행동: 배포 뒤 한 과제의 병목 하나를 해소하고 대시보드 과제 목록 · Slack App Home 의 미해결 건수가 함께 줄어드는지 본다.
+
 ## Platform 4.79.0 · 공통 요청 번호 · 작업-결과 연결표 · Claude Code · 517f327(#165) 위 · claude/platform-04-request-numbers
 
 RD-AX 5.0 통합설계안 v1.2(2027-01-02 주 개발 기준으로 바뀜, 작업 단위표는 v1.1 과 같음) 작업 단위 04(+ U04 · U05 일부 · 30.1 대조 조건 ④). [ADR 079](adr/079-request-numbers-and-job-refs.md). 02(공통 과제 현황)와 병렬 작업이라 번호는 가번호이며 뒤에 병합하는 쪽이 다시 매긴다(#165 가 4.78.0 을 먼저 써서 4.79.0).

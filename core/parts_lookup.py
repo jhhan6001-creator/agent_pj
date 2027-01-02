@@ -9,6 +9,9 @@ import httpx
 
 APPROVED = Path(__file__).resolve().parents[1] / "config" / "parts_approved.csv"
 
+# Mouser API 약관은 응답 저장을 허용하지 않는다: 조회할 때마다 새로 묻고, 전에 저장한 행도 지운다
+NO_STORE = ("mouser",)
+
 
 class PartsLookup:
     def __init__(self, db, source="", auth=None, http=httpx, approved=APPROVED):
@@ -21,6 +24,7 @@ class PartsLookup:
         with closing(sqlite3.connect(db)) as con, con:
             con.execute("""CREATE TABLE IF NOT EXISTS parts_cache(
             mpn TEXT, source TEXT, payload_json TEXT, fetched_at INTEGER, PRIMARY KEY(mpn, source))""")
+            con.executemany("DELETE FROM parts_cache WHERE source=?", [(s,) for s in NO_STORE])
 
     @classmethod
     def configured(cls, settings):
@@ -80,8 +84,9 @@ class PartsLookup:
         key = mpn.strip().upper()
         if key and self.source and self.auth:
             with closing(sqlite3.connect(self.db)) as con:
-                hit = con.execute("SELECT payload_json FROM parts_cache WHERE mpn=? AND source=? AND fetched_at>?",
-                                  (key,self.source,time.time()-7*86400)).fetchone()
+                hit = None if self.source in NO_STORE else con.execute(
+                    "SELECT payload_json FROM parts_cache WHERE mpn=? AND source=? AND fetched_at>?",
+                    (key,self.source,time.time()-7*86400)).fetchone()
                 if hit:
                     return json.loads(hit[0])
                 try:
@@ -92,6 +97,8 @@ class PartsLookup:
                     mfr,life,stock,url = data
                     row = dict(source=self.source,exists=True,manufacturer=mfr,lifecycle=life or "unknown",
                                stock=stock,datasheet=url or "")
+                    if self.source in NO_STORE:
+                        return row
                     with con:
                         con.execute("INSERT OR REPLACE INTO parts_cache VALUES (?,?,?,?)",
                                     (key,self.source,json.dumps(row),int(time.time())))
