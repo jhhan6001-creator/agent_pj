@@ -1,9 +1,9 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.97.0 · Engine 4.32.0 · 주소록 추천 · 공유 사본 메일 초안 · 공개 범위 확인 · 구매 코드 확인 · Claude Code · main f88919c(#179) 위 · claude/platform-19-mail-purchase-drafts
+## Platform 4.97.0 · Engine 4.32.0 · 주소록 추천 · 공유 사본 메일 초안 · 공개 범위 확인 · 구매 코드 확인 · Claude Code · main 936e3be(#182) 위 · claude/platform-19-mail-purchase-drafts
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 19(15.2 · 15.3 · 7.2 메일 행 · 22.5 · 10.5, 통합개발기준 4장 19 행 · S17 품의 행). [ADR 099](adr/099-mail-purchase-drafts-scope-and-codes.md).
-번호는 가번호다. 07(#180) · 08(#179) 병합본 위로 옮겼다. 병합 순서(13 → 14 → 15 → 16 → 19) 차례가 오면 main 을 다시 합치고 번호 · dist 를 맞춘다.
+번호는 가번호다. 07(#180) · 08(#179) · 13(#182) 병합본 위로 옮겼다. 병합 순서(14 → 15 → 16 → 19) 차례가 오면 main 을 다시 합치고 번호 · dist 를 맞춘다.
 새 모듈 `core/mail_scope.py`(받는 사람 판정 · 확인 지문 · 막힘 · 초성 · 사본 메일 본문, 순수 함수), `core/mail_scope_routes.py`(사본 → 메일 초안 · 확인표 주소).
 고친 곳: `mail_client.py`(`scope_json` 열 · 사본 초안 · 첨부 범위 표시 유지 · 발송 직전 범위 대조 · 주소록 초성 · 동명이인 · 역할), `api_server.py`(설치 · 생성 가지 · 발송 인자 · 409 한 곳),
 `erp_purchase.py`(`code_check`), `erp_routes.py`(코드 확인 주소 · 이카운트 입력 전 코드 확인). 화면: `MailDraftModal.tsx` · `RecipientInput.tsx` · `PurchasePanel.tsx` · `MyRoomsPage.tsx` · `api/client.ts` · `lib/purchase.ts`.
@@ -20,6 +20,23 @@ API: 사본 → 메일 초안의 본문 · 첨부(가린 그림 한 장) · 개�
 범위 밖: 과제 산출물 · 설계함 자료를 메일 첨부로 고르기(공개 범위 기록 없음), 발송 뒤 과제에 「발송 결과 · 다음 확인일」 잇기(15.2 마지막 문장), 품의서를 결재자에게 메일로 보내기(상신은 이카운트).
 다음 행동: 배포 뒤 내 방에서 팀에 보낸 사본의 「메일 초안」을 눌러 본문 · 그림 한 장을 확인하고, 받는 사람에 외부 주소를 넣어 범위 밖 확인 창이 뜨는지 본다(보내지 않아도 확인표는 보인다).
 구매 건에서 거래처 · 창고를 고른 뒤 「구매 코드 확인」 카드가 모두 「대응표와 맞음」인지 본다.
+## Platform 4.92.0 · Engine 4.30.0 · P17 비교와 평면 검토 한 건 연결 · Claude Code · f88919c(#179) 위 · claude/platform-13-p17-planar
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 13(14.1 ④–⑥ · 14.2 · 14.3 · 24.1, 통합개발기준 4장 13행 S05 · S09 · S10 · S18). [ADR 094](adr/094-p17-compare-planar-review.md).
+단위 10(#177) 브랜치 위에서 만들고 06 · 07 · 08 병합 뒤 main(f88919c) 으로 옮겼다. 다음은 14(#181)다.
+번호는 main(4.91.0 · Engine 4.29.0 · ADR 093) 다음인 Platform 4.92.0 · Engine 4.30.0 · ADR 094 다.
+새 모듈 `core/planar_review.py`(계산 · 기록 · 재검사 · 결정 · 코파일럿 글) · `core/planar_routes.py`(주소 `/api/projects/{id}/planar/...`), 화면 `components/baseline/PlanarReview.tsx` · `api/planar.ts` · `styles/planar.css`.
+바꾼 공유 파일: `core/baselines.py`(선택 칸 여섯), `core/api_server.py`, `core/copilot_target.py` · `core/copilot_surfaces.py`(선택 종류 `planar`), `core/senior_review.py`(S18), `core/ax_eval/subjects.py`,
+`components/BaselinePanel.tsx`, `pages/ProjectWorkspace.tsx`(`?planar=`), `main.tsx`.
+
+자동: `tests/test_platform_4920_planar_review.py` 9건(14.3 수치와 고정 자료 일치 · 정렬안 +0.40 · 공차/출처/좌표 확인 없으면 명목까지 · 경계 미판정 · 읽은 칸만 재검사(단가 · 다른 축 유지, 파일 교체 확인 필요, 삭제 노출 중지) ·
+지난 결정 승계 0 · 차이 행 → 검토 위치 → 기록 → 동료 수정 → 다시 확인 → 재검사 2회와 거둠 문구 · 같은 요청 번호 한 번 · 결정 기록과 다른 폭 재계산 · 권한 · 비공개 과제 · 팀장 전용 가림 ·
+코파일럿 선택 재조회와 선임 검토 계산 · 평가 세트 S18 통과), 기존 `test_engine_4280_ax_eval` · `test_platform_4880_screen_ax`.
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다(watchdog 이 필요한 시험은 이 환경에서 모으지 못해 CI 에 맡김).
+
+미검증: 실제 브라우저 화면(이 환경에 Chromium 이 없다), 실제 보드 · 하우징 자료의 좌표 · 폭, 두 사람이 동시에 재검사하는 흐름(한 번만 잇는 조건은 단위 시험만), 운영 서버.
+범위 밖: 정렬안을 기준판에 반영(단위 08 의 제안으로), 설계함 DXF 에서 중심 · 폭 자동 제안, 회전 · 곡선 개구 · Z · 벽 두께(단위 17), Slack · 주간보고 상태 문구(14.1 ⑧).
+다음 행동: 배포 뒤 합성 과제에서 승인판 → 작업안(J2 X +1.20)을 만들어 「평면 검토」 → 기록 → H02 중심을 고친 뒤 행에 「다시 확인」이 뜨는지, 재검사에서 정렬안이 +0.40 인지 본다.
 ## Platform 4.91.0 · 기존 과제의 반영 위치 · 승인 · 결과 회신 · Claude Code · ce11fbb(#180) 위 · claude/platform-08-proposals
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 08(5.1 · 5.3 · 5.5 · 13.1 · 13.2 · 13.4 · 17장, 통합개발기준 2.2 9단계 · 2.7 · S06). [ADR 093](adr/093-proposals-apply-and-return.md).

@@ -564,7 +564,8 @@ NOT_RECORDED = {
     "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read my_job_seen me_proposal_read",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
                             "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview lab_preview "
-                            "schedule_read schedule_find schedule_preview ecount_check parts_ledger_preview part_case_replay copilot_review proposal_places",
+                            "schedule_read schedule_find schedule_preview ecount_check parts_ledger_preview part_case_replay copilot_review proposal_places "
+                            "planar_view planar_reapply",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue flash_pending flash_file flash_engine_file""",
@@ -598,6 +599,8 @@ NOT_RECORDED = {
     "팀장 1:1 질문 · 상담 메모 (작성한 팀장만 보는 자료, 팀 변경 이력에 남기지 않음 — ADR 089)": "add_lead_note delete_lead_note",
     "팀장 지원 약속 · 근거 정정 (지원 · 정정 표에 요청자 · 받는 사람 · 답 · 판단 사유 · 시각을 남기고, 약속과 정정 판단은 감사 기록에도 남김 — ADR 089)":
         "add_lead_support close_lead_support answer_my_support request_my_correction decide_lead_correction",
+    "평면 검토 기록 · 재검사 · 결정 (기록 표에 만든 사람 · 시각 · 근거판 · 칸 값을 남기고 감사 기록에도 남김. 기준판은 바꾸지 않음 — ADR 094)":
+        "planar_record planar_recheck planar_decide",
     "구매 건 · ERP 대응표 · 이카운트 등록 (건 · 표마다 판 번호 · 고친 사람 · 시각, 등록은 작업 기록에 보낸 사람 · 결과를 남기고 감사 기록에도 남김)":
         "erp_map_put erp_item_link purchase_open purchase_edit purchase_table purchase_rows purchase_draft purchase_codes purchase_external "
         "ecount_sync ecount_purchase ecount_job_resolve",
