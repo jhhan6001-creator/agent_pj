@@ -3,6 +3,7 @@
 //  · 판정은 서버가 원본 곡선으로 계산한다. 화면의 그림은 위치 확인용이며 합격을 정하지 않는다.
 //  · 겹치기 전에 정할 것(단위 · 방향)과 빠진 도면은 무대가 놓일 자리에서 묻는다. 답하면 그 자리에 도면이 겹쳐진다.
 //  · 공유 링크는 보기 상태만 담고, 받는 사람이 열 때 서버가 과제 권한을 다시 확인한다.
+//  4.74.0 (FIT-01, ADR 075): 레이어 역할 지정 · 정렬 오차 · 지적 고정과 재현 확인. 공유 링크는 고정 열쇠(item_key)로 같은 자리를 연다.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type Ref } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { api, ApiError, fmtNear, type DesignBoxData, type DesignComment, type DesignFile, type DesignMove, type DesignPairDetail, type DesignRules } from "../api/client";
@@ -11,7 +12,7 @@ import { useAccount } from "../hooks/useAccount";
 import { useMedia } from "../hooks/useIsMobile";
 import { askValue } from "../lib/ask";
 import { BEAUTY_MED_SPOTS } from "../lib/beautyMedAssets";
-import { fitState, fitSummary, isCheck, mmText, place, pointName, signed, spotKey, spotState, turnText, type Align, type State } from "../lib/bench";
+import { fitState, fitSummary, isCheck, isGap, mmText, place, pointName, signed, spotKey, spotState, turnText, type Align, type State } from "../lib/bench";
 import { copyText } from "../lib/clipboard";
 import { sizeText } from "../lib/library";
 import { prefersReducedMotion } from "../lib/motion";
@@ -21,6 +22,8 @@ import { StageAsk, TurnAsk, UnitsAsk } from "./design/DesignAsk";
 import DesignUpload from "./design/DesignUpload";
 import FixAsk from "./design/FixAsk";
 import FitList from "./design/FitList";
+import LayerRoles from "./design/LayerRoles";
+import PinList from "./design/PinList";
 import PlaneStage, { type PlaneHandle, type Pt, type Spot, type View } from "./design/PlaneStage";
 import { IconAlign, IconDownload, IconShare, IconUpload } from "./icons/AxIcons";
 import LoadState from "./LoadState";
@@ -34,7 +37,9 @@ type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type Kind = "pcb" | "mech";
 const RULE_FIELDS: [keyof DesignRules, string][] = [
   ["min_edge_clearance_mm", "외곽 최소 간격"], ["hole_offset_max_mm", "홀 허용 편차"], ["assembly_tol_mm", "조립 위치 공차"], ["housing_tol_mm", "하우징 공차"],
+  ["opening_min_margin_mm", "개구 최소 여유"],
 ];
+const reqId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 const noUnits = (f?: DesignFile) => !!f && f.format === "dxf" && !f.units;
 const sizeOf = (f: DesignFile) => (f.summary.size_mm ? `${f.summary.size_mm[0]} × ${f.summary.size_mm[1]} mm` : f.format === "step" ? "3D 모델" : "단위 없음");
 
@@ -92,12 +97,12 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
     token.current = viewToken;
     api.designView(viewToken).then((v) => {
       if (v.project_id !== projectId) return;
-      setShared({ pair: v.pair_id, item: v.state.item_id ?? "", view: v.state.center && v.state.zoom ? { cx: v.state.center[0], cy: v.state.center[1], zoom: v.state.zoom } : null });
+      setShared({ pair: v.pair_id, item: v.state.item_key ?? v.state.item_id ?? "", view: v.state.center && v.state.zoom ? { cx: v.state.center[0], cy: v.state.center[1], zoom: v.state.zoom } : null });
     }).catch((e) => setErr(e instanceof ApiError && e.status === 403 ? "이 공유 보기를 열 권한이 없습니다." : e.message));
   }, [viewToken, projectId]);
   const items = detail?.result.items ?? [];
   useEffect(() => {
-    const it = shared?.item && detail?.pair.id === shared.pair ? detail.result.items.find((i) => i.id === shared.item) : undefined;
+    const it = shared?.item && detail?.pair.id === shared.pair ? detail.result.items.find((i) => i.key === shared.item) ?? detail.result.items.find((i) => i.id === shared.item) : undefined;
     if (it) setPicked(spotKey(it));
   }, [shared, detail]);
 
@@ -144,10 +149,26 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
     if (!detail) return false;
     try {
       const v = stage.current?.view(), it = items.find((i) => spotKey(i) === picked);
-      const r = await api.shareDesignView(projectId, detail.pair.id, { ...(v && { center: [v.cx, v.cy], zoom: v.zoom }), item_id: it?.id });
+      const r = await api.shareDesignView(projectId, detail.pair.id, { ...(v && { center: [v.cx, v.cy], zoom: v.zoom }), item_id: it?.id, item_key: it?.key });
       const url = `${location.origin}${location.pathname}${r.path}`;
       if (!(await copyText(url))) { await askValue({ title: "링크를 자동으로 복사하지 못했습니다", body: "아래 주소를 직접 복사해 보내 주세요.", field: { label: "공유 링크", value: url, readOnly: true }, ok: "닫기", no: "취소" }); return false; }
       toast("받는 사람도 이 과제를 볼 권한이 있어야 링크가 열립니다.", "info");
+      return true;
+    } catch (e) { setErr((e as Error).message); return false; }
+  };
+  const refresh = useCallback(async () => { await load(); if (pairId) setDetail(await api.designPair(projectId, pairId)); }, [load, projectId, pairId]);
+  const pinItem = async (key: string) => {
+    if (!detail) return false;
+    try { const r = await api.pinDesignItem(projectId, detail.pair.id, { item_key: key, request_id: reqId() }); setDetail({ ...detail, pins: r.pins }); return true; }
+    catch (e) { setErr((e as Error).message); return false; }
+  };
+  const checkPin = async (id: string) => {
+    if (!detail) return false;
+    try {
+      const r = await api.checkDesignPin(projectId, detail.pair.id, id);
+      setDetail({ ...detail, pins: r.pins });
+      const p = r.pins.find((x) => x.id === id);
+      toast(p?.checks.find((c) => c.checker === me)?.same ? "같은 조건으로 다시 계산해 같은 자리 · 같은 값을 얻었습니다." : "다시 계산한 값이 고정할 때와 다릅니다. 줄 아래 설명을 확인해 주세요.", "info");
       return true;
     } catch (e) { setErr((e as Error).message); return false; }
   };
@@ -171,7 +192,7 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
   const plan = !!res && !!(res.geometry.pcb || res.geometry.housing) && turn?.status !== "ambiguous";
   const spots: Spot[] = items.filter((i) => i.at).map((i) => ({
     id: spotKey(i), at: i.at!, to: i.to ?? i.at!, name: i.kind === "outline" ? "간격" : isCheck(i) ? pointName(i.title) : "확인할 곳",
-    value: i.value_mm === undefined ? "" : mmText(i.value_mm), state: spotState(i), gap: i.kind === "outline",
+    value: i.value_mm === undefined ? "" : mmText(i.value_mm), state: spotState(i), gap: isGap(i),
   }));
   const mark = (f: DesignFile, kind: Kind): State | undefined => {
     if ((kind === "pcb" ? pcbs : mechs).length < 2) return undefined;
@@ -229,7 +250,8 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
                     start={shared?.pair === detail!.pair.id ? shared.view : null} spots={spots} picked={picked} onPick={pick} comments={detail!.comments} openComment={openNote} onComment={openComment}
                     ghost={move} pin={pin} placing={placing} onPlacing={setPlacing} onPlace={(p) => { setPin(p); setPlacing(false); say.current?.focus(); }} />
                   <div className="plane-legend"><span><i data-k="pcb" />PCB {pcb!.revision}</span><span><i data-k="wall" />하우징 {mech!.revision}</span>
-                    <p>{turn?.how === "chosen" ? `사람이 고른 방향(${turnText(turn as Align)})으로 맞췄습니다.` : turn?.status === "ok" ? turn.note || `홀 ${turn.reference_holes}개를 기준으로 맞췄습니다.` : ""} 판정은 원본 곡선으로 계산하며, 높이와 3D 간섭은 검사하지 않습니다.</p>
+                    <p>{turn?.how === "chosen" ? `사람이 고른 방향(${turnText(turn as Align)})으로 맞췄습니다.` : turn?.status === "ok" ? turn.note || `홀 ${turn.reference_holes}개를 기준으로 맞췄습니다.` : ""}
+                      {typeof turn?.max_error_mm === "number" && ` 기준 홀 정렬 오차는 최대 ${mmText(turn.max_error_mm)}입니다.`} 판정은 원본 곡선으로 계산하며, 높이와 3D 간섭은 검사하지 않습니다.</p>
                     {turn?.how === "chosen" && <button type="button" className="btn-quiet" onClick={() => void align(null)}><IconAlign className="h-4 w-4" />방향 다시 고르기</button>}</div>
                 </>}
             </div>
@@ -237,8 +259,12 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
               <div className="fit-head"><Word {...fitState(res.verdict)}>{fitState(res.verdict).text}</Word><p>{fitSummary(res.verdict, items)}</p>
                 {!rules?.set_by && editor && !rulesOpen && <button type="button" className="btn-ghost" onClick={() => setRulesOpen(true)}>검사 기준 등록</button>}</div>
               <FitList items={items} picked={picked} onPick={pick} />
+              <PinList pins={detail!.pins ?? []} me={me} item={items.find((i) => spotKey(i) === picked && isCheck(i))} onPin={pinItem} onCheck={checkPin}
+                onShow={(key) => { const it = items.find((i) => i.key === key); if (it) { setPicked(spotKey(it)); if (it.at) focus(it.at, it.to ?? it.at); } }} />
               <Moves name={pcb!.revision} diff={detail!.pcb_diff} turn={turn as Align} on={move?.key} onPick={(m) => { setMove(m); if (m) { setPicked(""); focus(m.from, m.to); } }} />
               <Moves name={mech!.revision} diff={detail!.mech_diff} on={move?.key} onPick={(m) => { setMove(m); if (m) { setPicked(""); focus(m.from, m.to); } }} />
+              {pcb!.format === "dxf" && <LayerRoles key={pcb!.id} projectId={projectId} file={pcb!} onSaved={refresh} onError={setErr} />}
+              {mech!.format === "dxf" && <LayerRoles key={mech!.id} projectId={projectId} file={mech!} onSaved={refresh} onError={setErr} />}
               <Rules key={board} rules={rules?.rules ?? res.rules} by={rules?.set_by ?? ""} editable={editor} open={rulesOpen} onOpen={setRulesOpen}
                 onSave={async (r) => { try { await api.setDesignRules(projectId, board, r); await load(); setDetail(await api.designPair(projectId, pairId)); return true; } catch (e) { setErr((e as Error).message); return false; } }} />
               <section className="side-part">

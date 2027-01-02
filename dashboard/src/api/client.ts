@@ -372,22 +372,27 @@ export interface DesignFile {
 }
 export type DesignStatus = "pass" | "fail" | "undetermined" | "na";
 export interface DesignItem {
-  id: string; no: number; kind: "source" | "alignment" | "hole" | "outline"; title: string; status: DesignStatus; status_label: string; detail: string;
+  id: string; no: number; kind: "source" | "alignment" | "hole" | "outline" | "opening" | "keepout" | "roles"; title: string; status: DesignStatus; status_label: string; detail: string;
   at?: [number, number] | null; to?: [number, number] | null; value_mm?: number; limit_mm?: number | null; dx_mm?: number; dy_mm?: number;
   shortfall_mm?: number; worst_mm?: number; margin_mm?: number; nominal_mm?: number;
+  // Platform 4.74.0 (FIT-01, ADR 075): 판본이 같으면 늘 같은 열쇠 · 두 원본 좌표 · 개구 일축 계산
+  key?: string; source?: DesignSource; offset_mm?: number; opening_width_mm?: number; part_width_mm?: number; axis?: "x" | "y"; layers?: string[];
 }
+export interface DesignSource { pcb_mm?: [number, number]; mech_mm?: [number, number]; pcb_file?: [number, number]; mech_file?: [number, number]; pcb_unit?: string; mech_unit?: string }
 export interface DesignAlignCandidate { index: number; rotation_deg: number; tx_mm: number; ty_mm: number; mirror: boolean; matched: number; reference: number; residual_mm: number | null }
 export interface DesignResult {
   verdict: DesignStatus; verdict_label: string; summary: string; counts: Record<string, number>; items: DesignItem[]; reused?: boolean;
   alignment: null | { status: string; how?: string; note?: string; reason?: string; rotation_deg?: number; tx_mm?: number; ty_mm?: number;
-    mirror?: boolean; residual_mm?: number | null; reference_holes?: number; candidates: DesignAlignCandidate[] };
+    mirror?: boolean; residual_mm?: number | null; reference_holes?: number; candidates: DesignAlignCandidate[];
+    max_error_mm?: number | null; reference?: { pcb_hole: number; key: string; pcb_mm: [number, number]; mech_mm: [number, number]; error_mm: number }[] };
+  roles?: { pcb: string; mech: string };
   rules: DesignRules; geometry: { housing?: { loops: DesignPrim[][]; circles: { c: [number, number]; r: number }[] };
     pcb?: { outline: DesignPrim[]; loops: DesignPrim[][]; holes: { c: [number, number]; r: number }[] } };
   inputs?: { pcb: { id: string; revision: string; sha256: string; units: string; original_name: string };
     mech: { id: string; revision: string; sha256: string; units: string; original_name: string }; rules_set_by: string; alignment_by: string };
 }
 export interface DesignRules { min_edge_clearance_mm: number | null; hole_offset_max_mm: number | null; assembly_tol_mm: number | null;
-  housing_tol_mm: number | null; align_residual_max_mm: number; source: string }
+  housing_tol_mm: number | null; align_residual_max_mm: number; source: string; opening_min_margin_mm?: number | null }
 export interface DesignPairBrief { id: string; pcb_id: string; mech_id: string; created_at: string; verdict: DesignStatus | ""; verdict_label: string; summary: string }
 export interface DesignComment { id: string; item_id: string; x: number | null; y: number | null; body: string; author: string; author_name: string;
   pcb_sha: string; mech_sha: string; created_at: string }
@@ -396,10 +401,23 @@ export interface DesignPairDetail {
   pair: DesignPairBrief; result: DesignResult; comments: DesignComment[];
   reviews: { reviewer: string; pcb_sha: string; mech_sha: string; verdict: string; reviewed_at: string }[];
   pcb_diff: null | { base: string; comparable: boolean; moves: DesignMove[] }; mech_diff: null | { base: string; comparable: boolean; moves: DesignMove[] };
+  pins?: DesignPin[];
+}
+export interface DesignRoleLayer { layer: string; loops: number; circles: number; proposed: string; basis: "geometry" | "name" | "none"; hint: string;
+  conflict: boolean; note: string; role: string; used: string }
+export interface DesignRoles { file_id: string; kind: "pcb" | "mech"; layers: DesignRoleLayer[]; confirmed: Record<string, string>;
+  choices: Record<string, string>; set_by: string; set_at: string; open?: string[]; note?: string }
+export type DesignSnap = Pick<DesignItem, "key" | "kind" | "title" | "status" | "value_mm" | "at" | "to" | "source" | "limit_mm" | "worst_mm" | "offset_mm">;
+export interface DesignPin {
+  id: string; item_key: string; title: string; note: string; created_by: string; created_name: string; created_at: string; snapshot: DesignSnap;
+  conditions: { pcb_sha: string; mech_sha: string; rule_version: string; rules_source: string };
+  same_conditions: boolean | null; now: "same" | "changed" | "gone"; now_item: DesignSnap | null;
+  checks: { checker: string; checker_name: string; same: boolean; value_mm: number | null; detail: string; checked_at: string }[];
+  reproduced_by: string[]; reproduced: boolean;
 }
 export interface DesignBoxData { files: DesignFile[]; pairs: DesignPairBrief[]; kinds: Record<string, string>;
   rules: Record<string, { board: string; rules: DesignRules; set_by: string; set_at: string }> }
-export interface DesignViewState { center?: [number, number]; zoom?: number; item_id?: string }
+export interface DesignViewState { center?: [number, number]; zoom?: number; item_id?: string; item_key?: string; pin_id?: string }
 // Platform 4.23.0: 펌웨어 검증 빌드
 export interface FwBinding { signal_id: string; pin: string; function: string; resource: string; active_level: "" | "high" | "low"; pull?: "up" | "down" | "none";
   voltage_v?: number | null; epistemic_state: "verified" | "unverified" }
@@ -1793,6 +1811,13 @@ export const api = {
       { pcb_sha: pcbSha, mech_sha: mechSha, verdict }),
   shareDesignView: (projectId: string, pairId: string, state: DesignViewState) =>
     req<{ token: string; path: string }>("POST", `/api/projects/${enc(projectId)}/design-box/views`, { pair_id: pairId, state }),
+  designRoles: (projectId: string, fileId: string) => req<DesignRoles>("GET", `/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/roles`),
+  setDesignRoles: (projectId: string, fileId: string, roles: Record<string, string>) =>
+    req<DesignRoles>("PUT", `/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/roles`, { roles }),
+  pinDesignItem: (projectId: string, pairId: string, body: { item_key: string; note?: string; request_id: string }) =>
+    req<{ pins: DesignPin[] }>("POST", `/api/projects/${enc(projectId)}/design-box/pairs/${enc(pairId)}/pins`, body),
+  checkDesignPin: (projectId: string, pairId: string, pinId: string) =>
+    req<{ pins: DesignPin[] }>("POST", `/api/projects/${enc(projectId)}/design-box/pairs/${enc(pairId)}/pins/${enc(pinId)}/check`, {}),
   designView: (token: string) =>
     req<{ project_id: string; pair_id: string; file_id: string; state: DesignViewState; created_by: string; created_at: string }>("GET", `/api/design-box/views/${enc(token)}`),
   revisionDiff: (projectId: string, artifactId: string, base = "") =>

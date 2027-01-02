@@ -2021,6 +2021,12 @@ small[data-tuck] { display: none; }
 .rule-list > div { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; align-items: center; gap: 0 0.75rem; min-height: 2.9rem; font-size: 0.9333rem; }
 .rule-list dt { color: rgb(var(--c-fg-secondary)); } .rule-list dd { font-variant-numeric: tabular-nums; text-align: right; color: rgb(var(--c-fg-strong)); }
 .rule-list .goal-unit > input { padding-right: 2.7rem; text-align: right; }
+/* 4.74.0 레이어 역할(FIT-01): 레이어 이름 · 추정 근거 | 역할 고르기 */
+.role-list > div { grid-template-columns: minmax(0, 1fr) 9.5rem; padding-block: 0.3rem; }
+.role-list dt { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.5rem; min-width: 0; }
+.role-list dt > b { font-weight: 600; color: rgb(var(--c-fg-strong)); overflow-wrap: anywhere; }
+.role-list dt > small { flex-basis: 100%; font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); word-break: keep-all; }
+.role-list dd > select { width: 100%; text-align: left; }
 .rule-from { display: block; margin-top: 0.4rem; }
 .rule-end { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.75rem; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
 .rule-end > button { margin-left: auto; }
