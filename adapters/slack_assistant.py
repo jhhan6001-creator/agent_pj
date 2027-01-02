@@ -98,6 +98,15 @@ class SlackAssistant:
                 row = await self.adapter.get_thread_message(client, self.bridge.channel, original) if original else None
                 if row:
                     project_id = f"{self.bridge.channel}:{row['thread_ts']}"
+            # 4.82.0 (ADR 082, 5.0 단위 03): 링크 없이 과제명 · 코드로 물은 현황 질문은 공통 현황으로 답한다(모델 0회)
+            lookup = getattr(self.adapter, "lookup", None)
+            procs = getattr(self.adapter, "procedures", None)
+            if (lookup is not None and not LOCAL_REF.fullmatch(text) and not text.startswith("내자료참고")
+                    and not (procs is not None and procs.wants(text))):
+                intent = lookup.wants(text)
+                if intent is not None and await lookup.handle(client, channel=channel, thread_ts=thread_ts, user=user,
+                                                              text=text, place="dm", thread_pid=project_id, intent=intent):
+                    return
             procedures = getattr(self.adapter, "procedures", None)
             if procedures is not None and not link and procedures.wants(text):
                 await procedures.handle(client, channel, thread_ts, user, text, place="dm")  # 4.46.0 절차 질문
