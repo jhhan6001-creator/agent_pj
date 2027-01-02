@@ -44,6 +44,7 @@ class Switch:
     writes: tuple[tuple[frozenset[str], str], ...] = ()   # (메서드, 경로 정규식). 비면 코드 안의 연결 지점만 쓴다
     exempt: tuple[tuple[frozenset[str], str], ...] = ()   # 쓰기 메서드여도 막지 않는 길(읽음 표시 · 중지)
     kind: str = "write"             # write · flow(코드 연결) · ui(화면 세대)
+    default: str = "on"             # 기록이 없을 때의 상태. 24(개인 이력 학습)는 시범 명단만(pilot)에서 시작한다
 
 
 _W = WRITE_METHODS
@@ -90,6 +91,12 @@ SWITCHES: dict[str, Switch] = {s.key: s for s in (
     Switch("new_delegation", "새 AI 작업 맡기기", "04 · 11",
            "새 과제 지시 · 설계 실행 · 계획 재정리 같은 새 백그라운드 작업 시작",
            "이미 도는 작업의 진행 · 결과 · 중지. 완료 · 진행 · 미확인 작업 목록", kind="flow"),
+    Switch("history_learning", "개인 이력 학습(시범)", "24",
+           "새 동의 켜기 · 작업 이력 기록 · 선호 후보 묻기 · 이력 사례 남기기 · 추천 순서 비교",
+           "동의 끄기(모은 것 삭제) · 사례 지우기 · 전부 지우기 · 이미 고른 기억과 비교 기록 보기",
+           writes=((_P, r"^/api/me/history-learning/(?:events|cases|compare)$"),
+                   (_P, r"^/api/me/history-learning/candidates/[^/]+$")),
+           kind="flow", default="pilot"),
     Switch("slack_lookup", "Slack 현황 조회 분기", "03",
            "Slack 에서 과제 현황을 바로 답하는 일",
            "웹 현황 안내 한 줄(새 방은 만들지 않음) · 웹 현황 조회", kind="flow"),
@@ -106,7 +113,7 @@ class Signal:
 
 
 SIGNALS: dict[str, Signal] = {s.key: s for s in (
-    Signal("cross_account", "다른 계정의 기억 · 자료 노출", ("share", "personalization", "lead_desk"),
+    Signal("cross_account", "다른 계정의 기억 · 자료 노출", ("share", "personalization", "lead_desk", "history_learning"),
            "해당 검색 · 응답 · 공유 중지, 권한 재평가와 캐시 회수",
            "같은 접근 경로를 일반 계정과 역할 회수 계정으로 재확인"),
     Signal("withdrawn_basis", "철회된 근거로 합격 · 시험 완료 선언", ("auto_intervention", "screen_ax"),
@@ -227,7 +234,7 @@ class RolloutStore:
         if key in env_off(self._environ):
             return "off"
         row = self._load().states.get(key)
-        return row["state"] if row and row["state"] in STATES else "on"
+        return row["state"] if row and row["state"] in STATES else SWITCHES[key].default
 
     def pilot(self) -> list[str]:
         return sorted(self._load().pilot)
@@ -303,6 +310,8 @@ class RolloutStore:
         for key, sw in SWITCHES.items():
             if key == "new_ui" or self.allowed(key, email):
                 continue
+            if sw.default == "pilot" and self.state(key) == "pilot" and key not in env_off(self._environ):
+                continue  # 아직 시범으로만 연 기능(24)은 멈춘 것이 아니다. 시범 명단 밖 사람에게 「멈춤」 안내를 띄우지 않는다
             paused.append({"key": key, "label": sw.label, "stops": sw.stops, "keeps": sw.keeps,
                            "pilot_only": self.state(key) == "pilot"})
         return {**self.classic_for(email), "paused": paused, "in_pilot": self.in_pilot(email)}

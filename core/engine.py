@@ -495,6 +495,10 @@ class Engine:
 
         self.rollout = RolloutStore(settings.db_path)
         self.bgjobs.gate = lambda owner: self.rollout.gate("new_delegation", owner)
+        # Engine 4.36.0: 개인 이력 학습 (5.0 단위 24, ADR 102). 시범 명단 + 본인 동의 전에는 아무것도 모으지 않는다
+        from .history_learning import HistoryLearning
+
+        self.history_learning = HistoryLearning(self)
         self.previews = PlanPreviews(notify=self.events.broadcast)  # Engine 4.10.0
         self.collab = CollabAndInputsStore(self)
         # Platform 3.5.0: 개요 탭 「과제 대화」 기록 (지시 ↔ AI 답 · 질문 · 실패를 새로 고쳐도 남게)

@@ -321,6 +321,12 @@ class WeeklyFlow:
                 links.record_submit(em, week, changed, via=via)
             except Exception:  # noqa: BLE001 — 지표 실패가 접수를 되돌리지 않는다
                 log.warning("주간보고 시범 지표 기록 실패", exc_info=False)
+        hl = getattr(self.engine, "history_learning", None)
+        if hl is not None and changed:  # 5.0 단위 24: 동의한 시범 참여자만 제안 → 수정 → 저장을 잇는다(본문은 남기지 않음)
+            try:
+                hl.observe_weekly(em, week, changed)
+            except Exception:  # noqa: BLE001 — 이력 기록 실패가 접수를 되돌리지 않는다
+                log.warning("개인 이력 기록 실패", exc_info=False)
         return saved
 
     # ------------------------------------------------------------------ 요청 DM
