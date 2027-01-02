@@ -33,6 +33,16 @@ export function feedBgJob(e: BusEvent): BackgroundJob | null {
   return job.status !== "running" && (!prev || prev.status === "running") ? job : null;
 }
 
+/** 4.79.0: 서버가 돌려준 한 건으로 갈아 끼운다 (확인 표시 등) */
+export function setBgJob(job: BackgroundJob): void {
+  if (!job?.job_id) return;
+  jobs = sortJobs([job, ...jobs.filter((j) => j.job_id !== job.job_id)]).slice(0, MAX);
+  emit();
+}
+
+/** 4.79.0 (ADR 079): 이 작업이 끝났다고 알고 있는가. 모르는 작업은 false(요청 번호를 그대로 쓴다) */
+export const bgJobFinished = (id: string): boolean => jobs.some((j) => j.job_id === id && j.status !== "running");
+
 /** 방금 이 화면에서 끝난 작업인가 */
 export const justArrived = (id: string): boolean => Date.now() - (arrivedAt.get(id) ?? 0) < ARRIVED_MS;
 

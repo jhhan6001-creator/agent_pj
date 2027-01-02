@@ -16,6 +16,7 @@ import { ProjectTag } from "./ProjectThumb";
 import { artOfFiles } from "./fx/fxClips";
 import ResultArt from "./fx/ResultArt";
 import { Dots, Word, type WordTone } from "./ui";
+import { markJobIdSeen } from "../lib/jobsSeen";
 
 /** 작업함(BackgroundJobTray)과 같은 말 · 같은 색: 끝난 것은 조용히, 확인할 것은 청록, 실패는 빨강 */
 const WORD: Record<ReturnType<typeof resultTone>["tone"], [WordTone, MarkShape?]> = { ok: ["muted"], wait: ["accent", "ok"], err: ["danger", "stop"] };
@@ -52,7 +53,7 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
           const [tone, shape] = WORD[t.tone];
           const art = t.tone === "ok" ? artOfFiles(r.files ?? []) : null;
           return (
-            <button key={`${r.run_id || r.created_at}-${i}`} type="button" onClick={() => setSel(r)} className="m-hit press-card"
+            <button key={`${r.run_id || r.created_at}-${i}`} type="button" onClick={() => { setSel(r); markJobIdSeen(r.job_id); /* 4.79.0: 전문을 연 것 = 작업함에서도 확인함 */ }} className="m-hit press-card"
               data-arrive={liveIds.has(r.run_id || r.created_at) || undefined}>
               {art && <ResultArt art={art} arrive={liveIds.has(r.run_id || r.created_at) && Date.now() - Date.parse(r.created_at) < 5000} className="fx-row mr-3" />}
               <span className="m-body">

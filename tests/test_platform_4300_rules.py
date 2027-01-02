@@ -102,12 +102,15 @@ def test_typed_text_stays_out_of_the_browser(code):
     """브라우저에는 화면 설정과 읽은 자리만 남긴다. 연구 내용이 담길 수 있는 글은 저장하지 않는다."""
     keep = _where(code, r"(?:local|session)Storage\.setItem\(")
     assert keep <= {"api/client.ts", "components/GlobalCopilot.tsx", "components/IdeaRoomPanel.tsx", "components/OnboardingCard.tsx",
-                    "context/AuthContext.tsx", "layouts/AppShell.tsx", "lib/deskLayout.ts", "lib/jobsSeen.ts", "lib/theme.ts",
+                    "context/AuthContext.tsx", "layouts/AppShell.tsx", "lib/deskLayout.ts", "lib/theme.ts",
                     "lib/viewState.ts", "pages/MyAiConnectionPage.tsx", "pages/ScheduleCalendarPage.tsx", "pages/StatusHome.tsx",
                     # 4.47.0: 진동 켬 · 끔(화면 설정)과 「내일 다시」로 내려 둔 줄 id · 날짜(읽은 자리와 같은 성격)
                     "lib/haptics.ts", "lib/deskSnooze.ts",
                     # 4.77.0 (ADR 078): 계정 전환을 알아채는 불투명 열쇠 · 역할만(입력한 글 없음)
-                    "lib/accountScope.ts"}
+                    "lib/accountScope.ts",
+                    # 4.79.0 (ADR 079): 탭 저장소에 요청 번호 · 내용 지문 · 작업 번호만(입력한 글 없음).
+                    # 작업 확인 표시는 서버로 옮겨 lib/jobsSeen.ts 는 더 이상 저장하지 않는다
+                    "lib/requestNumber.ts"}
     assert re.findall(r"localStorage\.setItem\(([^)]*\)?)", code["components/IdeaRoomPanel.tsx"]) == ["seenKey(pid)"]
 
 

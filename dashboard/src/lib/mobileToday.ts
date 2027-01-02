@@ -20,7 +20,10 @@ export function mergeResults(a: RecentResult[], b: RecentResult[], max = RECENT_
     const k = resultKey(r);
     const prev = seen.get(k);
     // 같은 결과면 본문이 더 긴 쪽(서버 기록)을 남긴다
-    if (!prev || (r.text || "").length > (prev.text || "").length) seen.set(k, r);
+    // 4.79.0: 어느 쪽이 남든 작업 번호(job_id)는 잃지 않는다
+    const keep = !prev || (r.text || "").length > (prev.text || "").length ? r : prev;
+    const job = r.job_id || prev?.job_id;
+    seen.set(k, job && !keep.job_id ? { ...keep, job_id: job } : keep);
   }
   return [...seen.values()]
     .sort((x, y) => (Date.parse(y.created_at) || 0) - (Date.parse(x.created_at) || 0))

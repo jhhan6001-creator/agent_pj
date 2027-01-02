@@ -20,7 +20,7 @@ import re
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Optional, Protocol
+from typing import Any, Callable, Optional, Protocol
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
@@ -35,6 +35,7 @@ from mcp_servers.meeting_milestone_server import MeetingMilestoneService
 from core.rag_admin import RagAdminService
 
 from . import change_log, data_scope
+from . import request_numbers
 from .versions import CURRENT, PLATFORM
 from .blackboard import CHARTER_LABELS, safe_name
 from .project_names import display_name, looks_like_id
@@ -168,6 +169,7 @@ class PlanPreviewBody(BaseModel):
 class CommandBody(BaseModel):
     message: str
     project_name: Optional[str] = None
+    request_id: Optional[str] = None  # Platform 4.79.0: 요청 번호(헤더 X-Request-Id 가 먼저, ADR 079)
 
 
 class QuickAskBody(BaseModel):
@@ -1009,7 +1011,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             outputs = [Path(f) for f in (getattr(result, "files", None) or []) if f]
             target = next((f for f in outputs if f.suffix.lower() in {".pptx", ".pdf", ".xlsx", ".md", ".csv"}), None)
             engine.bgjobs.finish(job_id, ok=kind != "error", result_url=(_static_url(engine, target) or "") if target else "",
-                                 message=str(getattr(result, "message", "") or "")[:300])
+                                 message=str(getattr(result, "message", "") or "")[:300],
+                                 run_id=str(getattr(result, "run_id", "") or ""), result_kind=kind)
         if told is not None and getattr(result, "kind", "") != "error":
             told(result)
         else:
@@ -1123,12 +1126,49 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         """대시보드에서 직접 지시 (Slack 없이 테스트할 때). 결과는 WebSocket 으로 온다."""
         if not body.message.strip():
             raise HTTPException(400, "메시지가 비어 있습니다.")
-        return start_web_command(request, project_id, body.message, body.project_name or "")
+        return start_web_command(request, project_id, body.message, body.project_name or "",
+                                 request_id=request_numbers.pick(request.headers, body.model_dump()))
+
+    # ---- Platform 4.79.0 (5.0 작업 단위 04, ADR 079): 공통 요청 번호로 한 번만 접수
+    request_gate = request_numbers.RequestGate(ops)
+
+    def accept_once(request: Request, kind: str, scope: str, request_id: str, content: Any,
+                    start: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        """같은 요청자 · 같은 종류 · 같은 대상 · 같은 번호는 처음 접수한 응답을 돌려준다(repeated=True).
+        같은 번호에 다른 내용은 409 request_id_reused. 처리 중 실패하면 번호를 풀어 다시 보낼 수 있게 한다.
+        번호가 없으면 종전처럼 매번 접수한다."""
+        who = identity(ctx_of(request))
+        claim = request_gate.claim(kind, who, scope, request_id, content)
+        if claim is not None and not claim.fresh:
+            if claim.state == "done" and claim.response:
+                return {**claim.response, "repeated": True}
+            if claim.state == "pending":  # 거의 동시에 온 두 번째: 작업이 이미 섰으면 그 작업을 돌려준다
+                job = engine.bgjobs.for_request(who, request_id)
+                if job is not None:
+                    return {"status": "started", "job_id": job["job_id"], "thread_id": job.get("thread_id", ""),
+                            "request_id": request_id, "repeated": True}
+            raise HTTPException(409, request_numbers.conflict_detail(claim))
+        try:
+            out = start()
+        except BaseException:
+            request_gate.release(claim)
+            raise
+        if request_id:
+            out = {**out, "request_id": request_id}
+        request_gate.finish(claim, out)
+        return {**out, "repeated": False}
 
     def start_web_command(request: Request, project_id: str, message: str, project_name: str = "",
                           label: str = "지시 실행", audit_kind: str = "지시", job_title: str = "",
-                          job_kind: str = "") -> dict[str, Any]:
-        """대시보드 지시 공통 경로 (과제 지시 · Engine 3.0.0 코파일럿 작업 위임)."""
+                          job_kind: str = "", request_id: str = "") -> dict[str, Any]:
+        """대시보드 지시 공통 경로 (과제 지시 · Engine 3.0.0 코파일럿 작업 위임).
+        4.79.0: request_id 가 있으면 새로 고침 · 연속 클릭 뒤에도 작업 한 건만 선다."""
+        return accept_once(request, "job", project_id, request_id, {"message": message},
+                           lambda: _start_web_command(request, project_id, message, project_name, label, audit_kind,
+                                                      job_title, job_kind, request_id))
+
+    def _start_web_command(request: Request, project_id: str, message: str, project_name: str, label: str,
+                           audit_kind: str, job_title: str, job_kind: str, request_id: str) -> dict[str, Any]:
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
         thread_id = engine.ax.project_meta(project_id).get("thread_ts") or f"web_{int(time.time())}"
@@ -1147,7 +1187,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                    meta={"answering": bool(gate.get("awaiting_feedback") or gate.get("kind") == "stage_input")})
         job = engine.bgjobs.start(owner=identity(wctx), project_id=project_id,
                                   title=job_title or message[:60], kind=job_kind, thread_id=thread_id,
-                                  source=_web_source(request))
+                                  source=_web_source(request), request_id=request_id)
         spawn(run_job(project_id, thread_id, label, lambda progress: engine.handle_event(event, progress),
                       job_id=job["job_id"]))
         return {"status": "started", "thread_id": thread_id, "job_id": job["job_id"]}
@@ -1163,6 +1203,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         technology = body.message.strip()
         if not 1 <= len(technology) <= 600:
             raise HTTPException(400, "확정 기술을 1~600자로 입력하세요.")
+        rid = request_numbers.pick(request.headers, body.model_dump())
+        return accept_once(request, "design", project_id, rid, {"technology": technology},
+                           lambda: _start_design(request, ctx, project_id, technology, rid))
+
+    def _start_design(request: Request, ctx: Any, project_id: str, technology: str, rid: str) -> dict[str, Any]:
         if engine.is_busy(project_id) or project_id in design_pending:
             raise HTTPException(409, "진행 중인 작업이 있습니다.")
         basis, reason = engine.design_basis(project_id)
@@ -1173,7 +1218,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         tid = engine.ax.project_meta(project_id).get("thread_ts") or f"web_{time.time_ns()}"
         audit(request, "기술 확정 및 설계 시작", project_id, technology[:80])
         title = "회로·펌웨어 설계 및 검증 계획"
-        job = engine.bgjobs.start(owner=identity(ctx), project_id=project_id, title=title, thread_id=tid)
+        job = engine.bgjobs.start(owner=identity(ctx), project_id=project_id, title=title, thread_id=tid, request_id=rid)
         dialog_add(project_id, "user", "command", f"기술 확정 · 설계 실행 — {technology}",
                    email=identity(ctx), name=who_name(request),
                    meta={"research_id": basis.artifact_id})
@@ -1261,6 +1306,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
               dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
     async def plan_preview_run(project_id: str, preview_id: str, request: Request) -> dict[str, Any]:
         ctx = ensure_visible(request, project_id)
+        rid = request_numbers.pick(request.headers)
+        return accept_once(request, "plan_run", project_id, rid, {"preview_id": preview_id},
+                           lambda: _plan_preview_run(request, ctx, project_id, preview_id, rid))
+
+    def _plan_preview_run(request: Request, ctx: Any, project_id: str, preview_id: str, rid: str) -> dict[str, Any]:
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
         view = engine.previews.view(project_id, preview_id)
@@ -1269,7 +1319,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         audit(request, "새 계획 실행", project_id, preview_id)
         run = engine.telemetry.get_run(view["run_id"]) or {}
         thread_id = run.get("thread_id", "")
-        job = engine.bgjobs.start(owner=identity(ctx), project_id=project_id, title="새 계획으로 실행", thread_id=thread_id)
+        job = engine.bgjobs.start(owner=identity(ctx), project_id=project_id, title="새 계획으로 실행", thread_id=thread_id,
+                                  request_id=rid)
         spawn(run_job(project_id, thread_id, "새 계획 실행",
                       lambda progress: engine.run_preview(project_id, preview_id, progress), job_id=job["job_id"]))
         return {"status": "started", "job_id": job["job_id"]}
@@ -1297,6 +1348,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not res["ok"]:
             raise HTTPException(409, res["message"])
         audit(request, "작업 중단", project_id, res.get("run_id", ""))
+        # 4.79.0 (ADR 079 · v1.2 30.1 ④): 작업함도 곧바로 「중단」. 늦게 온 결과는 작업을 다시 완료로 바꾸지 않는다
+        engine.bgjobs.stop_project(project_id)
         return res
 
     @app.post("/api/projects/{project_id}/runs/{run_id}/retry",
@@ -1706,6 +1759,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
         items = engine.events.recent_results(max(1, min(limit, 50)), project_filter(ctx))
+        # 4.79.0 (ADR 079): 같은 실행을 작업함과 같은 번호로 부른다 — 내가 건 작업의 결과면 job_id 를 붙인다
+        runs = engine.bgjobs.by_run(identity(ctx))
+        for it in items:
+            if it.get("run_id") and it["run_id"] in runs:
+                it["job_id"] = runs[it["run_id"]]
         return {"items": items, "kept_since_restart": True}
 
     # ================================================================ v0.6: 운영 홈 / 팀원 / 미팅 / 산출물 / 관리자
@@ -4444,6 +4502,22 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         jobs = engine.bgjobs.for_owner(identity(ctx), visible=project_filter(ctx), limit=max(1, min(limit, 50)))
         return {"jobs": jobs, "running": sum(1 for j in jobs if j["status"] == "running")}
 
+    @app.post("/api/me/jobs/{job_id}/seen")
+    async def my_job_seen(job_id: str, request: Request) -> dict[str, Any]:
+        """Platform 4.79.0 (ADR 079 · 26장 U05): 결과를 실제로 연 뒤에만 부른다. 본인 작업만, 끝난 작업만 확인 표시.
+        승인 · 질문이 남은 결과는 열어도 「검토 필요」로 남는다. 남의 작업과 없는 작업은 같은 404 로 답한다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        job = engine.bgjobs.get(job_id)
+        visible = project_filter(ctx)
+        if job is None or (job.get("project_id") and not visible(job["project_id"])):
+            raise HTTPException(404, "작업을 찾을 수 없습니다.")
+        out = engine.bgjobs.mark_seen(job_id, identity(ctx))
+        if out is None:
+            raise HTTPException(404, "작업을 찾을 수 없습니다.")
+        return {"job": out}
+
     @app.post("/api/me/intent/capture", dependencies=[Depends(rate_limited)])
     async def capture_member_intent(body: dict[str, Any], request: Request) -> dict[str, Any]:
         """자연어 메모·대화에서 할 일/미팅 의도를 즉시 추출해 내 일정으로 반영한다."""
@@ -5769,37 +5843,49 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         instruction = str(body.get("instruction") or "").strip()[:3000]
         if not instruction:
             raise HTTPException(400, "개요서 수정 지시 내용을 입력해 주세요.")
-        if engine.is_busy(project_id) or project_id in brief_running:
-            raise HTTPException(409, "이 과제는 지금 AI가 작업 중입니다. 끝나면 다시 지시해 주세요.")
-        email = identity(ctx)
-        name = ctx.display_name or (email.split("@")[0] if email and "@" in email else "팀원")
-        engine.bb.log_event(IncomingEvent(
-            event_id=f"web_brief_{int(time.time() * 1000):x}", project_id=project_id, thread_id="web_brief",
-            source="web", actor=Actor(id=f"web_{email or 'local'}", name=name,
-                                      role="lead" if ctx.role == "lead" else "planner"),
-            message=f"[개요서 수정 지시] {instruction}"))
-        user_msg = dialog_add(project_id, "user", "brief", instruction, email=email, name=name)
-        job = engine.bgjobs.start(owner=email, project_id=project_id, title=f"개요서 수정: {instruction[:40]}",
-                                  kind="report", thread_id="web_brief", source=_web_source(request))
-        brief_running[project_id] = job["job_id"]
-        audit(request, "개요서 수정 지시", project_id, instruction[:80])
-        async def guarded() -> dict[str, Any]:
-            try:
-                return await run_brief_revise(project_id, instruction, email=email, slack_id=ctx.slack_user_id,
-                                              sync_plan=body.get("sync_plan", True) is not False,
-                                              reply_to=user_msg.get("msg_id", ""), job_id=job["job_id"])
-            except Exception:
-                log.exception("개요서 수정 작업 오류 (%s)", project_id)
-                engine.bgjobs.finish(job["job_id"], ok=False, message="개요서 수정 실패")
-                engine.events.broadcast({"type": "brief_revise", "project_id": project_id, "state": "failed"})
-                raise
-            finally:
-                brief_running.pop(project_id, None)
+        # 4.79.0: 기다리지 않는 지시만 요청 번호로 한 번 접수한다(기다리는 호출은 응답 자체가 결과)
+        wait = bool(body.get("wait"))
+        rid = "" if wait else request_numbers.pick(request.headers, body)
+        held: dict[str, Any] = {}
 
-        if body.get("wait"):
-            return {"status": "done", "job_id": job["job_id"], **(await guarded())}
-        spawn(guarded())
-        return {"status": "started", "job_id": job["job_id"], "msg_id": user_msg.get("msg_id", "")}
+        def begin() -> dict[str, Any]:
+            if engine.is_busy(project_id) or project_id in brief_running:
+                raise HTTPException(409, "이 과제는 지금 AI가 작업 중입니다. 끝나면 다시 지시해 주세요.")
+            email = identity(ctx)
+            name = ctx.display_name or (email.split("@")[0] if email and "@" in email else "팀원")
+            engine.bb.log_event(IncomingEvent(
+                event_id=f"web_brief_{int(time.time() * 1000):x}", project_id=project_id, thread_id="web_brief",
+                source="web", actor=Actor(id=f"web_{email or 'local'}", name=name,
+                                          role="lead" if ctx.role == "lead" else "planner"),
+                message=f"[개요서 수정 지시] {instruction}"))
+            user_msg = dialog_add(project_id, "user", "brief", instruction, email=email, name=name)
+            job = engine.bgjobs.start(owner=email, project_id=project_id, title=f"개요서 수정: {instruction[:40]}",
+                                      kind="report", thread_id="web_brief", source=_web_source(request),
+                                      request_id=rid)
+            brief_running[project_id] = job["job_id"]
+            audit(request, "개요서 수정 지시", project_id, instruction[:80])
+            async def guarded() -> dict[str, Any]:
+                try:
+                    return await run_brief_revise(project_id, instruction, email=email, slack_id=ctx.slack_user_id,
+                                                  sync_plan=body.get("sync_plan", True) is not False,
+                                                  reply_to=user_msg.get("msg_id", ""), job_id=job["job_id"])
+                except Exception:
+                    log.exception("개요서 수정 작업 오류 (%s)", project_id)
+                    engine.bgjobs.finish(job["job_id"], ok=False, message="개요서 수정 실패")
+                    engine.events.broadcast({"type": "brief_revise", "project_id": project_id, "state": "failed"})
+                    raise
+                finally:
+                    brief_running.pop(project_id, None)
+
+            held["run"] = guarded
+            if not wait:
+                spawn(guarded())
+            return {"status": "started", "job_id": job["job_id"], "msg_id": user_msg.get("msg_id", "")}
+
+        out = accept_once(request, "brief", project_id, rid, {"instruction": instruction}, begin)
+        if wait and "run" in held:
+            return {"status": "done", "job_id": out["job_id"], **(await held["run"]())}
+        return out
 
     @app.get("/api/projects/{project_id}/dialog")
     async def project_dialog_api(project_id: str, request: Request, limit: int = 40) -> dict[str, Any]:

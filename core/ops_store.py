@@ -184,6 +184,9 @@ class OpsStore:
                 if have and col not in have:
                     self._conn.execute(f"ALTER TABLE milestones_and_meetings ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
             # Engine 2.7 / Platform 1.18: Slack 자동 동기화 출처 및 Slack vs 대시보드 활동 구분
+            # Platform 4.79.0 (ADR 079): 같은 요청 번호로 다른 내용이 오면 거절하도록 내용 지문을 함께 둔다
+            if "body_hash" not in {r[1] for r in self._conn.execute("PRAGMA table_info(client_requests)")}:
+                self._conn.execute("ALTER TABLE client_requests ADD COLUMN body_hash TEXT NOT NULL DEFAULT ''")
             have_users = {r[1] for r in self._conn.execute("PRAGMA table_info(users)")}
             if have_users and "auth_origin" not in have_users:
                 self._conn.execute("ALTER TABLE users ADD COLUMN auth_origin TEXT NOT NULL DEFAULT 'manual'")
@@ -272,13 +275,15 @@ class OpsStore:
         """같은 사용자 · 같은 과제 · 같은 시도 번호만 같은 요청. 다른 과제 첨부는 별도 요청."""
         return f"{kind}|{(actor or '').lower()}|{project_id}|{request_id}"
 
-    def claim_client_request(self, key: str, *, kind: str, project_id: str, actor: str) -> Optional[dict[str, Any]]:
-        """처음 보는 시도면 선점하고 None. 이미 있으면 그 기록(status pending|done, response dict)을 돌려준다."""
+    def claim_client_request(self, key: str, *, kind: str, project_id: str, actor: str,
+                             body_hash: str = "") -> Optional[dict[str, Any]]:
+        """처음 보는 시도면 선점하고 None. 이미 있으면 그 기록(status pending|done, response dict, body_hash)을 돌려준다.
+        body_hash: 4.79.0 요청 내용 지문(core/request_numbers). 비교는 부르는 쪽이 한다."""
         stale_before = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
         with self._lock, self._conn:
             cur = self._conn.execute(
-                "INSERT OR IGNORE INTO client_requests(req_key, kind, project_id, actor, status, created_at) "
-                "VALUES (?, ?, ?, ?, 'pending', ?)", (key, kind, project_id, actor, now_iso()))
+                "INSERT OR IGNORE INTO client_requests(req_key, kind, project_id, actor, status, created_at, body_hash) "
+                "VALUES (?, ?, ?, ?, 'pending', ?, ?)", (key, kind, project_id, actor, now_iso(), body_hash))
             if cur.rowcount:
                 return None
             row = self._conn.execute("SELECT * FROM client_requests WHERE req_key = ?", (key,)).fetchone()
