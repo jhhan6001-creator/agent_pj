@@ -36,6 +36,7 @@ from core.rag_admin import RagAdminService
 
 from . import change_log, data_scope
 from . import request_numbers
+from .project_status import can_view_rule, open_bottlenecks
 from .versions import CURRENT, PLATFORM
 from .blackboard import CHARTER_LABELS, safe_name
 from .project_names import display_name, looks_like_id
@@ -864,17 +865,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     app.router.dependencies.append(Depends(bind_requester))
 
     def project_filter(ctx: UserContext) -> Any:
-        """이 사용자가 볼 수 있는 과제인지 판별하는 함수."""
-        private = ops.private_projects() if not ctx.can("view_private_projects") else set()
-        mine = None if ctx.can("view_all_projects") else ops.project_ids_for_slack_user(ctx.slack_user_id)
-
-        def ok(project_id: str) -> bool:
-            if not project_id:
-                return True
-            if project_id in private:
-                return False
-            return mine is None or project_id in mine
-        return ok
+        """이 사용자가 볼 수 있는 과제인지 판별하는 함수. 4.80.0: Slack 현황 조회와 같은 규칙(project_status.can_view_rule)."""
+        return can_view_rule(ops, ctx)
 
     def ensure_visible(request: Request, project_id: str) -> UserContext:
         ctx = ctx_of(request)
@@ -1091,7 +1083,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         out = [p for p in service.list_active_projects(_with_test(include_test)) if visible(p["project_id"])]
         metas = engine.ax.all_project_meta()  # v0.7
         names = engine.ax.names("channel")  # v0.63: Slack 채널 이름 캐시
-        open_bn = engine.bottlenecks.open_by_project()  # v0.85: 병목 인라인 태그
+        open_bn = open_bottlenecks(engine)  # v0.85: 병목 인라인 태그. 4.80.0: 현황 조회 · Slack 과 같은 집계
         thumbs = project_thumbs()
         for p in out:
             bn = open_bn.get(p["project_id"], [])
@@ -2985,6 +2977,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_assistant(app, engine, ctx_of=ctx_of, identity=identity, project_filter=project_filter, audit=audit)
     from .erp_routes import install as install_erp  # Platform 4.75.0: 구매 품의 초안 · ERP 대응표 (ERP-01, ADR 076)
     install_erp(app, engine, ctx_of=ctx_of, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit)
+    from .status_routes import install as install_status  # Platform 4.80.0: 공통 과제 현황 조회 (5.0 단위 02, ADR 080)
+    install_status(app, engine, ctx_of=ctx_of, identity=identity, with_test=_with_test)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
