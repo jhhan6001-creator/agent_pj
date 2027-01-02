@@ -47,9 +47,10 @@ export default function MemorySettings({ toast }: { toast: Toast }) {
   ) : (
     <li key={m.id}>
       <div><b>{m.text}</b>
-        <small>{scopeWord(m)} · {learnedAt(m)}</small>
+        <small>{m.status === "off" && "꺼 둠 · "}{scopeWord(m)} · {learnedAt(m)}</small>
         {m.said && m.origin !== "legacy" && m.said.replace(/[.!~\s]+$/, "") !== m.text && <small>한 말 「{m.said}」</small>}</div>
       <div className="mem-acts">
+        {m.status === "off" && <button type="button" className="btn-quiet" disabled={busy} onClick={() => void run(() => api.editMemory(m.id, { active: true }), "켰습니다. 다음 답부터 적용합니다.")}>켜기</button>}
         <button type="button" className="btn-quiet is-icon" aria-label={`「${m.text}」 고치기`} title="고치기" onClick={() => setEdit({ id: m.id, text: m.text, scope: m.scope_project_id })}><IconEdit className="h-4 w-4" /></button>
         <button type="button" className={`btn-quiet ${armed === m.id ? "is-armed" : "is-icon"}`} disabled={busy} title="지우기"
           aria-label={armed === m.id ? "한 번 더 누르면 지웁니다" : `「${m.text}」 지우기`}
@@ -79,7 +80,7 @@ export default function MemorySettings({ toast }: { toast: Toast }) {
           )}
           {data.items.length ? <ul className="mem-list" aria-label="기억한 것">{data.items.map(row)}</ul>
             : <Empty compact title="아직 기억한 것이 없습니다">코파일럿에게 「앞으로 결론부터 말해줘」나 「기억해줘: 보고서는 한 장으로 쓰는 것」처럼 말하면 여기에 쌓입니다.</Empty>}
-          <p className="sec-note">나에게만 보이고 내 코파일럿 답에만 씁니다. 과제 기준 · 팀 규칙 · 권한보다 앞서지 않습니다. 비밀번호와 설계값은 기억하지 않습니다.
+          <p className="sec-note">나에게만 보이고 내 코파일럿과 나의 워크스페이스의 답에만 씁니다. 과제 기준 · 팀 규칙 · 권한보다 앞서지 않습니다. 비밀번호와 설계값은 기억하지 않습니다.
             「올라오면 알려줘」로 맡긴 일은 코파일럿 위쪽 「내 관심·지시사항」에 있습니다.</p>
         </div>
       )}

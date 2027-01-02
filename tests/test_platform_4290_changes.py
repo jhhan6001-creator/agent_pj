@@ -585,6 +585,10 @@ NOT_RECORDED = {
     "내 비서 카드 · 제안 숨김 · 습관 답 · 기억 지우기 (본인만 보는 값)": "assistant_prefs assistant_hide assistant_unhide assistant_offer assistant_forget",
     "비서 일정 저장 · 변경 · 취소 (만든 사람 · 시각 · 취소한 사람을 일정 기록에 남기고 감사 기록에도 남김. 취소해도 지우지 않음)":
         "schedule_create schedule_move schedule_cancel",
+    "나의 워크스페이스 개인방 · 갈래 · 방 기억 (본인만 보는 개인 자료, 팀 변경 이력에 남기지 않음 — ADR 083)":
+        " ".join(["me_room_start", "me_room_patch", "me_room_delete", "me_room_restore", "me_room_draft", "me_room_read", "me_room_send",
+                  "me_room_regenerate", "me_room_edit", "me_room_select", "me_room_fork", "me_room_stop", "me_room_memory_add",
+                  "me_room_memory_patch", "me_room_memory_forget", "me_room_memory_forget_all"]),
     "구매 건 · ERP 대응표 · 이카운트 등록 (건 · 표마다 판 번호 · 고친 사람 · 시각, 등록은 작업 기록에 보낸 사람 · 결과를 남기고 감사 기록에도 남김)":
         "erp_map_put erp_item_link purchase_open purchase_edit purchase_table purchase_rows purchase_draft purchase_external "
         "ecount_sync ecount_purchase ecount_job_resolve",

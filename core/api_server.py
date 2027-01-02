@@ -753,7 +753,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             elif path.startswith("/api/me/mail/"):
                 if path.startswith(("/api/me/mail/contacts", "/api/me/mail/signature", "/api/me/mail/account")):
                     kind = "mail"
-            elif path.startswith("/api/me/memories/"):
+            elif path.startswith(("/api/me/memories/", "/api/me/room-memories")):
                 kind = "memory"
             elif path.startswith(("/api/me/ui-prefs", "/api/me/avatar", "/api/me/notify-prefs",
                                   "/api/me/worker", "/api/me/llm", "/api/me/mcp/", "/api/me/ai-auth/",
@@ -2993,6 +2993,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_erp(app, engine, ctx_of=ctx_of, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit)
     from .status_routes import install as install_status  # Platform 4.80.0: 공통 과제 현황 조회 (5.0 단위 02, ADR 080)
     install_status(app, engine, ctx_of=ctx_of, identity=identity, with_test=_with_test)
+    from .me_room_routes import install as install_me_rooms  # Platform 4.83.0: 나의 워크스페이스 개인방 · 갈래 · 기억 (5.0 단위 05, ADR 083)
+    install_me_rooms(app, engine, ctx_of=ctx_of, identity=identity, rate_limited=rate_limited)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,

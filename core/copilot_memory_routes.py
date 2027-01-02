@@ -41,18 +41,20 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[..., Any], identity: Call
         acct, em = me(request)
         names = await names_of(request)
         await run(lambda: adopt_legacy(engine, em))
-        return {"items": [public(r, names) for r in store.active(acct)], "proposed": [public(r, names) for r in store.proposed(acct)],
+        return {"items": [public(r, names) for r in store.active(acct) + store.paused(acct)], "proposed": [public(r, names) for r in store.proposed(acct)],
                 "projects": [{"id": k, "name": v or k} for k, v in names.items()], "max_items": MAX_ACTIVE, "max_text": MAX_TEXT}
 
     @app.patch("/api/me/memories/{memory_id}")
     async def edit_memory(memory_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
-        """글이나 쓰는 범위를 고친다. scope_project_id 가 비면 모든 곳."""
+        """글이나 쓰는 범위를 고친다. scope_project_id 가 비면 모든 곳. active 는 켜기 · 끄기."""
         acct, _ = me(request)
         names = await names_of(request)
         text = str(body["text"]) if body.get("text") is not None else None
         scope = str(body["scope_project_id"] or "").strip() if "scope_project_id" in body else None
         if scope and scope not in names:
             raise HTTPException(404, NOT_FOUND)
+        if "active" in body:
+            return public(await run(lambda: store.turn(acct, memory_id, bool(body["active"]))), names)
         return public(await run(lambda: store.update(acct, memory_id, text=text, scope=scope)), names)
 
     @app.delete("/api/me/memories/{memory_id}")

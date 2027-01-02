@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -16,6 +17,7 @@ from core.api_server import create_app
 from core.copilot import Copilot, CopilotCtx
 from core.copilot_memory import (MAX_ACTIVE, PROMPT_MAX_CHARS, CopilotMemory, MemoryRefused, asks_forget, asks_list, check_text,
                                  detect_teaching, same_place, scope_of)
+from core.me_rooms import RoomError, RoomStore, build_prompt
 
 from .conftest import make_engine
 from .screen_code import needs_node, read, run_screen
@@ -342,3 +344,92 @@ def test_card_and_list_are_wired():
     assert 'case "memory"' in bot and "<MemoryCard" in bot and "가르쳐 주신 기억" in bot
     assert all(w in card for w in ("기억했습니다", "다음에도 이렇게 할까요?", "되돌리기", "기억하기", "이번만"))
     assert 'id="settings-memory"' in page and "<MemorySettings" in page
+
+
+# ================================================================ 나의 워크스페이스와 한 저장소 (ADR 083 · 085)
+def _ask(s, acct, room_id="", text="회의록 정리해 줘"):
+    res = s.start_room(acct, text) if not room_id else s.send(acct, room_id, text, parent_id=s.room(acct, room_id)["room"]["active_leaf"])
+    rid = room_id or res["room"]["room_id"]
+    ctx = s.context_for(acct, rid, res["assistant"]["turn_id"])
+    s.finish(acct, rid, res["assistant"]["turn_id"], content="모의 답", memory_ids=[m["memory_id"] for m in ctx["memories"]], memory_rev=ctx["memory_rev"])
+    return rid, [m["text"] for m in ctx["memories"]], build_prompt(ctx)[0]
+
+
+def test_rooms_and_copilot_share_one_memory(chat):
+    rooms, acct = RoomStore(chat.eng.settings.db_path, shared=chat.eng.copilot_memory), chat.acct()
+    chat.say("앞으로 결론부터 말해줘")
+    chat.say("이 과제 보고서는 항상 두 장으로 정리해줘")                      # 과제용은 방에 넣지 않는다
+    rid, used, system = _ask(rooms, acct)
+    assert used == ["결론부터 말해줘"] and "두 장" not in system
+    m = rooms.add_memory(acct, "모든 방에서 회의록은 실적과 할 일로 나눠 줘", scope="all")
+    assert m["text"] == "회의록은 실적과 할 일로 나눠 줘" and m["scope_label"] == "모든 곳"
+    assert m["text"] in chat.prompt("회의록 정리해줘")                        # 방에서 가르친 것을 코파일럿이 쓴다
+    assert rooms.add_memory(acct, "회의록은 실적과 할 일로 나눠 줘", scope="all")["same"]
+    here = rooms.add_memory(acct, "표에는 단위 열을 넣어", scope="room", room_id=rid)
+    assert here["text"] not in chat.prompt("표 만들어줘")                     # 이 방에만 쓰는 기억은 나가지 않는다
+    with pytest.raises(RoomError):
+        rooms.add_memory(acct, "서버 비밀번호는 abcd 라고 적어", scope="room", room_id=rid)
+    assert rooms.list_memories(chat.acct(LEE)) == []
+
+
+def test_forgetting_anywhere_takes_the_answer_out_of_the_room(chat):
+    rooms, store, acct = RoomStore(chat.eng.settings.db_path, shared=chat.eng.copilot_memory), chat.eng.copilot_memory, chat.acct()
+    mid = chat.say("앞으로 결론부터 말해줘")["memory"]["memory"]["id"]
+    rid, _, _ = _ask(rooms, acct)
+    rev = rooms.memory_rev(acct)
+    store.delete(acct, mid)                                                  # 내 설정 › 내 기억에서 지웠다
+    last = rooms.room(acct, rid)["turns"][-1]
+    assert last["stale"] and rooms.memory_rev(acct) == rev + 1
+    assert _ask(rooms, acct, rid, "이어서")[1] == []
+    back = rooms.add_memory(acct, "답은 간단히 해줘", scope="all")
+    rooms.forget_memory(acct, back["memory_id"])                             # 방에서 지우면 코파일럿에서도 없다
+    assert store.active(acct) == [] and "간단히" not in chat.prompt()
+
+
+def test_room_undo_restores_what_it_replaced_and_off_is_off_everywhere(chat):
+    rooms, store, acct = RoomStore(chat.eng.settings.db_path, shared=chat.eng.copilot_memory), chat.eng.copilot_memory, chat.acct()
+    chat.say("앞으로 답은 간단히 해줘")
+    new = rooms.add_memory(acct, "답은 상세히 해줘", scope="all")
+    assert new["replaced"] == "답은 간단히 해줘"
+    rooms.forget_memory(acct, new["memory_id"], undo=True)
+    assert [m["text"] for m in store.active(acct)] == ["답은 간단히 해줘"]
+    mid = store.active(acct)[0]["id"]
+    assert rooms.update_memory(acct, mid, active=False)["active"] is False
+    assert "간단히" not in chat.prompt() and _ask(rooms, acct)[1] == []
+    assert [r["id"] for r in store.paused(acct)] == [mid] and store.turn(acct, mid, True)["status"] == "active"
+    rid = _ask(rooms, acct)[0]
+    moved = rooms.update_memory(acct, mid, scope="room", room_id=rid)         # 모든 곳 → 이 방 → 모든 곳, 번호는 그대로
+    assert moved["memory_id"] == mid and moved["scope"] == "room" and store.active(acct) == []
+    again = rooms.update_memory(acct, mid, scope="all")
+    assert again["memory_id"] == mid and [m["id"] for m in store.active(acct)] == [mid] and len(rooms.list_memories(acct)) == 1
+
+
+def test_room_wide_memories_from_4830_move_once_with_their_numbers(tmp_path):
+    db = tmp_path / "rooms.db"
+    RoomStore(db)
+    with sqlite3.connect(db) as conn:
+        for mid, text, on in (("m_old1", "답은 결론부터", 1), ("m_old2", "표는 짧게", 0)):
+            conn.execute("INSERT INTO me_memories(memory_id, owner, scope, room_id, text, active, created_at, updated_at) "
+                         "VALUES(?,'acct_a','all','',?,?,'2027-01-01T00:00:00+00:00','2027-01-01T00:00:00+00:00')", (mid, text, on))
+    for _ in range(2):                                                       # 다시 켜도 한 번만 옮긴다
+        got = {m["memory_id"]: m["active"] for m in RoomStore(db).list_memories("acct_a")}
+        assert got == {"m_old1": True, "m_old2": False}
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("SELECT count(*) FROM me_memories WHERE scope='all'").fetchone()[0] == 0
+
+
+def test_room_address_and_my_memory_list_show_the_same(settings):
+    settings.require_cf_access = True
+    with TestClient(create_app(make_engine(settings))) as c:
+        r = c.post("/api/me/rooms", json={"text": "모든 방에서 답은 짧게 해 줘"}, headers=KIM_H).json()
+        made = r["assistant"]["memory_created"]
+        assert made["scope_label"] == "모든 곳"
+        item = c.get("/api/me/memories", headers=KIM_H).json()["items"][0]
+        assert item["id"] == made["memory_id"] and item["where_route"] == "rooms"
+        url = f"/api/me/memories/{item['id']}"
+        assert c.patch(f"/api/me/room-memories/{item['id']}", json={"active": False}, headers=KIM_H).json()["memory"]["active"] is False
+        assert c.get("/api/me/memories", headers=KIM_H).json()["items"][0]["status"] == "off"
+        assert c.patch(url, json={"active": True}, headers=LEE_H).status_code == 404
+        assert c.patch(url, json={"active": True}, headers=KIM_H).json()["status"] == "active"
+        assert c.delete(f"/api/me/room-memories/{item['id']}?undo=1", headers=KIM_H).status_code == 200
+        assert c.get("/api/me/memories", headers=KIM_H).json()["items"] == []

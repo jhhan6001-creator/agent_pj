@@ -5,6 +5,7 @@
 - 본인이 이 대화창에 직접 친 말만 기억이 된다. 첨부 · 웹 · 도구 결과 · 모델의 답에서는 만들지 않는다.
 - 비밀번호 · 키 · 토큰과 설계값 · 측정값은 저장하지 않는다. 값은 과제 기준에 둔다.
 - 기억은 불변 계정 번호(ADR 078)에 매인다. 팀장 · 운영자도 남의 기억을 읽는 길이 없다.
+- 과제를 정하지 않은 기억은 「나의 워크스페이스」(core/me_rooms.py, ADR 083)의 답에도 쓴다. 저장소는 여기 한 곳이다.
 - 같은 자리의 새 지시는 앞의 것을 바꾼다(서로 어긋나는 두 기억을 함께 두지 않는다). 되돌리면 앞의 것이 살아난다.
 """
 from __future__ import annotations
@@ -17,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from .db_utils import connect as db_connect, retry_locked
 
@@ -243,10 +244,11 @@ def now_iso() -> str:
 
 # ================================================================ 저장소
 class CopilotMemory:
-    """계정 번호마다의 기억. 상태: active · proposed(물어본 것) · replaced(되돌릴 앞의 것) · declined(글 없이 지문만)."""
+    """계정 번호마다의 기억. 상태: active · off(본인이 꺼 둠) · proposed(물어본 것) · replaced(되돌릴 앞의 것) · declined(글 없이 지문만)."""
 
     def __init__(self, db_path: Path):
         self._lock = threading.RLock()
+        self.watchers: list[Callable[[str, set[str]], None]] = []    # (계정, 지운 기억 번호). 쓰기를 마친 뒤 부른다
         self._conn = db_connect(Path(db_path))
         with self._lock, self._conn:
             self._conn.executescript("""
@@ -277,6 +279,10 @@ class CopilotMemory:
     def close(self) -> None:
         self._conn.close()
 
+    def _tell(self, acct: str, gone: Iterable[str] = ()) -> None:
+        for fn in self.watchers:
+            fn(acct, set(gone))
+
     def _rows(self, sql: str, args: Iterable[Any] = ()) -> list[dict[str, Any]]:
         with self._lock:
             return [dict(r) for r in self._conn.execute(sql, tuple(args)).fetchall()]
@@ -302,6 +308,14 @@ class CopilotMemory:
         since = (datetime.now(timezone.utc) - timedelta(days=PROPOSAL_DAYS)).isoformat()
         return self._rows("SELECT * FROM copilot_memories WHERE account_id=? AND status='proposed' AND created_at>=? "
                           "ORDER BY created_at DESC, rowid DESC", (acct, since)) if acct else []
+
+    def shared(self, acct: str, *, off: bool = False) -> list[dict[str, Any]]:
+        """과제를 정하지 않은 기억(오래된 것부터). 개인방은 이것만 읽는다. off=True 면 꺼 둔 것도 함께."""
+        return self._rows("SELECT * FROM copilot_memories WHERE account_id=? AND scope_project='' AND status IN ('active', ?) "
+                          "ORDER BY created_at, rowid", (acct, "off" if off else "active")) if acct else []
+
+    def paused(self, acct: str) -> list[dict[str, Any]]:
+        return self._rows("SELECT * FROM copilot_memories WHERE account_id=? AND status='off' ORDER BY updated_at DESC, rowid DESC", (acct,)) if acct else []
 
     # ------------------------------------------------------------ 쓰기
     @retry_locked
@@ -345,7 +359,40 @@ class CopilotMemory:
         """가르친 말을 바로 저장한다."""
         if not acct:
             raise MemoryRefused("empty", "사용자를 확인할 수 없어 저장하지 않았습니다.")
-        return self._save(acct, check_text(text), scope=scope, status="active", origin=origin, said=said, route=route, where=where, take=take)
+        out = self._save(acct, check_text(text), scope=scope, status="active", origin=origin, said=said, route=route, where=where, take=take)
+        if not out["same"]:
+            self._tell(acct)
+        return out
+
+    @retry_locked
+    def adopt(self, acct: str, mid: str, text: str, *, created_at: str, on: bool = True, route: str = "") -> dict[str, Any]:
+        """개인방에 있던 기억을 번호 그대로 들인다(지난 답이 이 번호로 가리킨다). 같은 글이 이미 있으면 그것을 돌려준다."""
+        mark = _mark("", text)
+        with self._lock, self._conn:
+            same = self._conn.execute("SELECT id FROM copilot_memories WHERE account_id=? AND mark=? AND status='active'", (acct, mark)).fetchone()
+            if same is None:
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO copilot_memories(id, account_id, text, status, origin, said, where_route, mark, created_at, updated_at) "
+                    "VALUES(?,?,?,?,'say',?,?,?,?,?)", (mid, acct, text, "active" if on else "off", text, route, mark, created_at, now_iso()))
+        return self._get(acct, same["id"] if same else mid)
+
+    @retry_locked
+    def release(self, acct: str, mid: str) -> None:
+        """개인방으로 옮겨 간 기억을 여기서 뺀다. 지운 것이 아니라 알리지 않는다."""
+        self._get(acct, mid, "active", "off")
+        with self._lock, self._conn:
+            self._drop(acct, mid)
+
+    @retry_locked
+    def turn(self, acct: str, mid: str, on: bool) -> dict[str, Any]:
+        """끄기 · 켜기. 꺼 둔 기억은 어느 답에도 쓰지 않는다."""
+        row = self._get(acct, mid, "active", "off")
+        if (row["status"] == "active") != on:
+            with self._lock, self._conn:
+                self._conn.execute("UPDATE copilot_memories SET status=?, updated_at=? WHERE id=? AND account_id=?",
+                                   ("active" if on else "off", now_iso(), mid, acct))
+            self._tell(acct)
+        return self._get(acct, mid)
 
     def propose(self, acct: str, text: str, *, scope: str = "", said: str = "", route: str = "", where: str = "") -> Optional[dict[str, Any]]:
         """「다음에도 이렇게 할까요?」 한 건. 이미 기억하거나, 묻고 있거나, 거절한 말이면 묻지 않는다."""
@@ -381,33 +428,37 @@ class CopilotMemory:
             self._conn.execute("DELETE FROM copilot_memories WHERE id=? AND account_id=?", (mid, acct))
             if row["prev_id"]:
                 self._conn.execute("UPDATE copilot_memories SET status='active' WHERE id=? AND account_id=?", (row["prev_id"], acct))
+        self._tell(acct, {mid})
         return self._get(acct, row["prev_id"]) if row["prev_id"] else None
 
     @retry_locked
     def update(self, acct: str, mid: str, *, text: Optional[str] = None, scope: Optional[str] = None) -> dict[str, Any]:
-        row = self._get(acct, mid, "active", "proposed")
+        row = self._get(acct, mid, "active", "off", "proposed")
         t = check_text(text) if text is not None else row["text"]
         s = row["scope_project"] if scope is None else scope
         with self._lock, self._conn:
             self._conn.execute("UPDATE copilot_memories SET text=?, scope_project=?, mark=?, updated_at=? WHERE id=? AND account_id=?",
                                (t, s, _mark(s, t), now_iso(), mid, acct))
+        self._tell(acct)
         return self._get(acct, mid)
 
     @retry_locked
     def delete(self, acct: str, mid: str) -> None:
-        self._get(acct, mid, "active", "proposed")
+        self._get(acct, mid, "active", "off", "proposed")
         with self._lock, self._conn:
             self._drop(acct, mid)
+        self._tell(acct, {mid})
 
     @retry_locked
     def forget(self, acct: str) -> int:
         """이 계정의 기억 전부. 지운 기억 수(물어본 것 · 지문은 세지 않음)를 돌려준다."""
         if not acct:
             return 0
-        n = len(self.active(acct))
+        gone = {r["id"] for r in self.active(acct) + self.paused(acct)}
         with self._lock, self._conn:
             self._conn.execute("DELETE FROM copilot_memories WHERE account_id=?", (acct,))
-        return n
+        self._tell(acct, gone)
+        return len(gone)
 
     # ------------------------------------------------------------ 답에 넣기
     def prompt(self, acct: str, *, projects: dict[str, str], current: str = "", message: str = "") -> tuple[str, int, int]:

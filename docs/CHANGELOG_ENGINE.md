@@ -8,6 +8,7 @@
 - `Copilot.chat`: 가르치기만 한 말은 모델 없이 답하고, `memory` 이벤트로 저장소에 적힌 것을 보낸다. 「뭐 기억하고 있어?」에는 목록으로 답한다. 비밀 값이 든 말은 모델로 보내지 않는다.
 - `Copilot.knowledge`: 가르친 기억(1,500자), 승인된 팀 규칙, 물은 회사 절차 한 건을 지시문에 넣는다. `done.memories` 는 그 답에 실제로 넣은 기억 수다.
 - `WorkProfileStore.remember(learn=)` · `take_preferences`: 다섯 낱말 답변 형식은 더 쌓지 않고 새 저장소로 한 번 옮긴다.
+- `RoomStore(shared=)`: 「모든 곳」 기억을 `CopilotMemory` 에서 읽고 쓴다. 예전 `me_memories` 의 `all` 행은 번호 그대로 한 번 옮긴다. 비밀 값은 방 기억에도 저장하지 않는다.
 - DB: `copilot_memories`, 계정 번호 은퇴 때 지우는 트리거.
 
 ## 4.23.0 · 팀 부품 대장 · 회로 사례 비교

@@ -3,7 +3,7 @@ import type { CopilotMemory } from "../api/client";
 import { fmtNear } from "./dates";
 
 const PAGE: Record<string, string> = { home: "현황 홈", projects: "과제 목록", urgent: "긴급 · 단기업무", calendar: "일정 및 달력", research: "리서치 · 근거 DB",
-  improve: "지식 · 기준 관리", models: "내 AI 연결", more: "더보기", office: "라이브 오피스", settings: "내 설정", history: "변경 이력" };
+  improve: "지식 · 기준 관리", models: "내 AI 연결", rooms: "나의 워크스페이스", more: "더보기", office: "라이브 오피스", settings: "내 설정", history: "변경 이력" };
 
 export const scopeWord = (m: Pick<CopilotMemory, "scope_project_id" | "scope_name">) => (m.scope_project_id ? `${m.scope_name || "과제"}에서만` : "모든 곳");
 /** 카드에 적는 한 문장 */
