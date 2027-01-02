@@ -7,6 +7,7 @@ import { lazy, warmOnIntent, warmPages } from "./lib/pageFiles";
 import usePoll from "./hooks/usePoll";
 import CardBoundary from "./components/CardBoundary";
 import { useTeamNowFeed } from "./lib/teamNow";
+import { useRolloutFeed } from "./lib/rollout";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { useSessionExpired } from "./lib/apiClient";
 import { feedBgJob, setBgJobs } from "./lib/bgJobs";
@@ -269,6 +270,7 @@ export default function App() {
   useEffect(() => { setBgJobs([]); clearExecs(); if (me?.active) void reloadMyJobs(); }, [me?.email, me?.active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useTeamNowFeed(route.page === "project" ? route.id : "", !!me?.active); // 4.29.0 지금 누가 접속해 무엇을 보는지
+  useRolloutFeed(me?.active ? me.email || "" : ""); // 4.91.0 운영 전환 상태 · 화면 세대 (ADR 091)
 
   const project = route.page === "project" ? projects.find((p) => p.project_id === route.id) : undefined;
   const open = (projectId: string) => go({ page: "project", id: projectId });

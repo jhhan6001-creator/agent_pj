@@ -10,6 +10,7 @@ import { SegChoice } from "../components/SegTabs";
 import { AccountHead } from "../components/AccountCard";
 import { hapticsSupported, useHapticsPref } from "../lib/haptics";
 import { useInstall } from "../lib/install";
+import { useRollout } from "../lib/rollout";
 import { IconDownload } from "../components/icons/AxIcons";
 
 /** 홈 화면에 추가 안내. Android 는 설치 제안 단추, iPhone 은 공유 단추 순서, 그 밖은 브라우저 메뉴 */
@@ -39,6 +40,7 @@ function InstallCard() {
 
 export default function MorePage({ go, connected, health }: { go: (r: Route) => void; connected: boolean; health: Health | null }) {
   const { can } = useAuth();
+  const rollout = useRollout();
   const [font, setFont] = useFontSize();
   const [buzz, setBuzz] = useHapticsPref();
   const isLead = can("manage_rules") || can("manage_users_permissions");
@@ -63,9 +65,11 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
             <IconHistory className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">변경 이력</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
           </button>
         )}
-        <button className={row} onClick={() => go({ page: "rooms" })}>
-          <IconDigest className="h-5 w-5 shrink-0 text-fg-muted" aria-hidden /><span className="flex-1">나의 워크스페이스</span><ChevronRight className="h-4 w-4 text-fg-subtle" aria-hidden />
-        </button>
+        {!rollout.classic && ( // 4.91.0: 이전 화면이면 숨긴다. 5.0 대화는 안내 띠의 「5.0 대화 열기」로 연다
+          <button className={row} onClick={() => go({ page: "rooms" })}>
+            <IconDigest className="h-5 w-5 shrink-0 text-fg-muted" aria-hidden /><span className="flex-1">나의 워크스페이스</span><ChevronRight className="h-4 w-4 text-fg-subtle" aria-hidden />
+          </button>
+        )}
         {can("use_personal_llm") && (
           // 4.19.0: 이름과 상태를 한 행으로. 상태는 작은 줄이고 행 전체가 단추다
           <button className={row} onClick={() => go({ page: "models" })}>

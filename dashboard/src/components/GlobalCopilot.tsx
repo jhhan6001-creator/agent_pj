@@ -62,6 +62,9 @@ import { justArrived, useBgJobs } from "../lib/bgJobs";
 import { offerText, offerWord } from "../lib/deskKinds";
 import { useCopilotLife } from "../lib/copilotLife";
 import { memoryChanged } from "../lib/memory";
+import { useRollout } from "../lib/rollout";
+import { pausedOf, rolloutApi } from "../api/rollout";
+import { requestIdFor } from "../lib/requestNumber";
 import { named, tie } from "../lib/text";
 
 type Tone = "info" | "ok" | "err";
@@ -155,7 +158,10 @@ export default function GlobalCopilot({
 
   const [open, setOpen] = useState(false);
   // 4.80.0: 오른쪽 자리의 갈래(대화 · 내 작업)와 그 건수. 건수는 닫혀 있을 때도 접힌 단추 옆에 보인다
-  const tab = usePanelTab();
+  const panelTab = usePanelTab();
+  // 4.91.0 (5.0 단위 14, ADR 091): 이전 화면이면 「내 작업」 갈래를 숨긴다(작업은 그대로 돌고 홈 작업함에서 본다)
+  const rollout = useRollout();
+  const tab = rollout.classic ? "chat" : panelTab;
   const myJobs = useBgJobs();
   const work = groupMyWork(myJobs).counts;
   const workWord = workBadge(work);
@@ -206,6 +212,23 @@ export default function GlobalCopilot({
   const { msgs, patch, draft: askText, setDraft: setAskText } = chat;
   const sending = chat.running.includes(scope);
   const scopeName = (s: string) => (s ? nameOf(s) : "전체 업무");
+  // 4.91.0 (5.0 단위 14, ADR 091 · v1.2 16.3): 이 대화를 개인방 하나로 보관. 같은 대화를 두 번 눌러도 방은 하나(요청 번호)
+  const [keeping, setKeeping] = useState(false);
+  const keepChat = async () => {
+    const turns = msgs.filter((m) => m.text.trim() && !m.streaming).map((m) => ({ role: m.role, text: m.text }));
+    if (!turns.some((t) => t.role === "user")) return;
+    setKeeping(true);
+    try {
+      const rid = requestIdFor("keep", scope || "general", JSON.stringify(turns));
+      const out = await rolloutApi.keep(turns, rid, scope ? `${scopeName(scope)} 대화` : "");
+      toast(`개인방 「${out.room.title}」에 ${out.repeated ? "이미 보관되어 있습니다" : "보관했습니다"}.`, "ok");
+    } catch (e: any) {
+      const p = pausedOf(e);
+      toast(p ? `${p.message} 대화는 이 화면에 그대로 있습니다.` : e?.message || "보관하지 못했습니다.", "err");
+    } finally {
+      setKeeping(false);
+    }
+  };
   const lastScope = useRef(projectId || GENERAL);
   const [prevScope, setPrevScope] = useState<string | null>(null);
   const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
@@ -851,9 +874,9 @@ export default function GlobalCopilot({
           )}
           <CloseButton onClick={() => setOpen(false)} label="코파일럿 닫기" title="닫기 (Esc)" className="" />
         </div>
-        <SegTabs label="오른쪽 패널" size="sm" grow value={tab} onChange={setPanelTab} className="mt-1.5"
+        {!rollout.classic && <SegTabs label="오른쪽 패널" size="sm" grow value={tab} onChange={setPanelTab} className="mt-1.5"
           items={[{ id: "chat", label: "AX 코파일럿" },
-            { id: "work", label: "내 작업", badge: workWord ? <span className="num text-fg-muted" aria-label={workWord}>{workWord}</span> : undefined }]} />
+            { id: "work", label: "내 작업", badge: workWord ? <span className="num text-fg-muted" aria-label={workWord}>{workWord}</span> : undefined }]} />}
         <div className={`cop-sub ${tab === "work" ? "hidden" : ""}`}>
           <span title={mobile ? "현재 화면을 보고 답합니다" : "현재 화면을 보고 답합니다 · Ctrl/⌘+K"}>{context}</span>
           {/* 4.2.0 상시 관심 지시. 설정에 가까운 일이라 대화 안이 아니라 머리에서 펼친다 (켜진 건수만) */}
@@ -861,6 +884,10 @@ export default function GlobalCopilot({
             내 관심·지시사항{dirCount > 0 && <span className="num" aria-label={`${dirCount}건 켜짐`}>{dirCount}</span>}</button>
           {can("use_personal_llm") && (
             <button type="button" className="btn-quiet" onClick={() => { if (mobile) { setOpen(false); openAiConnection(); } else onGo({ page: "models" }); }}>연결 정보</button>
+          )}
+          {/* 4.91.0 (v1.2 16.3): 이 대화는 새로 고치면 사라진다. 본인이 고를 때만 개인방 하나로 보관한다 */}
+          {chat.msgs.some((m) => m.role === "user") && (
+            <button type="button" className="btn-quiet" data-copilot-keep disabled={keeping || sending} onClick={() => void keepChat()}>개인방에 보관</button>
           )}
         </div>
       </div>
@@ -1148,7 +1175,7 @@ export default function GlobalCopilot({
               </div>
             )}
             {/* 4.80.0: 패널을 닫아도 「내 작업」 진입점이 남는다. 볼 것이 있을 때만(내 답 필요 · 진행 중 · 새 결과) */}
-            {workWord && !(open && tab === "work" && !yielded) && (
+            {workWord && !rollout.classic && !(open && tab === "work" && !yielded) && (
               <button type="button" data-my-work-open onClick={() => { hideTeaser(); setPanelTab("work"); chatToFront(); setOpenedBy("click"); setOpen(true); }}
                 aria-label={named("내 작업 열기", workWord)}
                 className="glass press flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-t5 font-semibold text-fg-strong">

@@ -80,6 +80,9 @@ class RoomRunner:
         except RoomError:
             self.partial.pop(turn_id, None)
             return
+        rollout = getattr(self.engine, "rollout", None)
+        if rollout is not None and not rollout.allowed("personalization", email):
+            ctx["memories"] = []  # 4.91.0 (ADR 091): 개인화가 멈춘 동안 기억 없이 답한다. 기억 자체는 지우지 않는다
         used = [m["memory_id"] for m in ctx["memories"]]
         cp = self.copilot()
         blocked = cp._budget() if cp is not None else ""

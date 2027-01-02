@@ -4,6 +4,7 @@
 //   개인 AI 구독(ChatGPT · Claude) 연결은 「내 AI 연결」 화면 그대로 두고 여기서 바로 갈 수 있게 한다.
 import { useEffect, useState } from "react";
 import { SegChoice } from "../components/SegTabs";
+import { UiGenerationSetting } from "../components/RolloutNotice";
 import { SubNav } from "../components/SubNav";
 import { Card, PageHeader } from "../components/ui";
 import MailPersonalSettings from "../components/MailPersonalSettings";
@@ -71,6 +72,8 @@ export default function MySettingsPage({ toast, go }: { toast: Toast; go: (r: Ro
             <span>내 업무 데스크 배치<small>새 배치는 할 일을 맨 위에 둡니다. 이 브라우저에만 적용됩니다.</small></span>
             <SegChoice label="내 업무 데스크 배치" value={layout} onChange={setLayout} items={[{ id: "next", label: "새 배치" }, { id: "classic", label: "기존 배치" }]} />
           </div>
+          {/* 4.91.0 (5.0 단위 14, ADR 091): 이전 화면으로 돌아가기. 계정에 저장되고 자료는 그대로다 */}
+          <UiGenerationSetting toast={toast} />
           </Card>
         </section>
         </div>

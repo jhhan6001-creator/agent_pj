@@ -886,6 +886,9 @@ class ProactiveEngine:
         em = (email or "").strip().lower()
         if not em or self._wake is None:
             return
+        rollout = getattr(self.engine, "rollout", None)
+        if rollout is not None and not rollout.allowed("auto_intervention", em):
+            return  # 4.91.0 (ADR 091): 자동 개입이 멈춘 동안 개인 PC 유휴 추론도 등록하지 않는다
         prev = self._pending.get(em)
         # 코얼레싱: 유저당 1건. 더 강한 트리거(즉시 트리거)는 약한 것으로 덮어쓰지 않는다
         if prev in IMMEDIATE_TRIGGERS and reason not in IMMEDIATE_TRIGGERS:
