@@ -144,6 +144,7 @@ export async function openScreen(ctx, baseUrl, screen, { freeze = true } = {}) {
       const go = async () => ((await tab.isVisible()) ? tab.click({ timeout: 4000 }) : pick.selectOption({ value: await pick.locator(`option:text("${step.section}")`).first().getAttribute("value") }, { timeout: 4000 }));
       await go().catch(() => errors.push(`step section 실패: ${step.section}`));
     }
+    if (step.fill) await page.locator(step.fill[0]).first().fill(step.fill[1], { timeout: 4000 }).catch(() => errors.push(`step fill 실패: ${step.fill[0]}`)); // 4.85.0
     if (step.press) await page.keyboard.press(step.press);
     if (step.selector) await page.locator(step.selector).first().click({ timeout: 4000 }).catch(() => errors.push(`step selector 실패: ${step.selector}`));
     await page.waitForTimeout(step.wait ?? 150);

@@ -4,7 +4,7 @@
 주소나 본문에 적힌 계정값은 받지 않는다(13.1 「소유자는 로그인에서 확정」). 남의 방은 404 한 문장으로 돌려준다.
 
 답은 서버가 만든다. 화면과 연결이 끊겨도 생성은 이어지고, 다른 기기는 같은 답 자리의 진행 상태에 붙는다(다시 돌리지 않음).
-과제 · 일정 · 도구를 넣지 않는다(18.1 과제 자동 참조 꺼짐). 4.85.0(단위 06, ADR 085): 방마다 경로를 고른다 — 내 연결(기본, 개인 구독)
+과제 · 일정 · 도구를 넣지 않는다(18.1 과제 자동 참조 꺼짐). 4.86.0(단위 06, ADR 086): 방마다 경로를 고른다 — 내 연결(기본, 개인 구독)
 · 특정 내 모델 · 팀 경로(동의 후 팀 Fast · 그림은 팀 비전). 개인 경로가 실패해도 팀 경로로 저절로 넘기지 않는다.
 """
 from __future__ import annotations
@@ -281,7 +281,7 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
             rate_limited: Callable[..., Any]) -> RoomStore:
     from fastapi import Depends
 
-    store: RoomStore = getattr(engine, "me_rooms", None) or RoomStore(engine.settings.db_path)
+    store: RoomStore = getattr(engine, "me_rooms", None) or RoomStore(engine.settings.db_path, shared=getattr(engine, "copilot_memory", None))
     engine.me_rooms = store
     try:
         n = store.interrupt_all()  # 서버가 다시 켜졌다: 돌던 답은 「중단됨」
@@ -338,7 +338,8 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
             return
         try:
             m = store.add_memory(acct, hit["text"], scope=hit["scope"], room_id=room_id, source_turn_id=(res.get("user") or {}).get("turn_id", ""))
-            note = {"memory_created": {"memory_id": m["memory_id"], "text": m["text"], "scope_label": m["scope_label"]}}
+            note = ({"memory_notice": f"이미 기억하고 있습니다 ({m['scope_label']}): {m['text']}"} if m.get("same") else
+                    {"memory_created": {"memory_id": m["memory_id"], "text": m["text"], "scope_label": m["scope_label"], "replaced": m.get("replaced", "")}})
         except RoomError as exc:
             note = {"memory_notice": str(exc)}
         store.annotate(a["turn_id"], **note)
@@ -548,7 +549,7 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
     async def me_room_memories(room_id: str, request: Request) -> dict[str, Any]:
         return await me_room_memory_list(request, room_id)
 
-    # 주소는 /api/me/room-memories: 코파일럿 기억(#169, /api/me/memories)과 겹치지 않게 나눈다. 합칠 때 ADR 083 참조
+    # 방 화면이 쓰는 주소. 「모든 곳」 기억은 내 설정 › 내 기억(/api/me/memories)과 같은 저장소를 읽고 쓴다 (ADR 085)
     @app.get("/api/me/room-memories")
     async def me_room_memory_list(request: Request, room_id: str = "") -> dict[str, Any]:
         acct, _ = me(request)
@@ -582,10 +583,10 @@ def install(app: Any, engine: Any, *, ctx_of: Callable[[Request], Any], identity
         return {"memory": m, "memory_rev": store.memory_rev(acct)}
 
     @app.delete("/api/me/room-memories/{memory_id}")
-    async def me_room_memory_forget(memory_id: str, request: Request) -> dict[str, Any]:
+    async def me_room_memory_forget(memory_id: str, request: Request, undo: bool = False) -> dict[str, Any]:
         acct, _ = me(request)
         try:
-            return await asyncio.to_thread(store.forget_memory, acct, memory_id)
+            return await asyncio.to_thread(lambda: store.forget_memory(acct, memory_id, undo=undo))
         except RoomError as exc:
             raise fail(exc) from exc
 

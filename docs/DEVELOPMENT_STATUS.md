@@ -1,8 +1,8 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.85.0 · 개인방 그림 · PDF · 표 입력과 모델 경로 선택 · Claude Code · baface1(#171) 위 · claude/platform-06-personal-attachments
+## Platform 4.86.0 · 개인방 그림 · PDF · 표 입력과 모델 경로 선택 · Claude Code · baface1(#171) 위 · claude/platform-06-personal-attachments
 
-RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.4 · 11.6, 통합개발기준 2.4 · 4장 06 행). [ADR 085](adr/085-personal-assets-and-model-route.md).
+RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.4 · 11.6, 통합개발기준 2.4 · 4장 06 행). [ADR 086](adr/086-personal-assets-and-model-route.md).
 번호는 main(#171, 4.84.0 · ADR 084) 다음 번호다. 같은 차수(10 · 12 · 23)나 열린 PR 과 번호가 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
 새 모듈 `core/me_assets.py`(저장 · 형식별 읽기 · 읽은 범위 · 보낼 자료 묶기), `core/me_ai_route.py`(경로 판정 · 복구 문장, 순수 함수), `core/me_asset_routes.py`(주소 · 보내기 전 선택),
 `connect_jobs.route_status`(PC · 모델별 허용 · 로그인 · 한도 사실 조회, 요청 없음). 고친 곳: `me_rooms.py`(방 경로 · 팀 동의 열, 질문 자료 · 답 참조 기록, 자료 빼고 다시, 삭제 연동),
@@ -10,7 +10,7 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.
 
 **동작 변경:** 개인방 기본 경로가 팀 Fast 에서 내 연결로 바뀌었다(4.4). 연결이 없으면 답 대신 복구 안내가 보인다. 05 시험은 가짜 내 연결(`tests/personal_route.py`)을 쓰도록 고쳤다.
 
-자동: `tests/test_platform_4850_personal_assets.py`(표 「3열 12행」 · 빈 칸 보존 · PDF 읽은 쪽 · 글자 없는 쪽 · XLSX 숨김 시트 제외 · 그림 표시본 · 공학 원본 이름만 · 옛 형식 실패 ·
+자동: `tests/test_platform_4860_personal_assets.py`(표 「3열 12행」 · 빈 칸 보존 · PDF 읽은 쪽 · 글자 없는 쪽 · XLSX 숨김 시트 제외 · 그림 표시본 · 공학 원본 이름만 · 옛 형식 실패 ·
 형식 · 크기 · 내용 검사 · 본인 자료만 · 실패 파일 새 판 · 방 영구 삭제와 계정 정리 때 파일 삭제 · 11.4 상태표(연결 없음 · PC 미지정 · 해제 · 업데이트 · PC 대기 · 로그인 · 한도 · 사용량 확인 불가) ·
 팀 경로 동의 · 고른 모델 없음 · 자료 예산과 이름만 · 지운 자료 · API: 붙여 넣은 표로 질문 → 개인 모델에 읽은 범위 전달 · 이 자료 빼고 다시 · 남의 자료 붙이기 거절 · 그림 409 와 이름만 ·
 읽는 중 · 열 수 없음 409 와 빼고 보내기 · 다시 올리기 · PC 꺼짐 즉시 안내(대기 없음, 팀 경로로 안 넘김) · 고른 모델 대신 답한 모델 표시 · 한도 · 빈 답 · 팀 경로 동의와 그림(모의 비전) ·
@@ -21,6 +21,21 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.
 운영 서버에서 큰 PDF · 엑셀 읽기 시간, 팀 경로의 실제 비전 모델 답. 그림을 내 PC 의 AI 로 직접 보내는 것은 Connect(C#) 작업이 필요해 하지 않았다.
 다음 행동: 배포 뒤 PC 에서 RD-AX Connect 를 켠 계정으로 개인방에 가상 표 · PDF 한 개를 붙여 질문하고 「참조한 자료」의 읽은 범위 · 「답한 경로」를 본다.
 Connect 를 끈 채 다시 보내 「PC 대기」 안내와 [다시 답하기]가 보이는지, 그림을 붙였을 때 세 가지 선택이 나오는지 본다.
+## Engine 4.26.0 · Platform 4.85.0 · 코파일럿에게 가르친 기억 · Claude Code · b0fb101(#166) 위 · claude/project-thread-b3l4w3
+
+2027-01-02 사용자 결정 「1단계 기억 카드부터」. [ADR 085](adr/085-copilot-taught-memory.md).
+새 모듈 `core/copilot_memory.py`(알아듣기 · 저장하지 않는 것 · 저장소) · `core/copilot_memory_routes.py`, `core/copilot.py`(`_teach` · `knowledge`), 화면 `components/MemoryCard.tsx` · `components/MemorySettings.tsx` · `lib/memory.ts` · `styles/memory.css`.
+나의 워크스페이스(#174)의 「내 방 전체」 기억을 이 저장소로 합쳤다(`core/me_rooms.py` 의 `shared`, 「모든 곳」). 방 기억은 그대로 `me_memories` 에 있다.
+
+자동: `tests/test_engine_4260_copilot_memory.py`(가르친 여덟 마디가 새 대화 지시문에 모두 있음 · 지운 것은 없음 · 고쳐 준 말은 눌러야 저장 · 거절 · 7일 · 예사 부탁과 붙여 넣은 메일은 배우지 않음 ·
+비밀 값과 설계값 거절 · 바꾸기와 되돌리기 · 한도 · 과제 범위와 권한 · 승인된 규칙만 · 절차 있음과 없음 · 예전 설정 옮기기 · 팀장도 남의 기억 404 · 계정 은퇴 · 방과 코파일럿이 같은 기억을 쓰고 지움 · 예전 방 기억 옮기기 · 끄기와 켜기), 모델은 가짜다.
+`npm run build`, `lint:design --strict`, `lint:impeccable -- --strict`. 실제 Chromium 으로 합성 자료의 기억 카드 두 가지와 「내 기억」을 1440px · 390px 에서 보았다(`npm run shots -- --only memory,copilot-memory,copilot-memory-ask`).
+전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 모델이 기억을 얼마나 따르는지, 실제 팀원의 말투에서 알아듣는 비율, 실제 팀 규칙 · 절차 문서, 실제 휴대폰, 운영 서버.
+범위 밖: 대화 원문 저장과 되짚기(2단계), 업무 방법 문서(3단계), Slack @AX 와 과제 에이전트에서 기억 쓰기.
+다음 행동: 배포 뒤 코파일럿에 「앞으로 결론부터 말해줘」라고 하고 새로 고친 다음 질문해 답이 결론부터 나오는지 본다. 내 설정 「내 기억」에서 지운 뒤 다시 물어 본다.
+
 ## Platform 4.84.0 · 웹 화면 반응성 · Claude Code · 12f9737(#174) 위 · claude/project-thread-j8e4f5
 
 [ADR 084](adr/084-web-responsiveness.md). 대시보드만 바꿨다. 새 파일 `lib/pageFiles.ts`(미리 받기) · `hooks/usePoll.ts`(정기 조회) · `components/CardBoundary.tsx`(칸 오류).
@@ -52,7 +67,7 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 05(+ U01 · U02 · U03 개인방 �
 
 미검증: 실제 브라우저 두 대(PC · 휴대폰)에서 같은 계정으로 이어 가기 · 두 창 동시 전송(이 작업 환경에 Chromium 이 없다), 실제 모델의 답과 기억 반영, 운영 서버 재시작 뒤 중단 표시.
 범위 밖: 개인방 첨부 · 개인 구독 경로(06), 공유 사본 · 팀에 제안 · 결과로 저장(07), 과제 참조 연결(4.5), 행동 기반 기억 후보 · 추천 학습(24), 오른쪽 작업 패널(11).
-겹침: #169 가 같은 계정의 「가르친 기억」과 `/api/me/memories` 를 만든다. 05 의 주소는 `/api/me/room-memories` 로 나눴고, 뒤에 병합하는 쪽이 「내 방 전체」 기억을 그쪽으로 합친다.
+겹침: #169 가 같은 계정의 「가르친 기억」과 `/api/me/memories` 를 만든다. 05 의 주소는 `/api/me/room-memories` 로 나눴고, 뒤에 병합하는 쪽이 「내 방 전체」 기억을 그쪽으로 합친다. → 4.85.0 에서 합쳤다(ADR 085).
 다음 행동: 배포 뒤 PC 에서 「애자일 뜻이 뭐야?」로 방을 만들고 「기억해: 표에는 단위 열을 넣어」를 보낸 다음, 휴대폰에서 같은 계정으로 「나의 워크스페이스」를 열어
 같은 방 · 같은 갈래 · 쓰던 글이 보이는지, 다른 계정으로 로그인하면 목록이 비는지 본다.
 ## Platform 4.82.0 · Slack 조회 분기와 과제 이름 찾기 · Claude Code · 636dd0a(#170) 위 · claude/slack-lookup-03-main

@@ -3,7 +3,7 @@
 //  · 방 안: 복사 · 다시 답하기 · 질문 고치기(새 갈래) · 여기서 대화 나누기 · 기억에 추가. 갈래는 ‹ 2/3 › 로 오간다
 //  · 기억: 사용자가 정한 것만. 답마다 「참고한 기억」을 열고 이번만 제외 · 이 기억 없이 다시 보기 · 잊기(29.4)
 //  · 과제 자료는 읽지 않는다(18.1 과제 자동 참조 꺼짐). 오른쪽 작업 패널 · 셸 배치는 단위 11 이 맡는다
-//  · 4.85.0(단위 06): 그림 · PDF · 표를 붙이고 읽은 범위 · 실패 복구를 보인다. 방마다 내 AI 경로를 고른다(components/RoomAttach)
+//  · 4.86.0(단위 06): 그림 · PDF · 표를 붙이고 읽은 범위 · 실패 복구를 보인다. 방마다 내 AI 경로를 고른다(components/RoomAttach)
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import { markTurnFinished, meAssets, rooms, type Attach } from "../api/rooms";
@@ -409,8 +409,8 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
               <TurnRefs refs={t.refs} route={t.route_used} busy={!!pending} onExclude={(ids) => void run(rooms.regenerate(room.room_id, t.turn_id, [], ids))} />
             )}
             {t.memory_created && (
-              <p className="rooms-memo">기억에 넣었습니다 ({t.memory_created.scope_label}): {t.memory_created.text}
-                <button type="button" className="btn-quiet" onClick={() => void run(rooms.forgetMemory(t.memory_created!.memory_id), "기억을 되돌렸습니다.")}>되돌리기</button></p>
+              <p className="rooms-memo">기억에 넣었습니다 ({t.memory_created.scope_label}): {t.memory_created.text}{t.memory_created.replaced && ` · 앞의 「${t.memory_created.replaced}」 대신 둡니다.`}
+                <button type="button" className="btn-quiet" onClick={() => void run(rooms.undoMemory(t.memory_created!.memory_id), "기억을 되돌렸습니다.")}>되돌리기</button></p>
             )}
             {t.memory_notice && <p className="rooms-status">{t.memory_notice}</p>}
             <TurnActions t={t} room={room} busy={!!pending} memById={memById} run={run} edit={() => setEditing({ id: t.turn_id, text: t.content })}
@@ -496,6 +496,7 @@ function MemoryPanel({ room, mems, reload, toast }: { room: Room; mems: Memory[]
   return (
     <div className="rooms-mem">
       <p className="rooms-note">AX가 이 방에서 쓰는 기억입니다. 내가 직접 정한 표현 선호만 남고, 다른 사람의 기록 · 과제 자료 · 수치는 넣지 않습니다.
+        「모든 곳」은 코파일럿에게 가르친 기억과 같고 내 설정의 「내 기억」에서도 보입니다.
         지금 범위: {MEMORY_MODE_LABEL[room.memory_mode]}.</p>
       {mems.length === 0 ? <p className="rooms-note">아직 기억이 없습니다. 대화에서 「기억해: …」라고 쓰거나 아래에서 넣을 수 있습니다.</p> : (
         <ul>
@@ -512,7 +513,7 @@ function MemoryPanel({ room, mems, reload, toast }: { room: Room; mems: Memory[]
               <span className="flex flex-wrap gap-1">
                 <button type="button" className="btn-quiet" onClick={() => setEditing({ id: m.memory_id, text: m.text })}>고치기</button>
                 <button type="button" className="btn-quiet" onClick={() => void act(rooms.patchMemory(m.memory_id, m.scope === "room" ? { scope: "all" } : { scope: "room", room_id: room.room_id }), "범위를 바꿨습니다.")}>
-                  {m.scope === "room" ? "내 방 전체로" : "이 방에만"}</button>
+                  {m.scope === "room" ? "모든 곳에서" : "이 방에만"}</button>
                 <button type="button" className="btn-quiet" onClick={() => void act(rooms.patchMemory(m.memory_id, { active: !m.active }), m.active ? "기억을 껐습니다." : "기억을 켰습니다.")}>{m.active ? "끄기" : "켜기"}</button>
                 <button type="button" className="btn-quiet" onClick={() => void act(rooms.forgetMemory(m.memory_id), "기억을 잊게 했습니다.")}>잊기</button>
               </span>
@@ -522,7 +523,7 @@ function MemoryPanel({ room, mems, reload, toast }: { room: Room; mems: Memory[]
       )}
       <form className="rooms-mem-add" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void act(rooms.addMemory(text.trim(), scope, room.room_id), "기억에 넣었습니다.").then(() => setText("")); }}>
         <input className="input min-w-0 flex-1" value={text} maxLength={200} placeholder="예: 비교표에는 단위 열을 넣어" aria-label="새 기억" onChange={(e) => setText(e.target.value)} />
-        <SegChoice label="기억 범위" value={scope} onChange={setScope} items={[{ id: "room", label: "이 방에만" }, { id: "all", label: "내 방 전체" }]} />
+        <SegChoice label="기억 범위" value={scope} onChange={setScope} items={[{ id: "room", label: "이 방에만" }, { id: "all", label: "모든 곳" }]} />
         <button type="submit" className="btn-ghost" disabled={!text.trim()}>넣기</button>
       </form>
     </div>

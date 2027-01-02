@@ -1089,13 +1089,21 @@ export type CopilotAction =
 export interface CopilotSource { kind: string; title: string; snippet?: string; url?: string; link?: Partial<CopilotNavigate> & { route?: string } }
 export interface CopilotFollowup { label: string; prompt?: string; action?: CopilotAction }
 export interface CopilotJob { job_id: string; title: string; status: string; project_id?: string; thread_id?: string }
+// Engine 4.26.0 가르친 기억 (ADR 085). 카드는 서버 저장소에 적힌 것을 그대로 보인다. 모델의 말로 「기억했다」를 그리지 않는다
+export interface CopilotMemory {
+  id: string; text: string; status: "active" | "off" | "proposed"; scope_project_id: string; scope_name: string; origin: "say" | "fix" | "legacy"; origin_label: string;
+  /** 사용자가 한 말 그대로 */ said: string; where_route: string; where_project_id: string; where_name: string; created_at: string; updated_at: string;
+}
+export interface CopilotMemoryNews { kind: "saved" | "same" | "proposed"; memory: CopilotMemory; /** 이 기억이 바꾼 앞의 글 */ replaced?: string }
+export interface CopilotMemoryBook { items: CopilotMemory[]; proposed: CopilotMemory[]; projects: { id: string; name: string }[]; max_items: number; max_text: number }
 export type CopilotEvent =
+  | { event: "memory"; data: CopilotMemoryNews }
   | { event: "status"; data: { text: string; tool?: string; session_id?: string } }
   | { event: "delta"; data: { text: string } }
   | { event: "client_action"; data: CopilotAction }
   | { event: "background_job"; data: CopilotJob }
   | { event: "error"; data: { message: string } }
-  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string; tier?: string; recovery?: string } };
+  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string; tier?: string; recovery?: string; /** 이 답의 지시문에 넣은 기억 수 */ memories?: number } };
 export interface CopilotChatBody {
   message: string; session_id?: string; view_context: CopilotViewContext; history: { role: "user" | "assistant"; content: string }[];
 }
@@ -2237,6 +2245,13 @@ export const api = {
   deleteCopilotDirective: (id: string) => req<{ deleted: string }>("DELETE", `/api/copilot/directives/${enc(id)}`),
   forgetCopilotMemory: (keepDirectives = false) =>
     req<{ ok: boolean; deleted: Record<string, number> }>("DELETE", `/api/me/copilot/memory?keep_directives=${keepDirectives ? "true" : "false"}`),
+  // 4.85.0 가르친 기억: 본인 것만
+  memories: () => load<CopilotMemoryBook>("/api/me/memories", "items", "proposed", "projects"),
+  editMemory: (id: string, body: { text?: string; scope_project_id?: string; active?: boolean }) => req<CopilotMemory>("PATCH", `/api/me/memories/${enc(id)}`, body),
+  deleteMemory: (id: string) => req<{ deleted: string }>("DELETE", `/api/me/memories/${enc(id)}`),
+  acceptMemory: (id: string) => req<CopilotMemoryNews>("POST", `/api/me/memories/${enc(id)}/accept`, {}),
+  declineMemory: (id: string) => req<{ declined: string }>("POST", `/api/me/memories/${enc(id)}/decline`, {}),
+  undoMemory: (id: string) => req<{ undone: string; restored: CopilotMemory | null }>("POST", `/api/me/memories/${enc(id)}/undo`, {}),
   copilotConfirm: (a: CopilotConfirm) => {
     if (!copilotConfirmAllowed(a)) return Promise.reject(new Error("허용되지 않은 동작입니다."));
     return req<Record<string, any>>(a.method, a.path, a.body || {});

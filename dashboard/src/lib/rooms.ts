@@ -12,15 +12,15 @@ export interface Room {
   room_id: string; kind: RoomKind; kind_label: string; title: string; memory_mode: MemoryMode; active_leaf: string;
   last_read: string; created_at: string; updated_at: string; pinned: boolean; archived: boolean; deleted_at: string;
   purge_after?: string; project_reference: "none"; last_line?: string; pending?: boolean; unread?: boolean;
-  /** 4.85.0 (단위 06): 답을 보낼 경로와 팀 경로 동의 */ model_route: string; team_consent: boolean;
+  /** 4.86.0 (단위 06): 답을 보낼 경로와 팀 경로 동의 */ model_route: string; team_consent: boolean;
   match?: { where: "title" | "turn"; turn_id?: string; snippet: string };
 }
 export interface Turn {
   turn_id: string; room_id: string; parent_id: string; role: "user" | "assistant"; content: string; status: TurnStatus;
   reason: string; memory_rev: number; memory_ids: string[]; excluded_memory_ids: string[]; created_at: string; updated_at: string;
   siblings?: string[]; branch_index?: number; stale?: boolean; memory_notice?: string; recovery?: string;
-  memory_created?: { memory_id: string; text: string; scope_label: string };
-  /** 4.85.0 (단위 06): 질문에 붙인 자료 · 답이 참조한 자료와 읽은 범위 · 실제 경로 · 복구 행동 · 진행 단계 */
+  memory_created?: { memory_id: string; text: string; scope_label: string; replaced?: string };
+  /** 4.86.0 (단위 06): 질문에 붙인 자료 · 답이 참조한 자료와 읽은 범위 · 실제 경로 · 복구 행동 · 진행 단계 */
   assets?: TurnAsset[]; refs?: AssetRef[]; route_used?: RouteUsed; recovery_actions?: string[]; other_families?: string[];
   stage?: string; stage_label?: string; excluded_assets?: string[];
 }
@@ -30,7 +30,7 @@ export interface Memory {
 }
 export interface RoomView { room: Room; turns: Turn[]; draft: { text: string; parent_id: string; at: string }; memory_rev: number }
 
-export const MEMORY_MODE_LABEL: Record<MemoryMode, string> = { on: "이 방 + 내 방 전체", room: "이 방만", off: "기억 쓰지 않음" };
+export const MEMORY_MODE_LABEL: Record<MemoryMode, string> = { on: "이 방 + 모든 곳", room: "이 방만", off: "기억 쓰지 않음" };
 
 /** 첫 화면의 연결 없이도 해 볼 수 있는 질문 세 개(U01). 과제 자료는 읽지 않는다 */
 export const STARTERS = ["애자일 뜻이 뭐야?", "회의록을 실적과 다음 할 일로 나누는 틀을 만들어 줘", "기억해: 표에는 단위 열을 넣어"];

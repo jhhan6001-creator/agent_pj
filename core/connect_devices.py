@@ -289,7 +289,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
     install_provider_admin(app, engine, need, identify, audit, allowed, OFFLINE_AFTER)
     jobs, engine.llm.connect_run = install_jobs(app, db, owner, identify, rate_limited, OFFLINE_AFTER, prefs, allowed,
                                                 notify=engine.events.broadcast)
-    engine.connect_route_status = jobs.route_status  # Platform 4.85.0: 개인방 내 AI 경로 판정 (5.0 단위 06)
+    engine.connect_route_status = jobs.route_status  # Platform 4.86.0: 개인방 내 AI 경로 판정 (5.0 단위 06)
     engine.connect_thumbnail_available = jobs.thumbnail_available
     engine.connect_thumbnail_run = jobs.run_thumbnail
     engine.llm.connect_proactive = jobs.try_run_proactive  # 4.2.0: 능동형 코파일럿 유휴 추론 슬롯 (공용 API 폴백 없음)
