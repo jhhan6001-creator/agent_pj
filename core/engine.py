@@ -719,6 +719,9 @@ class Engine:
         from .weekly_copilot import WeeklyCopilot  # Engine 4.13.0: 개인 AI 예약 작성
 
         self.weekly_copilot = WeeklyCopilot(self)
+        from .weekly_links import WeeklyLinks  # Platform 4.94.0: 제안 · 협조 · 일정 연결, 제출 전 점검, 시범 지표 (5.0 단위 15)
+
+        self.weekly_links = WeeklyLinks(self)
         self.connect_scheduled: Any = None  # Connect 설치가 채운다 (본인 PC · 본인 구독 예약 작성)
         self.file_sender: Any = None  # 4.44.0: Slack 어댑터가 채운다 (slack_user_id, path, filename, note) → {"ok"}
         self.message_updater: Any = None  # 4.45.0: Slack 어댑터가 채운다 (channel, ts, text, blocks) → bool

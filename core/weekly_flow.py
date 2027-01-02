@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -253,6 +253,12 @@ class WeeklyFlow:
                          "proposal": (d.get("lines") or {}).get("proposal") if d else None,
                          "submitted": {"result": e["result"], "plan": e["plan"], "at": e["submitted_at"], "via": e["via"]}
                          if e else None})
+        links = getattr(self.engine, "weekly_links", None)
+        if links is not None and not self.store.is_locked(week):  # 5.0 단위 15: 열린 보낸 협조 요청 · 이미 끝난 요청이 남은 줄
+            sent = links.sent_requests(em)
+            for r in rows:
+                r.update(links.support_view(em, r["id"], (r["draft"] or {}).get("result", "") + "\n" + (r["draft"] or {}).get("plan", ""),
+                                            sent))
         if entries and not self.store.is_locked(week):  # 제출 뒤 새 근거: 본인에게 차이만 보인다(재제출은 본인 선택)
             from .weekly_evidence import collect
 
@@ -264,6 +270,11 @@ class WeeklyFlow:
                     fresh = [e for e in item["evidence"] if e["source"] != "baseline" and e["id"] not in used.get(r["id"], set())
                              and e["section"] in ("this_week", "after_last_report") and e["occurred_at"] > r["submitted"]["at"]]
                     r["new_since_submit"] = [{"id": e["id"], "kind": e["kind"], "text": e["text"]} for e in fresh[:5]]
+        if links is not None and drafts and not self.store.is_locked(week):  # 5.0 단위 15: 초안을 처음 본 시각(시범 지표)
+            try:
+                links.seen(em, week, drafts, (now or datetime.now(KST)).astimezone(timezone.utc).isoformat(timespec="seconds"))
+            except Exception:  # noqa: BLE001 — 지표 실패가 초안 화면을 막지 않는다
+                log.debug("주간보고 시범 지표 기록 생략", exc_info=True)
         state = self.person_state(em, week, drafts, run)
         open_q = sum(1 for r in rows if r["question"] and not r["question"].get("answer"))
         drafted = sum(1 for r in rows if r["draft"] and r["draft"]["result"])
@@ -300,7 +311,17 @@ class WeeklyFlow:
                 raise ValueError(f"「{it['title']}」 글이 {MAX_TEXT}자를 넘습니다.")
             answers[it["id"]] = {"result": d["result"], "plan": d["plan"]}
             refs[it["id"]] = list((d.get("lines") or {}).get("evidence", {}).values())
-        return self.store.submit(week, em, answers, via=via, refs=refs)
+        before = {e["item_id"]: (e["result"], e["plan"]) for e in self.store.entries(week, email=em)}
+        saved = self.store.submit(week, em, answers, via=via, refs=refs)
+        links = getattr(self.engine, "weekly_links", None)
+        changed = {iid: drafts[iid] for iid, a in answers.items()
+                   if before.get(iid) != (a["result"].strip()[:MAX_TEXT], a["plan"].strip()[:MAX_TEXT])}
+        if links is not None and changed:  # 5.0 단위 15: 걸린 시간 · 다시 쓴 줄 · 완료 기록 없이 낸 줄(수만)
+            try:
+                links.record_submit(em, week, changed, via=via)
+            except Exception:  # noqa: BLE001 — 지표 실패가 접수를 되돌리지 않는다
+                log.warning("주간보고 시범 지표 기록 실패", exc_info=False)
+        return saved
 
     # ------------------------------------------------------------------ 요청 DM
     def ask_message(self, email: str, week: date, *, reminder: bool = False,

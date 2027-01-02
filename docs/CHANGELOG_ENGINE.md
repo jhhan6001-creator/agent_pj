@@ -1,5 +1,14 @@
 # RD-AX Engine 변경 이력
 
+## 4.30.0 · 주간보고 근거의 기여 구분과 제출 전 점검 규칙
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 15, 통합개발기준 4장 15행(개선안 6.3) · S07 · S17(보고 행). [ADR 096](adr/096-weekly-report-links.md). 새 라이브러리 없음. 번호는 병합 순서에 따라 다시 매긴다.
+
+- `core/weekly_links.py`: 제안 사건 · 협조 요청 · 개인 비서 일정 근거(`proposal` · `collab` · `calendar`), 기여(`contribution`) 표,
+  실적 줄 분류(backed · unbacked · progress · unmatched, 모델 0회), 완료 기록 없는 줄의 계획 문장(`as_plan`), 끝난 요청이 남은 줄 찾기, 시범 지표.
+- `core/weekly_evidence.py`: `Evidence.contribution`, 지원 요청 후보 구역 `support`(실적 아님, 맨 뒤).
+- `core/weekly_writer.py` 작성 지시: 「contribution 의 기여만 쓴다, 채택은 반영이 아니다」 · 「support 는 다음 주 계획의 『지원 요청: …』 한 줄로만」.
+
 ## 4.29.0 · 역할 자동 전환(A · B · C)과 선임 연구원(B) 읽기 전용 검토 핵심
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 10(27 · 28장), 통합개발기준 2.2 · 2.3 · 2.10 · 2.11. [ADR 090](adr/090-screen-ax-and-senior-review.md). 새 라이브러리 없음.
