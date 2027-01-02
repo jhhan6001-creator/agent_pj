@@ -4,9 +4,12 @@
 //  · 기억: 사용자가 정한 것만. 답마다 「참고한 기억」을 열고 이번만 제외 · 이 기억 없이 다시 보기 · 잊기(29.4)
 //  · 과제 자료는 읽지 않는다(18.1 과제 자동 참조 꺼짐). 오른쪽 작업 패널 · 셸 배치는 단위 11 이 맡는다
 //  · 4.89.0(단위 06): 그림 · PDF · 표를 붙이고 읽은 범위 · 실패 복구를 보인다. 방마다 내 AI 경로를 고른다(components/RoomAttach)
+//  · 4.90.0(단위 07): 답 아래 「팀에 제안」 → 고른 문장 · 표시한 그림 영역만 아이디어방 사본으로(components/ShareSheet). 답 아래에 사본 번호가 돌아온다
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
-import { markTurnFinished, meAssets, rooms, type Attach } from "../api/rooms";
+import { markTurnFinished, meAssets, meShare, rooms, type Attach } from "../api/rooms";
+import ShareSheet from "../components/ShareSheet";
+import type { Handoff } from "../lib/share";
 import {
   AttachBar, DropZone, IssueBox, pasteHandler, RecoveryButtons, RouteChooser, SendTarget, TurnFiles, TurnRefs, useAttachments,
 } from "../components/RoomAttach";
@@ -265,6 +268,10 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
   const [showMem, setShowMem] = useState(false);
   const [issue, setIssue] = useState<Issue | null>(null);
   const [whenReady, setWhenReady] = useState(false);
+  const [sharing, setSharing] = useState<Turn | null>(null);
+  const [sent, setSent] = useState<Handoff[]>([]);
+  const loadSent = useCallback(() => { meShare.list(room.room_id).then((r) => setSent(r.handoffs)).catch(() => setSent([])); }, [room.room_id]);
+  useEffect(() => { loadSent(); }, [loadSent]);
   const pick = useRef<HTMLInputElement>(null);
   const att = useAttachments("", toast); // 방에는 보낼 때 붙는다. 보내기 전에 뺀 자료는 바로 지운다
   const pending = pendingTurn(turns);
@@ -372,7 +379,8 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
           <button type="button" className="btn-quiet" onClick={() => void patch({ archived: !room.archived }, room.archived ? "보관을 풀었습니다." : "보관했습니다. 보관 목록에서 찾을 수 있습니다.")}>{room.archived ? "보관 풀기" : "보관"}</button>
           <a className="btn-quiet" href={rooms.exportUrl(room.room_id)} download>내보내기</a>
           <button type="button" className="btn-quiet" onClick={async () => {
-            if (!(await ask({ title: "이 대화를 휴지통으로 옮길까요?", body: "목록 · 찾기 · 기억 사용에서 바로 빠지고, 14일 안에는 되살릴 수 있습니다.", ok: "휴지통으로 옮기기" }))) return;
+            const kept = sent.length ? ` 팀에 보낸 사본 ${sent.length}건은 팀 자료라 그대로 남습니다.` : "";
+            if (!(await ask({ title: "이 대화를 휴지통으로 옮길까요?", body: `목록 · 찾기 · 기억 사용에서 바로 빠지고, 14일 안에는 되살릴 수 있습니다.${kept}`, ok: "휴지통으로 옮기기" }))) return;
             try { await rooms.remove(room.room_id); toast("휴지통으로 옮겼습니다.", "ok"); reloadList(); back(); } catch (e: any) { toast(e.message, "err"); }
           }}>삭제</button>
         </span>
@@ -413,8 +421,20 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
                 <button type="button" className="btn-quiet" onClick={() => void run(rooms.undoMemory(t.memory_created!.memory_id), "기억을 되돌렸습니다.")}>되돌리기</button></p>
             )}
             {t.memory_notice && <p className="rooms-status">{t.memory_notice}</p>}
+            {sent.filter((h) => h.turn_id === t.turn_id).map((h) => (
+              <p key={h.handoff_id} className="rooms-sent">
+                <Word tone={h.status === "withdrawn" ? "muted" : "accent"}>{h.snapshot_label}</Word>
+                <span>{h.visible ? `${h.project_name} 아이디어방 · ${h.status_label}` : h.status_label}</span>
+                {h.visible && h.status === "submitted" && (
+                  <button type="button" className="btn-quiet" onClick={async () => {
+                    if (!(await ask({ title: `${h.snapshot_label} 사본을 철회할까요?`, body: "아이디어방에는 철회한 사본으로 표시되고 기록은 남습니다.", ok: "철회" }))) return;
+                    try { await meShare.withdraw(h.handoff_id); toast("사본을 철회했습니다.", "ok"); loadSent(); } catch (e: any) { toast(e.message, "err"); }
+                  }}>철회</button>
+                )}
+              </p>
+            ))}
             <TurnActions t={t} room={room} busy={!!pending} memById={memById} run={run} edit={() => setEditing({ id: t.turn_id, text: t.content })}
-              openRoom={openRoom} toast={toast} />
+              openRoom={openRoom} toast={toast} onShare={() => setSharing(t)} />
           </li>
         ))}
       </ol>
@@ -435,6 +455,7 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
         <div className="rooms-stop"><button type="button" className="btn-quiet" onClick={() => void run(rooms.stop(room.room_id, pending.turn_id), "답을 멈췄습니다.")}>답 멈추기</button></div>
       )}
       {issue && <IssueBox issue={issue} onChoose={(id) => void choose(id)} onClose={() => setIssue(null)} />}
+      {sharing && <ShareSheet room={room} turn={sharing} toast={toast} onClose={() => setSharing(null)} onDone={() => loadSent()} />}
       {whenReady && <p className="rooms-note">자료를 다 읽으면 보냅니다.</p>}
       <DropZone att={att}>
         <AttachBar att={att} pickRef={pick} />
@@ -447,9 +468,9 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
   );
 }
 
-function TurnActions({ t, room, busy, memById, run, edit, openRoom, toast }: {
+function TurnActions({ t, room, busy, memById, run, edit, openRoom, toast, onShare }: {
   t: Turn; room: Room; busy: boolean; memById: Map<string, Memory>; run: (p: Promise<unknown>, ok?: string) => Promise<boolean>;
-  edit: () => void; openRoom: (id: string) => void; toast: Toast;
+  edit: () => void; openRoom: (id: string) => void; toast: Toast; onShare: () => void;
 }) {
   const [open, setOpen] = useState(false);
   if (t.status === "pending") return null;
@@ -468,6 +489,8 @@ function TurnActions({ t, room, busy, memById, run, edit, openRoom, toast }: {
         try { openRoom((await rooms.fork(room.room_id, t.turn_id)).room.room_id); toast("여기까지를 새 대화로 나눴습니다.", "ok"); } catch (e: any) { toast(e.message, "err"); }
       }}>여기서 대화 나누기</button>}
       {room.kind !== "temp" && <button type="button" className="btn-quiet" onClick={() => void addMemory()}>기억에 추가</button>}
+      {room.kind !== "temp" && t.role === "assistant" && t.status === "done" && t.content && (
+        <button type="button" className="btn-quiet" onClick={onShare} title="고른 문장과 표시한 그림 영역만 아이디어방에 보냅니다">팀에 제안</button>)}
       {t.role === "assistant" && t.memory_ids.length > 0 && (
         <button type="button" className="btn-quiet" aria-expanded={open} onClick={() => setOpen((v) => !v)}>참고한 기억 {t.memory_ids.length}</button>
       )}
