@@ -70,6 +70,20 @@ def query_terms(query: str, limit: int = 8) -> list[str]:
     return out[:limit]
 
 
+_PRIVATE_RUN = re.compile(r"<[^>]*>|https?://\S+|\S+@\S+|\b(?=[A-Z]*\d)[UWCGTBD][A-Z0-9]{7,}\b")   # Slack 표식 · 주소 · 이메일 · Slack 번호
+_MEASURE = re.compile(r"^\d[\d.,\-]*[A-Za-z%]{0,4}$")     # 42, 13.56, 1064nm, 3-5mm. 2D · 3D 는 남긴다
+OWN_NAMES = ("easytem", "eztem", "rd-ax", "rdax")
+
+
+def public_query(text: str, blocked: Iterable[str] = (), limit: int = 8) -> str:
+    """대화에서 뽑은 검색어를 밖으로 보내기 전의 마지막 거르기. 영어 일반 낱말만 남긴다.
+    한글 · 이메일 · 주소 · Slack 번호 · 측정값 · 우리 회사 이름과 blocked(사람 이름 등)은 모델이 넣었더라도 뺀다."""
+    drop = {b.strip().lower() for b in (*OWN_NAMES, *blocked) if b and b.strip()}
+    words = query_terms(_PRIVATE_RUN.sub(" ", text or ""), limit=40)
+    return " ".join([w for w in words if w.lower() not in drop and w.lower() not in _UNITS
+                     and (w.lower() in ("2d", "3d") or not _MEASURE.match(w))][:limit])
+
+
 def norm_doi(doi: Any) -> str:
     d = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", "", str(doi or "").strip(), flags=re.I)
     return d.lower() if d.startswith("10.") else ""
