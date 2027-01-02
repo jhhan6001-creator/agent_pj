@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from agents.researcher import sub_literature, sub_patent_reg, sub_verifier
+from agents.researcher import sub_literature, sub_market_need, sub_patent_reg, sub_tech_part, sub_verifier
 from agents.researcher.common import SubContext, fda_sources, merge_sources, pubmed_sources, web_sources
 from core import public_sources as ps
 from core.config import Settings
@@ -348,11 +348,58 @@ async def test_sub_agents_use_new_sources_and_report_gaps():
     assert [s.ref for s in sources] == ["PMID:7"] and "그 자료가 빠짐" in gaps[0]
     _, gaps, sources = await sub_patent_reg.run(_ctx(tools, fda_query="light skin"))
     assert tools.asked["fda"] == "light skin" and gaps[0] == ps.MAUDE_CAUTION and sources[0].capped
-    # 검색어가 없으면 지시 원문을 대신 보내지 않는다
-    tools = _Tools()
-    await sub_literature.run(_ctx(tools))
-    await sub_patent_reg.run(_ctx(tools))
-    assert tools.asked == {}
+
+
+class _AllSent(_Tools):
+    """밖으로 나간 검색어를 모두 적는다."""
+    def __init__(self):
+        super().__init__()
+        self.sent: list[tuple[str, str]] = []
+
+    def __getattribute__(self, name):
+        if not name.startswith("search_"):
+            return super().__getattribute__(name)
+
+        async def record(q, n):
+            self.sent.append((name, q))
+            return {"items": [], "notices": []} if name in ("search_papers", "search_fda_devices") else []
+        return record
+
+
+SECRET = "비공개 지시 Moonbeam 표면온도 42.7 RF collagen"
+SUBS = (sub_literature, sub_patent_reg, sub_market_need, sub_tech_part)
+
+
+async def test_empty_plan_never_sends_the_instruction():
+    asked: list[str] = []
+
+    async def knowledge(query, project_id):
+        asked.append(query)
+        return []
+
+    tools, gaps = _AllSent(), []
+    for sub in SUBS:
+        ctx = _ctx(tools, pubmed_query="  ")
+        ctx.instruction, ctx.knowledge, ctx.project.project_id = SECRET, knowledge, "P1"
+        gaps += (await sub.run(ctx))[1]
+    assert tools.sent == []
+    assert [g.split(":")[0] for g in gaps if "검색어를 만들지 못해" in g] == ["논문", "선행 특허", "시장 · 경쟁 제품", "부품 · 데이터시트"]
+    assert asked == [SECRET]   # 사내 지식창고는 지시로 찾는다
+
+
+async def test_missing_query_borrows_general_words_from_the_plan():
+    tools = _AllSent()
+    for sub in SUBS:
+        ctx = _ctx(tools, patent_query="홍길동 radiofrequency electrode cooling 42.7 handpiece")
+        ctx.instruction = SECRET
+        _, gaps, _ = await sub.run(ctx)
+        assert not any("검색어를 만들지 못해" in g for g in gaps)
+    borrowed = "radiofrequency electrode cooling handpiece"
+    sent = dict(tools.sent)
+    assert sent["search_pubmed_papers"] == sent["search_papers"] == borrowed
+    assert sent["search_patents"] == "홍길동 radiofrequency electrode cooling 42.7 handpiece"   # 계획이 준 검색어는 그대로
+    assert [q for k, q in tools.sent if k == "search_web_market"] == [borrowed, borrowed + " datasheet application note"]
+    assert not any("Moonbeam" in q or "비공개" in q for _, q in tools.sent)
 
 
 # ------------------------------------------------------------------ 공휴일

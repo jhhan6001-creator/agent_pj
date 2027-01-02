@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 
-from .common import MAX_RESULTS, Source, SubContext, extract_claims, merge_sources, pubmed_sources, safe, safe_found, web_sources
+from .common import MAX_RESULTS, Source, SubContext, extract_claims, merge_sources, no_query, outside_query, pubmed_sources, safe, safe_found, web_sources
 
 NAME = "sub_literature"
 LABEL = "학술·문헌"
@@ -14,11 +14,12 @@ ROLE = ("담당: 학술·문헌 (PubMed, Crossref, Europe PMC, arXiv, 학술 웹
 async def gather_sources(ctx: SubContext) -> tuple[list[Source], list[str]]:
     if ctx.tools is None or not ctx.settings.web_research:
         return [], []
-    q_pub = ctx.plan.pubmed_query or ctx.instruction[:80]
-    q_lit = ctx.plan.literature_query
-    q_papers = q_lit or ctx.plan.pubmed_query   # 지시 원문은 새 자료원에 보내지 않는다
+    q_pub, q_lit = outside_query(ctx.plan, "pubmed_query"), ctx.plan.literature_query.strip()
+    q_papers = outside_query(ctx.plan, "literature_query")
+    if not (q_pub or q_papers):
+        return [], [no_query("논문")]
     pub, (papers, notices), lit = await asyncio.gather(
-        safe(ctx.tools.search_pubmed_papers(q_pub, MAX_RESULTS), "pubmed"),
+        safe(ctx.tools.search_pubmed_papers(q_pub, MAX_RESULTS), "pubmed") if q_pub else asyncio.sleep(0, result=[]),
         safe_found(ctx.tools.search_papers(q_papers, MAX_RESULTS + 1), "공학 논문(Crossref · Europe PMC · arXiv)")
         if q_papers else asyncio.sleep(0, result=([], [])),
         safe(ctx.tools.search_web_market(q_lit + " IEEE OR arXiv OR journal", MAX_RESULTS), "literature-web")

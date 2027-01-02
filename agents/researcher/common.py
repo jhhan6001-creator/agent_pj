@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import urlparse
 
+from core.public_sources import public_query
 from core.schemas_v07 import ClaimLLM, ResearchPlanLLM, SubAgentFindingsLLM
 
 log = logging.getLogger("rdax.researcher")
@@ -77,6 +78,25 @@ class SubContext:
     instruction: str
     brief_text: str = ""
     usage: list[dict[str, Any]] = field(default_factory=list)
+
+
+# 계획의 검색어가 비었을 때 대신 쓸 다른 영어 검색어 (앞에서부터)
+_SIBLINGS = {"pubmed_query": ("literature_query", "patent_query"),
+             "literature_query": ("pubmed_query", "patent_query"),
+             "patent_query": ("part_query", "literature_query", "pubmed_query"),
+             "market_query": ("patent_query", "literature_query", "pubmed_query"),
+             "part_query": ("patent_query", "literature_query")}
+
+
+def outside_query(plan: ResearchPlanLLM, name: str) -> str:
+    """밖으로 보낼 검색어. 비었으면 같은 계획의 다른 검색어에서 영어 일반 낱말만 가져오고, 그것도 없으면 빈 글이다.
+    지시 원문은 대신 보내지 않는다. 빈 글이면 부르는 쪽이 검색하지 않고 no_query 로 알린다."""
+    own = getattr(plan, name).strip()
+    return own or next((q for q in (public_query(getattr(plan, n)) for n in _SIBLINGS[name]) if q), "")
+
+
+def no_query(what: str) -> str:
+    return f"{what}: 검색어를 만들지 못해 검색하지 않음 (추가 조사 필요)"
 
 
 async def safe(coro: Awaitable[Any], what: str) -> list[dict[str, Any]]:
