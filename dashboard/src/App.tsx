@@ -300,7 +300,7 @@ export default function App() {
       {route.page === "calendar" && <ScheduleCalendarPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "models" && <MyAiConnectionPage toast={toast} />}
-      {route.page === "rooms" && <MyRoomsPage roomId={route.id} go={(id) => go({ page: "rooms", id })} toast={toast} />}
+      {route.page === "rooms" && <MyRoomsPage roomId={route.id} go={(id) => go({ page: "rooms", id })} toast={toast} openModels={() => go({ page: "models" })} />}
       {route.page === "more" && <MorePage go={go} connected={connected} health={health} />}
       {route.page === "settings" && <MySettingsPage toast={toast} go={go} />}
       {route.page === "history" && <HistoryPage by={route.by} go={go} tick={tick} />}

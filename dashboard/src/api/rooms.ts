@@ -1,6 +1,7 @@
 // Platform 4.83.0 · 나의 워크스페이스 주소 (5.0 단위 05, ADR 083). 공용 client.ts 와 파일을 나눠 병렬 작업과 겹치지 않게 한다
 import { checkSession, onFetchFailure } from "../lib/apiClient";
 import { noteRequestJob, requestIdFor } from "../lib/requestNumber";
+import type { AiRoutes, Asset } from "../lib/assets";
 import type { Memory, MemoryMode, Room, RoomKind, RoomView, Turn } from "../lib/rooms";
 import { API_BASE_URL, ApiError, SESSION_EXPIRED, devRole } from "./client";
 
@@ -27,6 +28,9 @@ async function call<T>(method: string, url: string, body?: unknown, requestId?: 
 }
 
 const enc = encodeURIComponent;
+/** 4.89.0 (단위 06): 질문에 붙일 자료와 고른 처리 방식. 같은 글이라도 붙인 자료가 다르면 다른 요청이다 */
+export type Attach = { asset_ids?: string[]; on_issue?: "" | "without" | "name_only"; model_route?: string };
+const attachKey = (a?: Attach) => (a?.asset_ids?.length ? `\u0000${a.asset_ids.join(",")}:${a.on_issue ?? ""}` : "");
 type Sent = { room?: Room; user: Turn | null; assistant: Turn; repeated: boolean };
 
 /** 답이 끝난 답 자리. 그 뒤 같은 글을 다시 보내면 일부러 다시 묻는 것이므로 새 번호를 쓴다 */
@@ -46,20 +50,23 @@ export const rooms = {
     call<{ rooms: Room[] }>("GET", `/api/me/rooms?view=${enc(p.view || "active")}&q=${enc(p.q || "")}&since=${enc(p.since || "")}`),
   resume: () => call<RoomView | { room: null }>("GET", "/api/me/rooms/resume"),
   get: (id: string) => call<RoomView>("GET", `/api/me/rooms/${enc(id)}`),
-  start: (text: string, kind: RoomKind) =>
-    once("me.room.new", kind, text, (rid) => call<Sent & { room: Room }>("POST", "/api/me/rooms", { text, kind }, rid)),
-  send: (id: string, text: string, parentId: string) =>
-    once("me.room.send", `${id}:${parentId}`, text, (rid) => call<Sent>("POST", `/api/me/rooms/${enc(id)}/turns`, { text, parent_id: parentId }, rid)),
+  start: (text: string, kind: RoomKind, a?: Attach) =>
+    once("me.room.new", kind, text + attachKey(a), (rid) => call<Sent & { room: Room }>("POST", "/api/me/rooms", { text, kind, ...(a ?? {}) }, rid)),
+  send: (id: string, text: string, parentId: string, a?: Attach) =>
+    once("me.room.send", `${id}:${parentId}`, text + attachKey(a),
+      (rid) => call<Sent>("POST", `/api/me/rooms/${enc(id)}/turns`, { text, parent_id: parentId, ...(a ?? {}) }, rid)),
   turn: (id: string, turnId: string) => call<{ turn: Turn }>("GET", `/api/me/rooms/${enc(id)}/turns/${enc(turnId)}`),
-  regenerate: (id: string, turnId: string, exclude: string[] = []) =>
-    once("me.room.regen", `${id}:${turnId}`, exclude.join(","),
-      (rid) => call<Sent>("POST", `/api/me/rooms/${enc(id)}/turns/${enc(turnId)}/regenerate`, { exclude_memory_ids: exclude }, rid)),
+  regenerate: (id: string, turnId: string, exclude: string[] = [], excludeAssets: string[] = []) =>
+    once("me.room.regen", `${id}:${turnId}`, exclude.join(",") + "|" + excludeAssets.join(","),
+      (rid) => call<Sent>("POST", `/api/me/rooms/${enc(id)}/turns/${enc(turnId)}/regenerate`,
+        { exclude_memory_ids: exclude, exclude_asset_ids: excludeAssets }, rid)),
   edit: (id: string, turnId: string, text: string) =>
     once("me.room.edit", `${id}:${turnId}`, text, (rid) => call<Sent>("POST", `/api/me/rooms/${enc(id)}/turns/${enc(turnId)}/edit`, { text }, rid)),
   select: (id: string, turnId: string) => call<RoomView>("POST", `/api/me/rooms/${enc(id)}/turns/${enc(turnId)}/select`),
   fork: (id: string, turnId: string) => call<RoomView>("POST", `/api/me/rooms/${enc(id)}/turns/${enc(turnId)}/fork`),
   stop: (id: string, turnId: string) => call<{ stopped: boolean }>("POST", `/api/me/rooms/${enc(id)}/turns/${enc(turnId)}/stop`),
-  patch: (id: string, p: Partial<{ title: string; pinned: boolean; archived: boolean; memory_mode: MemoryMode; kind: RoomKind }>) =>
+  patch: (id: string, p: Partial<{ title: string; pinned: boolean; archived: boolean; memory_mode: MemoryMode; kind: RoomKind;
+    model_route: string; team_consent: boolean }>) =>
     call<{ room: Room }>("PATCH", `/api/me/rooms/${enc(id)}`, p),
   remove: (id: string, purge = false) => call<{ deleted: string; purged: boolean }>("DELETE", `/api/me/rooms/${enc(id)}?purge=${purge ? 1 : 0}`),
   restore: (id: string) => call<{ room: Room }>("POST", `/api/me/rooms/${enc(id)}/restore`),
@@ -73,4 +80,16 @@ export const rooms = {
     call<{ memory: Memory }>("PATCH", `/api/me/room-memories/${enc(id)}`, p),
   undoMemory: (id: string) => call<{ deleted: string }>("DELETE", `/api/me/room-memories/${enc(id)}?undo=1`),
   forgetMemory: (id: string) => call<{ deleted: string }>("DELETE", `/api/me/room-memories/${enc(id)}`),
+};
+
+/** 4.89.0 개인방 자료 · 내 AI 경로 (5.0 단위 06, ADR 091). 본문은 서버가 읽고, 화면에는 상태 · 읽은 범위 문장만 온다 */
+export const meAssets = {
+  upload: (name: string, dataUrl: string, roomId = "") => call<{ asset: Asset }>("POST", "/api/me/assets", { name, data_url: dataUrl, room_id: roomId }),
+  table: (text: string, roomId = "") => call<{ asset: Asset }>("POST", "/api/me/assets/table", { text, room_id: roomId }),
+  get: (id: string) => call<{ asset: Asset }>("GET", `/api/me/assets/${enc(id)}`),
+  list: (roomId: string) => call<{ assets: Asset[] }>("GET", `/api/me/assets?room_id=${enc(roomId)}`),
+  retry: (id: string, name = "", dataUrl = "") => call<{ asset: Asset }>("POST", `/api/me/assets/${enc(id)}/retry`, dataUrl ? { name, data_url: dataUrl } : {}),
+  remove: (id: string) => call<{ deleted: string }>("DELETE", `/api/me/assets/${enc(id)}`),
+  fileUrl: (id: string, display = false) => `${API_BASE_URL}/api/me/assets/${enc(id)}/file${display ? "?display=1" : ""}`,
+  routes: () => call<AiRoutes>("GET", "/api/me/ai-routes"),
 };

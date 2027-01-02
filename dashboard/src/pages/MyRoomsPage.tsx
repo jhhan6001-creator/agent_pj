@@ -3,9 +3,14 @@
 //  · 방 안: 복사 · 다시 답하기 · 질문 고치기(새 갈래) · 여기서 대화 나누기 · 기억에 추가. 갈래는 ‹ 2/3 › 로 오간다
 //  · 기억: 사용자가 정한 것만. 답마다 「참고한 기억」을 열고 이번만 제외 · 이 기억 없이 다시 보기 · 잊기(29.4)
 //  · 과제 자료는 읽지 않는다(18.1 과제 자동 참조 꺼짐). 오른쪽 작업 패널 · 셸 배치는 단위 11 이 맡는다
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
+//  · 4.89.0(단위 06): 그림 · PDF · 표를 붙이고 읽은 범위 · 실패 복구를 보인다. 방마다 내 AI 경로를 고른다(components/RoomAttach)
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
-import { markTurnFinished, rooms } from "../api/rooms";
+import { markTurnFinished, meAssets, rooms, type Attach } from "../api/rooms";
+import {
+  AttachBar, DropZone, IssueBox, pasteHandler, RecoveryButtons, RouteChooser, SendTarget, TurnFiles, TurnRefs, useAttachments,
+} from "../components/RoomAttach";
+import { assetIssue, looksLikeTable, otherFamily, type AiRoutes, type Issue } from "../lib/assets";
 import { Empty, PageHeader, Word } from "../components/ui";
 import Markdown from "../components/Markdown";
 import { SegChoice, SegTabs } from "../components/SegTabs";
@@ -23,7 +28,7 @@ type View = "active" | "archived" | "trash";
 const KIND_ITEMS: { id: RoomKind; label: string }[] = [
   { id: "general", label: "일반 질문" }, { id: "work", label: "업무방" }, { id: "temp", label: "임시 대화" }];
 
-export default function MyRoomsPage({ roomId, go, toast }: { roomId?: string; go: (id?: string) => void; toast: Toast }) {
+export default function MyRoomsPage({ roomId, go, toast, openModels }: { roomId?: string; go: (id?: string) => void; toast: Toast; openModels?: () => void }) {
   const [view, setView] = useState<View>("active");
   const [q, setQ] = useState("");
   const [list, setList] = useState<Room[] | null>(null);
@@ -31,7 +36,16 @@ export default function MyRoomsPage({ roomId, go, toast }: { roomId?: string; go
   const [data, setData] = useState<RoomView | null>(null);
   const [loadErr, setLoadErr] = useState("");
   const [mems, setMems] = useState<Memory[]>([]);
+  const [routes, setRoutes] = useState<AiRoutes | null>(null);
   const resumed = useRef(false);
+  // 내 AI 경로: 방을 열 때 · 창으로 돌아올 때 다시 읽는다(PC 켜짐 · 로그인 갱신을 따라간다). 요청은 보내지 않는다
+  const loadRoutes = useCallback(() => { meAssets.routes().then(setRoutes).catch(() => undefined); }, []);
+  useEffect(() => {
+    loadRoutes();
+    const on = () => { if (document.visibilityState === "visible") loadRoutes(); };
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, [loadRoutes, roomId]);
 
   const loadList = useCallback(() => {
     rooms.list({ view, q }).then((r) => { setList(r.rooms); setListErr(""); }).catch((e) => setListErr(e.message));
@@ -100,11 +114,11 @@ export default function MyRoomsPage({ roomId, go, toast }: { roomId?: string; go
         </aside>
         <section className="rooms-main card" aria-label="대화">
           {roomId && loadErr && <div className="p-5"><Empty title="방을 열지 못했습니다">{loadErr}</Empty></div>}
-          {!roomId && <NewRoom onStarted={started} toast={toast} />}
+          {!roomId && <NewRoom onStarted={started} toast={toast} routes={routes} />}
           {roomId && data && (
             <RoomPane key={data.room.room_id} data={data} mems={mems} reload={() => loadRoom(data.room.room_id)} reloadList={loadList}
               openRoom={(id) => go(id)} newRoom={(text, kind) => rooms.start(text, kind).then((r) => started(r.room))}
-              back={() => go(undefined)} toast={toast} />
+              back={() => go(undefined)} toast={toast} routes={routes} reloadRoutes={loadRoutes} openModels={openModels} />
           )}
         </section>
       </div>
@@ -157,24 +171,45 @@ function RoomList({ rooms: list, err, view, q, current, onOpen, onChanged, toast
   );
 }
 
-function NewRoom({ onStarted, toast }: { onStarted: (r: Room) => void; toast: Toast }) {
+function NewRoom({ onStarted, toast, routes }: { onStarted: (r: Room) => void; toast: Toast; routes: AiRoutes | null }) {
   const [kind, setKind] = useState<RoomKind>("general");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState("mine");
+  const [issue, setIssue] = useState<Issue | null>(null);
+  const [whenReady, setWhenReady] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const pick = useRef<HTMLInputElement>(null);
+  const att = useAttachments("", toast);
   useEffect(() => { ref.current?.focus(); }, []);
-  const send = async (t = text) => {
+  const send = async (t = text, onIssue: Attach["on_issue"] = "") => {
     if (!t.trim() || busy) return;
     setBusy(true);
-    try { onStarted((await rooms.start(t.trim(), kind)).room); setText(""); }
-    catch (e: any) { toast(e.message, "err"); }
-    finally { setBusy(false); }
+    const ids = att.items.filter((a) => !a.asset_id.startsWith("up_")).map((a) => a.asset_id);
+    try {
+      onStarted((await rooms.start(t.trim(), kind, { asset_ids: ids, on_issue: onIssue, model_route: mode })).room);
+      setText(""); setIssue(null); att.clear();
+    } catch (e: any) {
+      const is = e instanceof ApiError && e.status === 409 ? assetIssue(e.detail) : null;
+      if (is) setIssue(is); else toast(e.message, "err");
+    } finally { setBusy(false); }
+  };
+  // 준비되면 보내기: 붙인 자료가 다 읽히면 한 번 보낸다
+  useEffect(() => { if (whenReady && !att.busy) { setWhenReady(false); void send(); } }, [whenReady, att.busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const choose = (id: string) => {
+    setIssue(null);
+    if (id === "send_when_ready") setWhenReady(true);
+    else if (id === "send_without") void send(text, "without");
+    else if (id === "name_only") void send(text, "name_only");
+    else if (id === "retry") toast("열 수 없음으로 표시된 파일의 「이 파일만 다시 올리기」를 눌러 주세요.", "info");
+    else if (id === "use_team") toast("팀 경로는 방을 만든 뒤 방 위쪽 「내 AI」에서 동의하고 고를 수 있습니다. 지금은 이름만 보내거나 빼고 보낼 수 있습니다.", "info");
   };
   return (
     <div className="rooms-new">
       <div className="rooms-bar">
         <Word tone="muted">나만 보기</Word>
         <Word tone="muted">과제 참조 없음</Word>
+        <RouteChooser routes={routes} mode={mode} onChange={(m) => setMode(m)} allowTeam={false} />
         <span className="ml-auto"><SegChoice label="대화 종류" value={kind} onChange={setKind} items={KIND_ITEMS} /></span>
       </div>
       <p className="rooms-lead">어떤 일을 같이 할까요?</p>
@@ -182,29 +217,44 @@ function NewRoom({ onStarted, toast }: { onStarted: (r: Room) => void; toast: To
       <div className="rooms-starters">
         {STARTERS.map((s) => <button key={s} type="button" className="btn-ghost" disabled={busy} onClick={() => void send(s)}>{s}</button>)}
       </div>
-      <Composer ref={ref} value={text} onChange={setText} onSend={() => void send()} busy={busy} label="첫 질문" />
+      {issue && <IssueBox issue={issue} onChoose={choose} onClose={() => setIssue(null)} />}
+      {whenReady && <p className="rooms-note">자료를 다 읽으면 보냅니다.</p>}
+      <DropZone att={att}>
+        <AttachBar att={att} pickRef={pick} />
+        <Composer ref={ref} value={text} onChange={setText} onSend={() => void send()} busy={busy} label="첫 질문"
+          onPaste={pasteHandler(att, looksLikeTable)} onAttach={() => pick.current?.click()}
+          footer={<SendTarget routes={routes} mode={mode} files={att.items.length} />} />
+      </DropZone>
     </div>
   );
 }
 
-const Composer = forwardRef<HTMLTextAreaElement, { value: string; onChange: (v: string) => void; onSend: () => void; busy: boolean; label: string; hint?: string }>(
-  function Composer({ value, onChange, onSend, busy, label, hint }, ref) {
+const Composer = forwardRef<HTMLTextAreaElement, {
+  value: string; onChange: (v: string) => void; onSend: () => void; busy: boolean; label: string; hint?: string;
+  footer?: ReactNode; onPaste?: (e: React.ClipboardEvent) => void; onAttach?: () => void;
+}>(
+  function Composer({ value, onChange, onSend, busy, label, hint, footer, onPaste, onAttach }, ref) {
     return (
       <form className="rooms-compose" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
         <textarea ref={ref} className="input" rows={3} aria-label={label} value={value} maxLength={4000} placeholder="질문이나 할 일을 적어 주세요. Enter 로 보내고, Shift+Enter 로 줄을 바꿉니다."
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange(e.target.value)} onPaste={onPaste}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); onSend(); } }} />
         <div className="rooms-compose-f">
-          <span className="rooms-note">{hint || "보내는 곳: AX 답변 모델 · 팀에 공유되는 항목 없음"}</span>
-          <button type="submit" className="btn-primary" disabled={busy || !value.trim()}>보내기</button>
+          {footer ? <span className="min-w-0 flex-1">{footer}{hint && <span className="rooms-note">{hint}</span>}</span>
+            : <span className="rooms-note">{hint || "보내는 곳: AX 답변 모델 · 팀에 공유되는 항목 없음"}</span>}
+          <span className="flex gap-2">
+            {onAttach && <button type="button" className="btn-ghost" onClick={onAttach} title="그림 · PDF · 표 · 문서. 붙여 넣기와 끌어 놓기도 됩니다">자료 추가</button>}
+            <button type="submit" className="btn-primary" disabled={busy || !value.trim()}>보내기</button>
+          </span>
         </div>
       </form>
     );
   });
 
-function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toast }: {
+function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toast, routes, reloadRoutes, openModels }: {
   data: RoomView; mems: Memory[]; reload: () => Promise<void>; reloadList: () => void; openRoom: (id: string) => void;
   newRoom: (text: string, kind: RoomKind) => Promise<void>; back: () => void; toast: Toast;
+  routes: AiRoutes | null; reloadRoutes: () => void; openModels?: () => void;
 }) {
   const { room, turns } = data;
   const [text, setText] = useState(data.draft.text);
@@ -213,6 +263,10 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [showMem, setShowMem] = useState(false);
+  const [issue, setIssue] = useState<Issue | null>(null);
+  const [whenReady, setWhenReady] = useState(false);
+  const pick = useRef<HTMLInputElement>(null);
+  const att = useAttachments("", toast); // 방에는 보낼 때 붙는다. 보내기 전에 뺀 자료는 바로 지운다
   const pending = pendingTurn(turns);
   const leaf = leafOf(data);
   const endRef = useRef<HTMLDivElement>(null);
@@ -227,16 +281,54 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
   }, [text, room.room_id, leaf]);
 
   const run = async (p: Promise<unknown>, ok?: string) => {
-    try { await p; if (ok) toast(ok, "ok"); setConflict(null); await reload(); reloadList(); return true; }
+    try { await p; if (ok) toast(ok, "ok"); setConflict(null); setIssue(null); await reload(); reloadList(); return true; }
     catch (e: any) {
-      if (e instanceof ApiError && e.status === 409) { setConflict(conflictAction(e.detail)); await reload(); }
+      const is = e instanceof ApiError && e.status === 409 ? assetIssue(e.detail) : null;
+      if (is) setIssue(is);
+      else if (e instanceof ApiError && e.status === 409 && (e.detail as any)?.code === "team_consent") toast(e.message, "err");
+      else if (e instanceof ApiError && e.status === 409) { setConflict(conflictAction(e.detail)); await reload(); }
       else toast(e.message, "err");
       return false;
     }
   };
-  const send = async (t = text) => {
+  const send = async (t = text, onIssue: Attach["on_issue"] = "") => {
     if (!t.trim()) return;
-    if (await run(rooms.send(room.room_id, t.trim(), leaf))) { setText(""); saved.current = ""; setQueued(""); }
+    const ids = att.items.filter((a) => !a.asset_id.startsWith("up_")).map((a) => a.asset_id);
+    if (await run(rooms.send(room.room_id, t.trim(), leaf, ids.length ? { asset_ids: ids, on_issue: onIssue } : undefined))) {
+      setText(""); saved.current = ""; setQueued(""); att.clear();
+    }
+  };
+  useEffect(() => { if (whenReady && !att.busy) { setWhenReady(false); void send(); } }, [whenReady, att.busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setRoute = async (mode: string, consent?: boolean) => {
+    const ok = await run(rooms.patch(room.room_id, consent ? { model_route: mode, team_consent: true } : { model_route: mode }),
+      mode === "team" ? "이 방은 팀 경로로 답합니다(팀 사용량 차감)." : "답을 보낼 경로를 바꿨습니다.");
+    reloadRoutes();
+    return ok;
+  };
+  const choose = async (id: string) => {
+    setIssue(null);
+    if (id === "send_when_ready") setWhenReady(true);
+    else if (id === "send_without") void send(text, "without");
+    else if (id === "name_only") void send(text, "name_only");
+    else if (id === "retry") toast("열 수 없음으로 표시된 파일의 「이 파일만 다시 올리기」를 눌러 주세요.", "info");
+    else if (id === "use_team" && await ask({ title: "팀 경로로 바꿀까요?", ok: "팀 경로 쓰기",
+      body: "이 방의 답을 팀 사용량에서 차감되는 팀 경로로 만듭니다. 그림과 고른 자료가 팀 공용 모델로 갑니다." })) {
+      if (await setRoute("team", true)) void send();
+    }
+  };
+  // 받지 못한 답의 복구(11.6): 다른 내 모델 · 팀 경로 · 내 연결로 바꾼 뒤 같은 질문을 다시 답한다
+  const recover = async (t: Turn, action: string) => {
+    if (action === "connect") { if (openModels) openModels(); else toast("「내 AI 연결」 화면에서 PC와 구독을 확인해 주세요.", "info"); return; }
+    if (action === "retry") { void run(rooms.regenerate(room.room_id, t.turn_id)); return; }
+    let mode = "";
+    if (action === "other_model") mode = otherFamily(t.other_families, room.model_route) ? `mine:${otherFamily(t.other_families, room.model_route)}` : "mine";
+    if (action === "mine") mode = "mine";
+    if (action === "team") {
+      if (!(await ask({ title: "팀 경로로 바꿀까요?", ok: "팀 경로 쓰기", body: "이 방의 답을 팀 사용량에서 차감되는 팀 경로로 만듭니다. 질문과 고른 자료가 팀 공용 모델로 갑니다." }))) return;
+      if (await setRoute("team", true)) void run(rooms.regenerate(room.room_id, t.turn_id));
+      return;
+    }
+    if (mode && (await setRoute(mode))) void run(rooms.regenerate(room.room_id, t.turn_id));
   };
   // 응답 뒤에 보내기: 지금 답이 끝나면 한 번 보낸다(갈래 끝이 바뀌므로 새 부모로 보낸다)
   useEffect(() => { if (queued && !pending) void send(queued); }, [queued, pending]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -265,6 +357,8 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
           <SegChoice label="방 종류" value={room.kind} onChange={(k) => void patch({ kind: k }, "방 종류를 바꿨습니다.")}
             items={KIND_ITEMS.filter((k) => k.id !== "temp")} />
         )}
+        <RouteChooser routes={routes} mode={room.model_route} allowTeam
+          onChange={(m, consent) => void setRoute(m, consent)} />
         {room.kind !== "temp" && (
           <label className="rooms-inline">기억
             <select className="input" value={room.memory_mode} onChange={(e) => void patch({ memory_mode: e.target.value as MemoryMode }, "기억 사용 범위를 바꿨습니다.")}>
@@ -308,7 +402,12 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
               </form>
             ) : t.role === "user" ? <p className="rooms-q">{t.content}</p>
               : t.content ? <div className="rooms-a prose-body"><Markdown>{t.content}</Markdown></div> : null}
+            {t.role === "user" && <TurnFiles assets={t.assets} />}
             {statusLine(t) && <p className="rooms-status" role={t.status === "error" ? "alert" : undefined}>{statusLine(t)}</p>}
+            {t.role === "assistant" && t.status === "error" && <RecoveryButtons actions={t.recovery_actions} busy={!!pending} onAction={(a) => void recover(t, a)} />}
+            {t.role === "assistant" && t.status !== "pending" && (
+              <TurnRefs refs={t.refs} route={t.route_used} busy={!!pending} onExclude={(ids) => void run(rooms.regenerate(room.room_id, t.turn_id, [], ids))} />
+            )}
             {t.memory_created && (
               <p className="rooms-memo">기억에 넣었습니다 ({t.memory_created.scope_label}): {t.memory_created.text}{t.memory_created.replaced && ` · 앞의 「${t.memory_created.replaced}」 대신 둡니다.`}
                 <button type="button" className="btn-quiet" onClick={() => void run(rooms.undoMemory(t.memory_created!.memory_id), "기억을 되돌렸습니다.")}>되돌리기</button></p>
@@ -335,8 +434,15 @@ function RoomPane({ data, mems, reload, reloadList, openRoom, newRoom, back, toa
       {pending && (
         <div className="rooms-stop"><button type="button" className="btn-quiet" onClick={() => void run(rooms.stop(room.room_id, pending.turn_id), "답을 멈췄습니다.")}>답 멈추기</button></div>
       )}
-      <Composer value={text} onChange={setText} onSend={() => pending ? setConflict(conflictAction({ code: "busy" })) : void send()} busy={false}
-        label="이어서 질문" hint={room.kind === "temp" ? "임시 대화: 기억 · 검색에서 빠지고 하루 뒤 지워집니다" : undefined} />
+      {issue && <IssueBox issue={issue} onChoose={(id) => void choose(id)} onClose={() => setIssue(null)} />}
+      {whenReady && <p className="rooms-note">자료를 다 읽으면 보냅니다.</p>}
+      <DropZone att={att}>
+        <AttachBar att={att} pickRef={pick} />
+        <Composer value={text} onChange={setText} onSend={() => pending ? setConflict(conflictAction({ code: "busy" })) : void send()} busy={false}
+          label="이어서 질문" hint={room.kind === "temp" ? " · 임시 대화: 기억 · 검색에서 빠지고 하루 뒤 지워집니다" : undefined}
+          onPaste={pasteHandler(att, looksLikeTable)} onAttach={() => pick.current?.click()}
+          footer={<SendTarget routes={routes} mode={room.model_route} files={att.items.length} />} />
+      </DropZone>
     </div>
   );
 }
