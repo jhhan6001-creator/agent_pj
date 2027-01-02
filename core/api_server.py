@@ -725,6 +725,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     app.state.tasks = tasks
     app.state.started_at = time.time()
     settings = engine.settings
+    # Platform 4.93.0 (5.0 단위 14, ADR 095): 멈춘 기능의 쓰기를 라우트 전에 돌려보낸다. 로그인 확인 안쪽에서 계정을 알고 판정한다
+    from .rollout import Paused
+    from .rollout_routes import RolloutGate, paused_response
+
+    app.add_middleware(RolloutGate, store_of=lambda: getattr(engine, "rollout", None),
+                       who=lambda scope: identity(ctx_of(Request(scope))))
+    app.add_exception_handler(Paused, lambda _req, exc: paused_response(exc))
     app.add_middleware(CloudflareAccessMiddleware, required=settings.require_cf_access,
                        verifier=build_verifier(settings.cf_access_team_domain, settings.cf_access_aud),
                        public_prefixes=(("/share/",) if settings.public_share_links else ()) + (MCP_PREFIX, WORKER_PATH, WORKER_BRIDGE_PREFIX))
@@ -1126,6 +1133,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     # ---- Platform 4.79.0 (5.0 작업 단위 04, ADR 079): 공통 요청 번호로 한 번만 접수
     request_gate = request_numbers.RequestGate(ops)
 
+    def delegation_gate(request: Request, draft: Any = None) -> None:
+        """4.93.0 (ADR 095): 새 백그라운드 작업을 받기 전 운영 전환 스위치. 멈췄으면 Paused(423, 보낸 내용 돌려줌)."""
+        engine.rollout.gate("new_delegation", identity(ctx_of(request)) or "", draft)
+
     def accept_once(request: Request, kind: str, scope: str, request_id: str, content: Any,
                     start: Callable[[], dict[str, Any]]) -> dict[str, Any]:
         """같은 요청자 · 같은 종류 · 같은 대상 · 같은 번호는 처음 접수한 응답을 돌려준다(repeated=True).
@@ -1157,7 +1168,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                           job_kind: str = "", request_id: str = "", origin: str = "") -> dict[str, Any]:
         """대시보드 지시 공통 경로 (과제 지시 · Engine 3.0.0 코파일럿 작업 위임).
         4.79.0: request_id 가 있으면 새로 고침 · 연속 클릭 뒤에도 작업 한 건만 선다.
-        4.80.0: origin = 일을 맡긴 자리(오른쪽 「내 작업」의 범위 카드가 보인다)."""
+        4.80.0: origin = 일을 맡긴 자리(오른쪽 「내 작업」의 범위 카드가 보인다).
+        4.93.0: 「새 AI 작업 맡기기」가 멈췄으면 기록 · 감사 · 대화 줄을 남기기 전에 돌려준다(ADR 095)."""
+        delegation_gate(request, {"message": message})
         return accept_once(request, "job", project_id, request_id, {"message": message},
                            lambda: _start_web_command(request, project_id, message, project_name, label, audit_kind,
                                                       job_title, job_kind, request_id, origin))
@@ -1202,6 +1215,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         technology = body.message.strip()
         if not 1 <= len(technology) <= 600:
             raise HTTPException(400, "확정 기술을 1~600자로 입력하세요.")
+        delegation_gate(request, {"message": technology})
         rid = request_numbers.pick(request.headers, body.model_dump())
         return accept_once(request, "design", project_id, rid, {"technology": technology},
                            lambda: _start_design(request, ctx, project_id, technology, rid))
@@ -1305,6 +1319,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
               dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
     async def plan_preview_run(project_id: str, preview_id: str, request: Request) -> dict[str, Any]:
         ctx = ensure_visible(request, project_id)
+        delegation_gate(request)
         rid = request_numbers.pick(request.headers)
         return accept_once(request, "plan_run", project_id, rid, {"preview_id": preview_id},
                            lambda: _plan_preview_run(request, ctx, project_id, preview_id, rid))
@@ -3115,6 +3130,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_proposals(app, engine, ctx_of=ctx_of, identity=identity, ensure_visible=ensure_visible, can_view=project_filter,
                       display_name=lambda pid: project_names().get(pid) or display_name(pid), name_of=who_name,
                       rate_limited=rate_limited)
+    from .rollout_routes import install as install_rollout  # Platform 4.93.0: 운영 전환 · 사용자 복구 · 측정 (5.0 단위 14, ADR 095)
+    install_rollout(app, engine, ctx_of=ctx_of, identity=identity, need=need, audit=audit, rate_limited=rate_limited)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
@@ -4312,6 +4329,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             if not p.store.header(project_id):
                 raise HTTPException(404, "이 과제에는 아직 맞춤 계획이 없습니다.")
             raise HTTPException(400, "반영할 의견이 없습니다. 단계에 의견을 먼저 남기거나 지시를 적어 주세요.")
+        if body.get("background"):
+            delegation_gate(request, {"instruction": instruction})
 
         async def work() -> dict[str, Any]:
             plan_ai_running[project_id] = email
@@ -5174,6 +5193,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                                          origin="AX 코파일럿 대화")
             except HTTPException as exc:
                 raise RuntimeError(str(exc.detail)) from exc
+            except Paused as exc:  # 4.93.0: 새 작업 맡기기가 멈춘 동안에는 대화로 그 사실만 알린다
+                raise RuntimeError(str(exc)) from exc
 
         async def _synth(task_id: str) -> dict[str, Any]:
             task = engine.urgent.get(task_id)
@@ -5295,6 +5316,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if project_id and not project_filter(ctx)(project_id):
             project_id = ""
         u = proactive_user(ctx)
+        if not engine.rollout.allowed("auto_intervention", u.email or ""):
+            # 4.93.0 (ADR 095, 30.3 ②): 자동 개입만 멈춘다. 직접 질문 · 요청 시 근거 보기는 그대로
+            return {"greeting": "", "route": route or "home", "project_id": project_id, "tab": tab, "items": [],
+                    "llm_polished": False, "confidence": 0.0, "teaser_line": "", "inferred_intent": "", "secondary_note": "",
+                    "active_directives_count": 0, "state_hash": "", "paused": "auto_intervention",
+                    "copilot_enabled": bool(getattr(settings, "copilot_enabled", True))}
         out = engine.proactive_engine.proactive(u, route=route, project_id=project_id, tab=tab, limit=3)
         return {**out, "copilot_enabled": bool(getattr(settings, "copilot_enabled", True))}
 
@@ -6073,6 +6100,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, "개요서 수정 지시 내용을 입력해 주세요.")
         # 4.79.0: 기다리지 않는 지시만 요청 번호로 한 번 접수한다(기다리는 호출은 응답 자체가 결과)
         wait = bool(body.get("wait"))
+        delegation_gate(request, {"instruction": instruction})
         rid = "" if wait else request_numbers.pick(request.headers, body)
         held: dict[str, Any] = {}
 

@@ -1,9 +1,9 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.94.0 · Engine 4.31.0 · 주간보고 · 캘린더 · 협조 요청의 결과 연결 · Claude Code · 936e3be(#182) 위 · claude/platform-15-weekly-links
+## Platform 4.94.0 · Engine 4.31.0 · 주간보고 · 캘린더 · 협조 요청의 결과 연결 · Claude Code · 56d42b2(#181) 위 · claude/platform-15-weekly-links
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 15(15.1 · 15.2 · 18.1), 통합개발기준 4장 15행(개선안 6.3) · S07 · S17(보고 행) · C1. [ADR 096](adr/096-weekly-report-links.md).
-P1 첫 단위다. main 936e3be(#182, 4.92.0 · Engine 4.30.0 · ADR 094)를 합쳤다. 병합 대기 중인 14(ADR 095)를 앞에 두어 Platform 4.94.0 · Engine 4.31.0 · ADR 096 으로 매겼다. 14 가 먼저 병합되면 main 을 다시 합치고 dist 를 다시 빌드한다.
+P1 첫 단위다. main 56d42b2(#181, Platform 4.93.0 · Engine 4.30.0 · ADR 095)를 합쳐 다음 번호 Platform 4.94.0 · Engine 4.31.0 · ADR 096 을 썼다.
 08(#179)이 main 에 들어와 제안 시험은 실제 `ProposalStore` 표로 돈다.
 새 모듈 `core/weekly_links.py`(제안 · 협조 · 일정 근거, 줄 분류, 점검 · 옮기기, 시범 지표). 고친 곳: `weekly_evidence.py`(`contribution` · `support`), `weekly_writer.py`(지시 두 줄),
 `weekly_flow.py`(초안 화면의 지원 요청 · 처음 본 시각, 제출 때 지표), `engine.py`(한 줄), `api_server.py`(주소 둘 · 응답 칸 둘), `morning_desk.py`(칩), `copilot_surfaces.py`(주석),
@@ -20,6 +20,26 @@ P1 첫 단위다. main 936e3be(#182, 4.92.0 · Engine 4.30.0 · ADR 094)를 합�
 실제 브라우저 화면(PC · 휴대폰, 이 환경에 브라우저 확인 없음), Slack 창의 점검(웹만 붙였다), 운영 서버.
 범위 밖: Slack 모달의 「이대로 진행해도 돼?」, 양식의 지원 요청 칸, 메일 발송 결과 연결(단위 19), 개인 이력 학습(단위 24).
 다음 행동: 배포 뒤 목요일에 가상 과제 하나로 초안 카드의 「이대로 진행해도 돼?」를 눌러 답 · 변경 전후가 보이는지, 옮긴 뒤 제출하고 금요일 취합에 그 문장만 들어가는지, 취합 화면의 시범 합계를 본다.
+## Platform 4.93.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · 936e3be(#182) 위 · claude/platform-14-rollout
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 30.3, 통합개발기준 4장 14 행 · 2.9 · 2.13 · C4 · C5). [ADR 095](adr/095-rollout-recovery-and-measurement.md).
+07 · 08 · 13 이 먼저 병합되어 그 위로 옮겼다(Platform 4.93.0 · Engine 4.30.0 유지 · ADR 095). 13 의 평면 검토 기록 · 재검사 · 결정은 「평면 검토 기록」 스위치로 묶었다(평면 보기는 읽기라 그대로).
+새 모듈 `core/rollout.py`(스위치 · 징후 · 화면 세대) · `core/rollout_routes.py`(관문 · 주소) · `core/rollout_metrics.py` · `core/rollout_audit.py`,
+화면 `components/RolloutNotice.tsx`(안내 띠 · 화면 세대 고르기) · `components/RolloutAdmin.tsx` · `lib/rollout.ts` · `api/rollout.ts`.
+06 · 07 · 08 · 10 · 12 의 쓰기 주소는 정규식으로 미리 묶어 그 파일을 건드리지 않았다. 병합 뒤 주소가 바뀌었으면 `SWITCHES` 의 정규식만 맞춘다.
+
+자동: `tests/test_platform_4930_rollout.py`(기본 on · 이유 필수 · 쓰기만 막고 읽기 · 예외 길 통과 · 시범 명단 · 환경 변수 우선 · 징후는 그 경로만 ·
+화면 세대 선택과 강제 · 작업 관문이 아무것도 안 적음 · 관리 주소 권한 · 새 대화 보존(멈춤 → 423 과 보낸 내용 · 읽기 유지 · 다시 켜면 그대로) ·
+시범 명단 밖 차단 · 이전 화면 복귀와 자료 그대로 · 임시 대화 보관과 같은 번호 한 방 · 새 작업 맡기기 멈춤이 대화 줄 전에 돌려줌 · 자동 개입만 멈춤 ·
+개인화 멈춤(S13) · 징후 주소 · 측정에 글 · 사람 없음과 작은 표본 · 결과당 토큰 산출 불가 · 평가 기록 연결 · 이전 과제 열람 점검과 전후 대조 · Slack 조회 멈춤 한 줄),
+`test_platform_4290_changes`(새 저장 주소 분류). `npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+이 작업 환경에는 watchdog 이 없어 Slack 시험(test_v09 를 쓰는 묶음)은 CI 에서만 돈다.
+
+미검증: 실제 브라우저로 안내 띠 · 이전 화면 · [개인방에 보관] · 관리 화면을 본 적 없다(이 환경에 Chromium 이 없다). 실제 Slack, 운영 서버, 실제 운영 DB 의 이전 과제 점검,
+여러 프로세스가 같은 DB 를 볼 때 스위치 캐시(3초). 06 · 07 · 08 · 10 · 12 병합 후의 실제 주소 대조.
+범위 밖: 징후 자동 탐지, 돌려받은 draft 를 각 화면 입력칸에 다시 채우기, 「연결 전」 지표(07 · 08 · 02/03 · 12 · 15 기록과 잇기), 실무 관찰(2.9 ⑤), 운영 배포.
+다음 행동: 배포 뒤 관리 화면에서 「개인방 쓰기」를 시범 명단만으로 바꿔 명단 밖 계정이 읽기만 되는지 보고, 다시 모두 사용으로 돌린다. 「과제 열람 점검」을 한 번 돌려 열리지 않는 과제가 없는지 본다.
+
 ## Platform 4.92.0 · Engine 4.30.0 · P17 비교와 평면 검토 한 건 연결 · Claude Code · f88919c(#179) 위 · claude/platform-13-p17-planar
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 13(14.1 ④–⑥ · 14.2 · 14.3 · 24.1, 통합개발기준 4장 13행 S05 · S09 · S10 · S18). [ADR 094](adr/094-p17-compare-planar-review.md).

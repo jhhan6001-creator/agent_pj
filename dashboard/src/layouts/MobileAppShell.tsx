@@ -30,6 +30,7 @@ import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "../components/MobileAiCommandSheet";
 import { onProjectQuick } from "../lib/projectQuick";
 import { haptic } from "../lib/haptics";
+import RolloutNotice from "../components/RolloutNotice";
 
 const PAGE_TITLE: Record<string, string> = {
   home: "선행연구팀 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 및 달력", research: "리서치 · 근거 DB",
@@ -209,6 +210,7 @@ export default function MobileAppShell({ route, go, projects, connected, childre
 
       <SessionExpiredBanner />
       <AccountNotice />
+      <RolloutNotice go={go} toast={toast} />
       {me?.preview && (
         <div className="border-b border-line bg-surface px-4 py-2 text-xs text-fg-muted">팀원 권한 화면을 미리 보는 중입니다.</div>
       )}
