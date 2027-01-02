@@ -28,6 +28,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
+from .copilot_memory import (MemoryRefused, adopt_legacy, asks_forget, asks_list, detect_teaching, public as memory_public,
+                             scope_of, teaches_how)
 from .llm_clients import LLMTimeout, is_quota_or_auth_error, is_transient_error
 
 from .retrieval import bm25_scores, rank_by, rrf_fuse
@@ -45,12 +47,16 @@ MAX_TOOL_ROUNDS = 2
 MAX_HISTORY = 8
 CONTEXT_TTL_S = 60.0          # Engine 3.3.0: 개인화 맥락 캐시 (속도 유지)
 CONTEXT_MAX_CHARS = 2400      # 세 블록 합계 상한 (약 600~900 토큰)
+RULES_MAX_CHARS = 2400        # 승인된 팀 규칙
+PROCEDURE_MAX_CHARS = 2400    # 물은 절차 한 건
 BALANCED_TIMEOUT_S = 45.0     # Balanced 승격 응답 최대 대기. 넘으면 Fast 로 되돌린다
 CLARIFY_MIN_OPTIONS, CLARIFY_MAX_OPTIONS = 2, 4
 
 SYSTEM_PROMPT = """\
 너는 이지템 선행연구팀(HW·FW·ME·기획)의 수석 R&D 비서이자 RD-AX 대시보드의 전역 AI 코파일럿이다. 한국어로 짧고 정확하게 답한다 (2~4문장).
-- personal_memory.preferences는 이번 지시와 충돌하지 않을 때만 적용한다. focus는 최근 과제, pending은 미완료 담당 단계다. 이어하기 대상이 여럿이면 실행 전에 선택지를 준다.
+- <my_memory>는 이 사용자가 가르친 작업 방식이다. 이번 지시와 충돌하지 않을 때 따른다. 기억 저장 여부는 화면의 기억 카드가 알린다. 스스로 「기억했다」 · 「앞으로 그렇게 하겠다」고 말하지 마라.
+- <team_learned_rules>는 팀장이 승인한 규칙, <company_procedure>는 등록된 회사 절차다. 절차를 물으면 이 문서로만 답하고 문서 이름을 밝혀라. 문서가 없다고 적혀 있으면 추측하지 말고 없다고 답하라.
+- personal_memory.focus는 최근 과제, pending은 미완료 담당 단계다. 이어하기 대상이 여럿이면 실행 전에 선택지를 준다.
 - <user_profile> 과 <recent_work> 를 먼저 읽어라. 사용자가 "그거", "방금 하던 거", "칫솔 과제"처럼 줄여 말해도 최근 작업 · 담당 TASK · 현재 과제와 맥락을 연결하라.
 - <view_context> 는 지금 보고 있는 화면, <project_context> 는 현재 과제의 계획 위치 · 개요 · 병목, <facts> 는 사용자가 볼 수 있는 DB 사실이다. 사실을 지어내지 마라.
 - 요청이 명확하면 즉시 도구를 호출해 실행하라 (화면 이동 · 자료 검색 · 메일 초안 · 조사 · 보고서 · 계획 수정 · 긴급업무 · 병목).
@@ -325,7 +331,7 @@ class Copilot:
         recent = self._recent_work(ctx)
         store = getattr(self.engine, "work_profiles", None)
         if store and email:
-            recent["personal_memory"] = store.remember(email, set(key[-1]), recent)
+            recent["personal_memory"] = store.remember(email, set(key[-1]), recent, learn=False)
         watch = self._watch_directives(email)
         out: dict[str, Any] = {"user_profile": {**profile, "watch_directives": watch} if watch else profile,
                                "recent_work": recent}
@@ -499,14 +505,108 @@ class Copilot:
                 facts["project_context"] = pc["project_context"]
         return facts
 
-    def _system(self, ctx: CopilotCtx, view: dict[str, Any]) -> str:
+    # ------------------------------------------------------------------ Engine 4.24.0: 가르친 기억 · 팀 규칙 · 회사 절차 (ADR 081)
+    def _names(self, ctx: CopilotCtx) -> dict[str, str]:
+        return {str(p["project_id"]): str(p.get("project_name") or "") for p in ctx.projects
+                if p.get("project_id") and ctx.visible(p["project_id"])}
+
+    def knowledge(self, ctx: CopilotCtx, view: dict[str, Any], message: str) -> dict[str, Any]:
+        """지시문 끝에 붙일 세 묶음과 화면에 보일 출처. 하나를 못 읽어도 나머지로 답한다."""
+        out: dict[str, Any] = {"my_memory": "", "team_rules": "", "procedure": "", "memories": 0, "memories_cut": 0, "sources": []}
+        pid = str(view.get("project_id") or "")
+        store = getattr(self.engine, "copilot_memory", None)
+        if store is not None and ctx.email:
+            try:
+                adopt_legacy(self.engine, ctx.email)
+                out["my_memory"], out["memories"], out["memories_cut"] = store.prompt(
+                    self.engine.ops.account_id(ctx.email), projects=self._names(ctx), current=pid if ctx.visible(pid) else "", message=message)
+            except Exception:  # noqa: BLE001
+                log.warning("코파일럿 기억 조회 실패", exc_info=True)
+        telemetry = getattr(self.engine, "telemetry", None)
+        if telemetry is not None:
+            try:
+                out["team_rules"] = telemetry.rules_prompt().strip()[:RULES_MAX_CHARS]
+            except Exception:  # noqa: BLE001
+                log.debug("팀 규칙 조회 실패", exc_info=True)
+        try:
+            out["procedure"], src = self._procedure(message)
+            out["sources"] += src
+        except Exception:  # noqa: BLE001
+            log.debug("회사 절차 조회 실패", exc_info=True)
+        return out
+
+    def _procedure(self, message: str) -> tuple[str, list[dict[str, Any]]]:
+        """절차를 묻는 말이면 등록 문서 한 건. Slack 절차 도우미(ADR 057)와 같은 판정 · 같은 문서를 쓴다."""
+        from .procedure_helper import ProcedureHelper
+        from .procedures import strip_prefix
+
+        if not ProcedureHelper(self.engine).wants(message):
+            return "", []
+        proc, _ = self.engine.procedures.best_match(strip_prefix(message)[:300] or message)
+        if proc is None or not proc["ready"]:
+            what = f"「{proc['title']}」 절차는 본문이 아직 등록되지 않았다" if proc else "이 질문에 맞는 등록된 절차가 없다"
+            return f'<company_procedure found="no">{what}. 추측하지 말고 등록된 절차가 없다고 답하고 팀장에게 등록을 요청하라고 안내하라.</company_procedure>', []
+        p = proc["parsed"]
+        body = {"title": proc["title"], "version": proc["version"], "updated": str(proc.get("updated_at") or "")[:10], "dept": p.get("dept"),
+                "forms": p.get("forms"), "duration": p.get("duration"), "steps": p.get("steps"), "notes": p.get("notes"),
+                "sources": [s.get("label") for s in p.get("sources") or []]}
+        text = json.dumps({k: v for k, v in body.items() if v}, ensure_ascii=False).replace("<", "‹")[:PROCEDURE_MAX_CHARS]
+        src = [{"kind": "procedure", "title": f"{proc['title']} · {s.get('label') or '근거 문서'}"[:80], "url": s["url"]}
+               for s in p.get("sources") or [] if str(s.get("url") or "").startswith(("https://", "http://"))][:2]
+        return f'<company_procedure found="yes">{text}</company_procedure>', src
+
+    def _teach(self, ctx: CopilotCtx, view: dict[str, Any], message: str, history: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+        """가르친 말을 저장하거나(say) 물어볼 것으로 남긴다(fix). 돌려준 memory 이벤트는 저장소에 적힌 그대로다.
+        {"memory": 화면에 보낼 것 또는 None, "text": 모델 없이 답할 글 또는 "", "stop": 여기서 답을 끝낼지}"""
+        store = getattr(self.engine, "copilot_memory", None)
+        found = detect_teaching(message, history) if store is not None and ctx.email else None
+        if found is None:
+            return None
+        if found.kind == "vague":
+            return {"memory": None, "text": "무엇을 기억할지 한 문장으로 적어 주세요. 예: 「기억해줘: 보고서는 한 장으로 쓰는 것」", "stop": True}
+        names = self._names(ctx)
+        pid = str(view.get("project_id") or "")
+        pid = pid if pid in names else ""
+        how = {"scope": scope_of(found.text, names, pid), "said": found.said, "route": str(view.get("route") or ""), "where": pid}
+        acct = self.engine.ops.account_id(ctx.email)
+        try:
+            if found.kind == "fix":
+                row = store.propose(acct, found.text, **how)
+                return {"memory": {"kind": "proposed", "memory": memory_public(row, names)} if row else None, "text": "", "stop": False}
+            adopt_legacy(self.engine, ctx.email)
+            saved = store.teach(acct, found.text, **how)
+        except MemoryRefused as exc:
+            if found.kind == "fix":         # 고쳐 준 말은 저장하려던 것이 아니니 까닭을 늘어놓지 않는다
+                return {"memory": None, "text": "", "stop": False}
+            # 비밀 값이 든 말은 나머지 요청이 있어도 모델로 보내지 않는다
+            return {"memory": None, "text": f"{exc} 이 말은 기억하지 않았습니다.", "stop": not found.rest or exc.reason == "secret"}
+        except Exception:  # noqa: BLE001
+            log.warning("코파일럿 기억 저장 실패", exc_info=True)
+            return {"memory": None, "text": "기억을 저장하지 못했습니다. 잠시 뒤 다시 말해 주세요.", "stop": not found.rest}
+        ev = {"kind": "same" if saved["same"] else "saved", "memory": memory_public(saved["memory"], names)}
+        if saved["replaced"]:
+            ev["replaced"] = saved["replaced"]["text"]
+        return {"memory": ev, "text": "" if found.rest else ("이미 기억하고 있습니다." if saved["same"] else "다음 대화에서도 쓰겠습니다."), "stop": not found.rest}
+
+    def _memory_list(self, ctx: CopilotCtx) -> str:
+        adopt_legacy(self.engine, ctx.email)
+        names = self._names(ctx)
+        rows = [memory_public(r, names) for r in self.engine.copilot_memory.active(self.engine.ops.account_id(ctx.email))]
+        if not rows:
+            return "아직 기억한 것이 없습니다. 「앞으로 결론부터 말해줘」나 「기억해줘: …」라고 말하면 기억합니다."
+        more = f"\n그 밖에 {len(rows) - 8}건은 내 기억에서 볼 수 있습니다." if len(rows) > 8 else ""
+        return f"가르쳐 주신 것 {len(rows)}건을 기억하고 있습니다.\n\n" + "\n".join(
+            f"{i}. {r['text']}" + (f" ({r['scope_name']})" if r["scope_name"] else "") for i, r in enumerate(rows[:8], 1)) + more
+
+    def _system(self, ctx: CopilotCtx, view: dict[str, Any], know: Optional[dict[str, Any]] = None) -> str:
         v = {k: view.get(k) for k in ("route", "project_id", "project_tab", "active_stage_id", "selected_item_id")
              if view.get(k)}
         facts = {k: val for k, val in self._facts(ctx, view).items()
                  if k not in ("user_profile", "recent_work", "project_context")}  # 개인화 블록은 따로 넣는다
         return (SYSTEM_PROMPT + "\n" + self.context_blocks(ctx, view)
                 + "\n<view_context>" + json.dumps(v, ensure_ascii=False) + "</view_context>\n"
-                + "<facts>" + json.dumps(facts, ensure_ascii=False)[:5000] + "</facts>")
+                + "<facts>" + json.dumps(facts, ensure_ascii=False)[:5000] + "</facts>"
+                + "".join("\n" + know[k] for k in ("team_rules", "procedure", "my_memory") if know and know[k]))
 
     # ------------------------------------------------------------------ 도구 실행 (RBAC)
     async def run_tool(self, ctx: CopilotCtx, name: str, args: dict[str, Any], view: dict[str, Any]) -> ToolResult:
@@ -888,7 +988,7 @@ class Copilot:
                            keep=keep, case_label=str(observe.get("label") or ""))
 
     def _scope(self, ctx: CopilotCtx, view: dict[str, Any], message: str, history: list[dict[str, Any]],
-               materials: list[dict[str, Any]], with_materials: bool) -> Any:
+               materials: list[dict[str, Any]], with_materials: bool, know: Optional[dict[str, Any]] = None) -> Any:
         """모델에 보낸 근거 묶음(03장 3절). 공통 = 지시문 · 화면, 필수 = 요청, 관련 = DB 사실 · 과제 맥락 · 자료, 선택 = 개인 맥락 · 대화."""
         from .ai_observe import Scope
 
@@ -915,6 +1015,12 @@ class Copilot:
                 sc.add("related", "참고 자료", kept=False, reason="over_limit", count=len(materials) - 4)
         elif materials:
             sc.add("related", "과제 자료", kept=False, reason="not_relevant", count=len(materials))
+        know = know or {}
+        for key, bucket, label in (("team_rules", "common", "팀 규칙"), ("procedure", "related", "회사 절차"), ("my_memory", "optional", "가르친 기억")):
+            if know.get(key):
+                sc.add(bucket, label, know[key])
+        if know.get("memories_cut"):
+            sc.add("optional", "가르친 기억", kept=False, reason="over_limit", count=know["memories_cut"])
         hist = history[-MAX_HISTORY:]
         if hist:
             sc.add("optional", f"이전 대화 {len(hist)}개", "\n".join(str(h.get("content") or "")[:2000] for h in hist), count=len(hist))
@@ -1020,6 +1126,8 @@ class Copilot:
             yield {"event": "done", "data": {"sources": []}}
             return
         directive = detect_watch_directive(message) if ctx.email else None
+        if directive and teaches_how(directive):
+            directive = None   # 「앞으로 결론을 먼저 말해줘」는 관심 지시가 아니라 답하는 방식이다
         pstore = getattr(self.engine, "proactive_store", None)
         if directive and pstore is not None:
             scope = str(view.get("project_id") or "")
@@ -1036,14 +1144,31 @@ class Copilot:
             yield {"event": "delta", "data": {"text": text}}
             yield {"event": "done", "data": {"sources": [], "followups": [], "tools": [], "mode": "directive"}}
             return
+        if getattr(self.engine, "copilot_memory", None) is not None and ctx.email:
+            listing, forgetting = asks_list(message), asks_forget(message)
+            if listing or forgetting:
+                text = await asyncio.to_thread(self._memory_list, ctx) if listing else "내 기억에서 지울 것을 고르면 바로 지워집니다."
+                yield {"event": "delta", "data": {"text": text}}
+                yield {"event": "done", "data": {"session_id": session_id, "sources": [], "followups": [MEMORY_LINK], "tools": [], "mode": "memory"}}
+                return
+            taught = await asyncio.to_thread(self._teach, ctx, view, message, list(history or []))
+            if taught and taught["memory"]:
+                yield {"event": "memory", "data": taught["memory"]}
+            if taught and taught["text"]:
+                yield {"event": "delta", "data": {"text": taught["text"] + ("" if taught["stop"] else "\n\n")}}
+            if taught and taught["stop"]:
+                yield {"event": "done", "data": {"session_id": session_id, "sources": [], "followups": [], "tools": [], "mode": "memory"}}
+                return
         store = getattr(self.engine, "work_profiles", None)
         if store and ctx.email:
             ids = {p["project_id"] for p in ctx.projects if ctx.visible(p["project_id"])}
             recent = self._recent_work(ctx)
             pid = str(view.get("project_id") or "")
-            memo = store.remember(ctx.email, ids, recent, pid, message)
+            memo = store.remember(ctx.email, ids, recent, pid, message, learn=False)
             if message == "내 업무 기억 초기화":
-                yield {"event": "delta", "data": {"text": "개인 선호와 이어하기 기록을 초기화했습니다. 과제 활동은 유지됩니다."}}
+                mine = getattr(self.engine, "copilot_memory", None)
+                n = mine.forget(self.engine.ops.account_id(ctx.email)) if mine is not None else 0
+                yield {"event": "delta", "data": {"text": f"가르쳐 주신 기억 {n}건과 이어하기 기록을 지웠습니다. 과제 활동은 유지됩니다."}}
                 yield {"event": "done", "data": {"sources": []}}
                 return
             if not pid and re.search("이어[서 ]|마저|하던", message):
@@ -1073,6 +1198,7 @@ class Copilot:
                 yield {"event": "done", "data": {"sources": []}}
                 return
         blocked = self._budget()
+        know: dict[str, Any] = {}
         llm = getattr(self.engine, "llm", None)
         streamed_any = False
         provider_failure = ""
@@ -1081,11 +1207,13 @@ class Copilot:
                 {"role": h.get("role", "user"), "content": str(h.get("content") or "")[:2000]}
                 for h in (history or [])[-MAX_HISTORY:]]
             msgs.append({"role": "user", "content": message})
-            system = self._system(ctx, view)
+            know = await asyncio.to_thread(self.knowledge, ctx, view, message)
+            sources += know["sources"]
+            system = self._system(ctx, view, know)
             with_materials = bool(materials and re.search("자료|첨부|실험|파형|측정|비교|사진|보고서|엑셀|슬라이드", message))
             if trace is not None and trace.id:
                 try:
-                    trace.scope(self._scope(ctx, view, message, list(history or []), materials, with_materials))
+                    trace.scope(self._scope(ctx, view, message, list(history or []), materials, with_materials, know))
                 except Exception:  # noqa: BLE001 — 관측 실패가 답변을 막지 않는다
                     log.debug("코파일럿 근거 범위 기록 실패", exc_info=True)
             if with_materials:
@@ -1196,6 +1324,7 @@ class Copilot:
         yield {"event": "done", "data": {
             "session_id": session_id, "elapsed_ms": elapsed, "sources": sources[:5], "followups": followups[:3],
             "tools": used_tools, "mode": "llm" if streamed_any else "rules", "budget": blocked or "ok",
+            "memories": know["memories"] if streamed_any and know else 0,
             "recovery": failure if not streamed_any and not used_tools else "",
             "tier": "balanced" if "balanced" in tiers else "fast"}}
 
@@ -1276,6 +1405,9 @@ class Copilot:
         for u in usages:
             if u:
                 quick.record_usage(u, email=email, elapsed_ms=elapsed, label="코파일럿")
+
+
+MEMORY_LINK = {"label": "내 기억 보기", "action": {"type": "navigate", "route": "settings", "highlight_id": "settings-memory"}}
 
 
 def _chunks(text: str, size: int = 28) -> list[str]:

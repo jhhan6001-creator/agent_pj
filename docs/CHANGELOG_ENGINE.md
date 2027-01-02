@@ -1,5 +1,15 @@
 # RD-AX Engine 변경 이력
 
+## 4.24.0 · 코파일럿에게 가르친 기억 · 승인된 팀 규칙과 회사 절차 전달
+
+[ADR 081](adr/081-copilot-taught-memory.md). 새 라이브러리 없음.
+
+- 새 모듈 `core/copilot_memory.py`: 가르친 말 알아듣기(`detect_teaching`), 쓰는 범위(`scope_of`), 저장하지 않는 것(`check_text`), 같은 지시 바꾸기(`same_place`), 저장소 `CopilotMemory`.
+- `Copilot.chat`: 가르치기만 한 말은 모델 없이 답하고, `memory` 이벤트로 저장소에 적힌 것을 보낸다. 「뭐 기억하고 있어?」에는 목록으로 답한다. 비밀 값이 든 말은 모델로 보내지 않는다.
+- `Copilot.knowledge`: 가르친 기억(1,500자), 승인된 팀 규칙, 물은 회사 절차 한 건을 지시문에 넣는다. `done.memories` 는 그 답에 실제로 넣은 기억 수다.
+- `WorkProfileStore.remember(learn=)` · `take_preferences`: 다섯 낱말 답변 형식은 더 쌓지 않고 새 저장소로 한 번 옮긴다.
+- DB: `copilot_memories`, 계정 번호 은퇴 때 지우는 트리거.
+
 ## 4.23.0 · 팀 부품 대장 · 회로 사례 비교
 
 전 분야 통합 상세실행계획안의 HW-01(04장 2 · 3 · 6절, 13장 3절). [ADR 077](adr/077-parts-ledger-and-circuit-cases.md). 새 라이브러리 없음.

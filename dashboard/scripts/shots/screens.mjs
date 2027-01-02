@@ -5,6 +5,8 @@ const IDEA = "P-SYN-004"; // 발의 단계 과제(합성)
 const COPILOT_BTN = "[data-copilot-open], .mobile-ai-fab button";
 // 4.30.0: 지식·기준 관리 › 관제의 구역 (짧은 이름, 목차에 적힌 말)
 const ADMIN = [["quality", "코파일럿 품질"], ["monitor", "시스템 관제"], ["providers", "AI 연결 현황"], ["rag", "지식창고"], ["cost", "API 비용"], ["access", "팀원 · 권한 설정"], ["vault", "사내 기준 자료실"], ["toolchain", "공학 툴체인"], ["weekly", "주간보고 취합"]];
+// 4.81.0: 코파일럿에 한마디 보내고 답을 기다린다
+const SAY = (text) => [{ fill: ["textarea[aria-label='코파일럿에게 보낼 말']", text] }, { press: "Enter", wait: 900 }];
 const tab = (name) => ({ projectView: name, wait: 700 });
 const DOC = [tab("목표 · 입력자료 · 산출물"), { selector: ".shelf button:has-text('정전류 구동 회로')", wait: 700 }]; // 휴대폰: 산출물을 시트로 연다
 // 4.30.0: 공학 탭 세 개와 자료가 쌓였을 때의 화면. PC · 휴대폰이 같은 목록을 쓴다
@@ -66,11 +68,14 @@ export const SCREENS = {
     { name: "models", hash: "models" },
     { name: "models-on", hash: "models", scenario: "connected" }, // 4.30.0: 내 PC와 구독이 이어진 상태
     { name: "settings", hash: "settings" },
+    { name: "memory", hash: "settings", scenario: "memory", steps: [{ selector: "#settings-memory .mem-list li:has-text('평균') button[title='고치기']" }], must: [".mem-edit textarea", "text=기억할 내용"] }, // 4.81.0 내 기억
     { name: "office", hash: "office", scenario: "runs" },
     ...FULL,
     { name: "login", hash: "home", session: false, expect: ["401"] },
     { name: "boot", hash: "", boot: true, expect: ["ERR_FAILED"] },
     { name: "copilot", hash: "home", steps: [{ press: "Control+k" }] },
+    { name: "copilot-memory", hash: `p/${P}`, scenario: "memory", steps: [{ press: "Control+k" }, ...SAY("앞으로 결론부터 말해줘")], must: ["[data-memory=saved]"] }, // 4.81.0 기억 카드
+    { name: "copilot-memory-ask", hash: `p/${P}`, scenario: "memory-ask", steps: [{ press: "Control+k" }, ...SAY("아니야, 우리 팀은 LED 전류를 mA가 아니라 정격 대비 %로 적어")], must: ["[data-memory=proposed]"] },
     { name: "modal", hash: "home", steps: [{ click: "새 과제" }] },
     { name: "review", hash: `p/${P}`, scenario: "flow42", steps: [tab("회로"), { click: "변경점 검토", wait: 700 }], must: [".rev-index"] },
   ],
@@ -106,12 +111,14 @@ export const SCREENS = {
     { name: "models", hash: "models" },
     { name: "models-on", hash: "models", scenario: "connected" },
     { name: "settings", hash: "settings" },
+    { name: "memory", hash: "settings", scenario: "memory", steps: [{ selector: "#settings-memory .mem-list li:has-text('평균') button[title='고치기']" }], must: [".mem-edit textarea", "text=기억할 내용"] }, // 4.81.0 내 기억
     { name: "office", hash: "office", scenario: "runs" },
     { name: "more", hash: "more", must: ["text=내 AI 연결"] },
     ...FULL,
     { name: "login", hash: "home", session: false, expect: ["401"] },
     { name: "boot", hash: "", boot: true, expect: ["ERR_FAILED"] },
     { name: "copilot", hash: "home", steps: [{ selector: COPILOT_BTN }] },
+    { name: "copilot-memory", hash: `p/${P}`, scenario: "memory", steps: [{ selector: COPILOT_BTN }, ...SAY("앞으로 결론부터 말해줘")], must: ["[data-memory=saved]"] },
     { name: "command", hash: "home", steps: [{ selector: COPILOT_BTN }, { click: "과제를 골라 AI 지시" }] },
     { name: "sheet", hash: "calendar", steps: [{ selector: ".agenda-row" }] },
     // 4.30.0: 시트와 그 위에 겹쳐 여는 것들

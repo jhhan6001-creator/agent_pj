@@ -19,6 +19,7 @@ import "./styles/weekly-collect.css"; // Engine 4.18.0 주간보고 취합(ADR 0
 import "./styles/fw-make.css"; // Engine 4.20.0 펌웨어 만들기(ADR 073)
 import "./styles/parts-ledger.css"; // Platform 4.76.0 부품 대장 · 회로 사례(ADR 077)
 import "./styles/assistant.css"; // Platform 4.71.0 개인 비서 일정(ADR 072)
+import "./styles/memory.css"; // Platform 4.81.0 코파일럿에게 가르친 기억(ADR 081)
 import "./styles/ai-observe.css";
 import "./styles/purchase.css"; // Engine 4.22.0 구매 품의(ADR 076)
 import "./styles/home-cal.css"; // 4.69.0 첫 화면 일정 · 축약 달력(ADR 070) // Engine 4.17.0 AI 관측(ADR 069)

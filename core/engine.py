@@ -424,6 +424,10 @@ class Engine:
         from .assistant_schedule import AssistantStore
 
         self.assistant = AssistantStore(settings.db_path)
+        # Engine 4.24.0: 코파일럿에게 가르친 작업 방식(ADR 081). 계정 번호마다 본인 것만
+        from .copilot_memory import CopilotMemory
+
+        self.copilot_memory = CopilotMemory(settings.db_path)
         # Engine 2.5: 실시간 의도 반영 + 개인별 '오늘 할 일 / 일정 비서'
         from .daily_assistant import DailyAssistant
         # Engine 2.6: 계정·접속 관제 + 로컬 DB/멀티모달 파이프라인 모니터링 + 저활용 영역 자동 진단
@@ -750,6 +754,11 @@ class Engine:
         if getattr(self, "assistant", None) is not None:
             try:
                 self.assistant.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if getattr(self, "copilot_memory", None) is not None:
+            try:
+                self.copilot_memory.close()
             except Exception:  # noqa: BLE001
                 pass
         if getattr(self, "procedures", None) is not None:

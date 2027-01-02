@@ -552,6 +552,7 @@ part_case_add part_case_review
 NOT_RECORDED = {
     "내 계정만의 설정 · 메일 · 연결 (남에게 보이지 않는 값)": """
         add_copilot_directive delete_copilot_directive toggle_copilot_directive seen_impression copilot_telemetry copilot_chat
+        edit_memory delete_memory accept_memory decline_memory undo_memory
         ai_auth_cancel ai_auth_submit ai_auth_start ai_auth_disconnect ai_auth_test revoke account_action request_check install
         install_all submit remove submit_login_code set_models cancel_pair issue set_priority cancel_wait route team_engine_off
         team_engine forget_copilot_memory put_my_llm delete_my_llm test_my_llm delete_my_mail_account save_my_mail_account
