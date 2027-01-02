@@ -13,6 +13,7 @@ import { fwMove, pinSummary, runLine, runState } from "../lib/bench";
 import { revealElement } from "../lib/motion";
 import { BoardForm, PinTable } from "./fw/FwBoard";
 import FwFlash from "./fw/FwFlash";
+import FwChainPanel from "./fw/FwChain";
 import FwMake from "./fw/FwMake";
 import { ChangeFacts, Fixes, Proofs, RunTrail } from "./fw/FwResult";
 import FwSourceForm from "./fw/FwSourceForm";
@@ -163,6 +164,7 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
       </section>
       {board && !adding && <FwMake projectId={projectId} board={name} tick={tick} toast={toast} />}
       {board && !adding && <FwFlash projectId={projectId} board={name} mcu={board.mcu_part} tick={tick} toast={toast} />}
+      {board && !adding && <FwChainPanel projectId={projectId} board={name} tick={tick} toast={toast} />}
       {!setup && <section ref={boardCard} className="card" aria-label="보드 설정" tabIndex={-1}>
         <div className="sec-h"><h2>보드 설정</h2>{names.length > 1 && <span className="sec-n">{name}</span>}
           <div className="sec-acts"><button type="button" className="btn-quiet" onClick={() => { setAdding(true); setForm(false); setEditing(false); }}><Plus className="h-4 w-4" strokeWidth={1.75} />새 보드</button>

@@ -456,6 +456,25 @@ export interface FwMakeHome { board: string; mcu_part: string; spec: FwSpecRow |
   actions: Record<FwAction, string>; afters: Record<string, string>; modules: Record<string, string>;
   flash_board: { rev: string; keep: { start: string; end: string; label: string }[] } | null;
   limits: { rules: number; hold_ms: number; on_ms: number; debounce_ms: number; repeat_min: number } }
+// Platform 4.90.0 · 펌웨어 근거 사슬 · 조건표 초안 · 검증 템플릿 (5.0 단위 18, ADR 092)
+export type FwChainState = "ok" | "failed" | "waiting" | "unknown" | "none";
+export interface FwChainStage { key: "spec" | "tests" | "hex" | "candidate" | "approve" | "write" | "behavior" | "lab"; name: string; state: FwChainState;
+  label: string; detail: string; ref?: Record<string, any>; results?: { result_id: string; test_no: string; sample_id: string; verdict: string; purpose: string }[] }
+export interface FwChain { sha256: string; board: string; mcu_part: string; rev: string; hex_id: string; hex_name: string; make_id: string;
+  stages: FwChainStage[]; headline: string; verified: boolean; print: string;
+  newer_spec: { seq: number; text: string; recheck: string[] } | null;
+  replay: { possible: boolean; why?: string; spec_key?: string; modules?: Record<string, string>; startup?: string; modules_now_same?: boolean } }
+export interface FwTemplate { id: string; name: string; mcu_part: string; made_by: string; made_at: string;
+  summary: { rules: string[]; pins: string[]; tests: string[] }; source: { board: string; rev: string; verified_at: string; project_id: string; hex_sha256: string };
+  applicable: string[]; steps: string[] }
+export interface FwChainHome { board: string; mcu_part: string; rev: string; chains: FwChain[]; verified: string[]; templates: FwTemplate[];
+  can: { save_template: boolean; apply_template: boolean } }
+export interface FwDraft { spec: FwSpec; ready: boolean; model_calls: number; problems: FwSpecProblem[]; questions: FwSpecQuestion[];
+  filled: { rule: string; field: string; value: string; from: string }[]; assumed: { rule: string; field: string; value: string; why: string }[];
+  unsupported: { text: string; kind: string; why: string }[];
+  timeline: { rule: string; press: number; recognized: number; basis: string; expected: boolean; edges?: { t: number; level: number }[] }[] }
+export interface FwTemplateApplied { board: string; pins_unverified: number; spec: { id: string; seq: number }; plans: { id: string; test_no: string; status: string }[];
+  skipped: { test_no: string; why: string }[]; steps: string[]; applicable: string[] }
 export interface FwBoard { board: string; mcu_part: string; bindings: FwBinding[]; pc_tests_allowed: boolean; pc_tests_by: string; set_by: string; set_at: string }
 export interface FwSource { id: string; board: string; revision: string; tree_sha: string; origin: "upload" | "change"; parent_id: string;
   original_name: string; uploaded_by: string; uploaded_at: string; file_count: number; c_files: number; has_tests: boolean; has_ewp: boolean;
@@ -1827,6 +1846,12 @@ export const api = {
   offerFwMake: (projectId: string, makeId: string) => req<{ id: string; duplicate: boolean }>("POST", `/api/projects/${enc(projectId)}/fw/make/${enc(makeId)}/offer`),
   fwMakeHexUrl: (projectId: string, makeId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/make/${enc(makeId)}/hex`,
   fwMakeBundleUrl: (projectId: string, makeId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/make/${enc(makeId)}/bundle`,
+  fwChain: (projectId: string, board: string) => load<FwChainHome>(`/api/projects/${enc(projectId)}/fw/chain?board=${enc(board)}`, "chains", "templates", "can"),
+  fwDraft: (projectId: string, board: string, text: string) => req<FwDraft>("POST", `/api/projects/${enc(projectId)}/fw/make/draft`, { board, text }),
+  saveFwTemplate: (projectId: string, board: string, sha256: string, name = "") =>
+    req<{ template: FwTemplate; new: boolean }>("POST", `/api/projects/${enc(projectId)}/fw/templates`, { board, sha256, name }),
+  applyFwTemplate: (projectId: string, templateId: string, board: string) =>
+    req<FwTemplateApplied>("POST", `/api/projects/${enc(projectId)}/fw/templates/${enc(templateId)}/apply`, { board }),
   // Platform 4.86.0: 본인만 보는 개인 초안 (동시 수정 때 저장하지 못한 내 입력)
   editDrafts: (q: { project_id?: string; kind?: EditDraftKind; target_id?: string } = {}) =>
     req<{ items: EditDraft[] }>("GET", `/api/me/edit-drafts?${new URLSearchParams(q as Record<string, string>).toString()}`),

@@ -3058,6 +3058,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                     audit=audit, manager=toolchains)
     from .lab_routes import install as install_lab  # Platform 4.67.0: 시험 결과 대조 (LAB-01, ADR 068)
     install_lab(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit)
+    from .fw_chain_routes import install as install_fw_chain  # Platform 4.90.0: 펌웨어 근거 사슬 · 조건표 초안 · 검증 템플릿 (5.0 단위 18, ADR 092)
+    install_fw_chain(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit)
     from .assistant_routes import install as install_assistant  # Platform 4.71.0: 개인 비서 일정 (PA-01, ADR 072)
     install_assistant(app, engine, ctx_of=ctx_of, identity=identity, project_filter=project_filter, audit=audit)
     from .copilot_memory_routes import install as install_copilot_memory  # Platform 4.85.0: 코파일럿에게 가르친 기억 (ADR 085)

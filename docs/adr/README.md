@@ -91,3 +91,4 @@
 | [089 팀장 전용 결정 · 지원 · 근거 화면: 개인방 없이 병목 원인과 지원 행동을 검토한다 (ADR 078 · 080 보완)](089-lead-desk-decision-support-evidence.md) | 시험 적용 |
 | [090 화면별 AX · 선택 문단 · 범위 고정, 역할 자동 전환과 선임 연구원(B) 읽기 전용 검토 (ADR 070 · 080 보완)](090-screen-ax-and-senior-review.md) | 시험 적용 |
 | [091 개인방 그림 · PDF · 표 입력과 모델 경로 선택: 읽은 범위와 실패 복구가 보인다 (ADR 011 · 078 · 083 보완)](091-personal-assets-and-model-route.md) | 시험 적용 |
+| [092 펌웨어 근거 사슬과 검증 템플릿: HEX 마다 조건표부터 시험 대조까지 기록을 다시 읽어 잇고, 확인된 보드만 구조를 다음 보드로 옮긴다 (ADR 065 · 068 · 073 보완)](092-fw-evidence-chain-and-bench-templates.md) | 시험 적용 |

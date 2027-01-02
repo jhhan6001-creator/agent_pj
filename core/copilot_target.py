@@ -75,6 +75,17 @@ def _read(engine: Any, pid: str, kind: str, oid: str) -> Optional[dict[str, Any]
         text = f"{st.get('seq')}단계 {_norm(st.get('title'))}" + (f": {body}" if body else "")
         return {"label": f"{st.get('seq')}단계 {_norm(st.get('title'))}"[:60], "text": text[:MAX_TEXT],
                 "rev": str(st.get("updated_at") or rev_of(text)), "screen_text": _norm(st.get("title"))}
+    if kind == "fw_hex":  # Engine 4.30.0 (단위 18): 펌웨어 근거 사슬을 다시 읽는다. 팀장 전용 시험은 넣지 않는다
+        reader = getattr(engine, "fw_chain", None)
+        if reader is None:
+            return None
+        c = reader.one(pid, oid)
+        if not c:
+            return {"gone": True}
+        parts = " · ".join(f"{s['name']} {s['label']}" for s in c["stages"])
+        text = f"{c['board']} {c['rev']} · {c['hex_name']}: {c['headline']} ({parts})"
+        return {"label": f"{c['board']} {c['rev']} · {c['hex_name']}"[:60], "text": text[:MAX_TEXT], "rev": c["print"],
+                "screen_text": c["hex_name"]}
     return None
 
 

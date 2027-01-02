@@ -547,6 +547,7 @@ flash_switch flash_pc flash_board flash_hex flash_hex_decide flash_request flash
 flash_begin flash_stop flash_result
 lab_plan_open lab_plan_edit lab_plan_drop lab_plan_approve lab_run
 fw_make_spec fw_make_run fw_make_offer
+fw_template_save fw_template_apply
 part_case_add part_case_review
 """.split()
 NOT_RECORDED = {
@@ -563,7 +564,7 @@ NOT_RECORDED = {
     "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read my_job_seen",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
                             "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview lab_preview "
-                            "schedule_read schedule_find schedule_preview ecount_check parts_ledger_preview part_case_replay copilot_review",
+                            "schedule_read schedule_find schedule_preview ecount_check parts_ledger_preview part_case_replay copilot_review fw_chain_draft",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue flash_pending flash_file flash_engine_file""",

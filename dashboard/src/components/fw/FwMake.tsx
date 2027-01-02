@@ -4,8 +4,9 @@
 //  · 실행 종료 · 필수 시험 · HEX 검사 · 기록 후보 · 실물 동작은 서로 대신하지 않는다. 실물 동작은 늘 「미확인」이다.
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
-import { ApiError, api, fmtNear, type FwAction, type FwAfter, type FwMakeHome, type FwMakeRun, type FwRule, type FwRun, type FwSpec, type FwSpecCheck } from "../../api/client";
+import { ApiError, api, fmtNear, type FwAction, type FwAfter, type FwDraft, type FwMakeHome, type FwMakeRun, type FwRule, type FwRun, type FwSpec, type FwSpecCheck } from "../../api/client";
 import { say, type State } from "../../lib/bench";
+import { draftLines, timelineText } from "../../lib/fwChain";
 import { knit } from "../../lib/text";
 import { IconBuild, IconDownload, IconUpload } from "../icons/AxIcons";
 import { LoadFail } from "../LoadState";
@@ -42,6 +43,8 @@ export default function FwMake({ projectId, board, tick, toast }: { projectId: s
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [wish, setWish] = useState("");
+  const [draft, setDraft] = useState<FwDraft | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -76,6 +79,15 @@ export default function FwMake({ projectId, board, tick, toast }: { projectId: s
     if (i >= 0) setRule(i, { [field]: value } as Partial<FwRule>);
     setCheck(check && { ...check, questions: check.questions.filter((q) => !(q.rule === rule && q.field === field)) });
   };
+  const toTable = async () => {
+    if (busy || !wish.trim()) return;
+    setBusy(true); setErr("");
+    try {
+      const d = await api.fwDraft(projectId, board, wish);
+      setDraft(d);
+      if (d.spec.rules.length) { setSpec(d.spec); setDirty(true); } // 초안은 저장 전이다. 새로고침으로 덮지 않는다
+    } catch (e) { setErr(message(e)); } finally { setBusy(false); }
+  };
   const make = async () => {
     if (busy) return;
     setBusy(true); setErr("");
@@ -105,6 +117,20 @@ export default function FwMake({ projectId, board, tick, toast }: { projectId: s
       <p className="sec-note fw-make-pad">{knit("보드 핀표의 입력과 출력을 골라 규칙을 적으면, 검증된 기본 모듈로 HEX와 시험표를 만듭니다. 소스는 고치지 않습니다.")}</p>
       {err && <p role="alert" className="rig-err">{err}</p>}
       {!inputs.length || !outputs.length ? <p className="rig-care"><span>{knit("보드 설정의 핀 연결표에 디지털 입력과 디지털 출력이 하나씩 있어야 규칙을 만들 수 있습니다.")}</span></p> : <>
+        <div className="fw-make-pad fw-wish">
+          <label><span className="label">하고 싶은 동작</span>
+            <textarea className="input" rows={2} maxLength={1000} value={wish} onChange={(e) => setWish(e.target.value)}
+              placeholder="예: KEY1을 1초 누르면 LED1을 3초 켜고, 계속 누르면 한 번만 동작" /></label>
+          <div className="fw-make-row"><button type="button" className="btn-ghost" disabled={busy || !wish.trim()} onClick={() => void toTable()}>조건표 초안으로 옮기기</button>
+            <small>{knit("정해진 낱말로만 읽고 AI 를 부르지 않습니다. 읽은 칸을 표에서 확인한 뒤 만드세요.")}</small></div>
+          {draft && (() => { const d = draftLines(draft); return <div className="fw-draft" role="status">
+            {d.read.length > 0 && <><h3>글에서 읽은 칸</h3><ul className="fw-why">{d.read.map((x) => <li key={x}>{knit(x)}</li>)}</ul></>}
+            {d.assumed.length > 0 && <><h3>가정한 칸</h3><ul className="fw-why">{d.assumed.map((x) => <li key={x}>{knit(x)}</li>)}</ul></>}
+            {draft.questions.length > 0 && <><h3>정할 칸</h3><ul className="fw-why">{draft.questions.map((q) => <li key={`${q.rule}:${q.field}`}>{knit(q.ask)}</li>)}</ul></>}
+            {d.outside.length > 0 && <p className="rig-care"><Word tone="warn" shape="warn" wrap>별도 구현 검토</Word><span>{knit(d.outside.join(" "))}</span></p>}
+            {draft.timeline.filter((t) => t.edges?.length).map((t) => <p key={t.rule} className="sec-note num">{knit(`${timelineText(t)}. ${t.basis}`)}</p>)}
+          </div>; })()}
+        </div>
         <div className="m-table-wrap fw-make-pad"><table className="pin-form fw-rules">
           <caption className="sr-only">조건표</caption>
           <thead><tr>{["규칙", "입력", "누름 시간 (ms)", "출력", "동작", "켜 둘 시간 (ms)", "계속 누르면"].map((h) => <th key={h}>{h}</th>)}<th><span className="sr-only">빼기</span></th></tr></thead>
