@@ -612,7 +612,24 @@ def _eval_out(r: dict[str, Any], kind: str, info: dict[str, Any], *, withdrawn: 
 def review_eval(p: dict[str, Any]) -> dict[str, Any]:
     """평가 세트 입력 한 건. 계산기로 볼 수 없는 대상(결정 기록 재적용 등)은 보류하고 이유를 남긴다."""
     q = str(p.get("question") or "")
-    if re.search(r"(버린|기각한?)\s*이유|다른\s*폭에\s*적용", q):  # S18: 결정 기록은 단위 13 에서 연결한다
+    if re.search(r"(버린|기각한?)\s*이유|다른\s*폭에\s*적용", q):  # S18: 결정 기록(단위 13, core/planar_review.reapply)
+        from .planar_review import reapply_eval
+        got = reapply_eval(p.get("decisions") or {}, p.get("facts") or {}, p.get("target") or {})
+        if got:
+            d, rev = got["decision"], got["basis_rev"]
+            label = got.get("label") or "새 조건"
+            return {"decision": "needs_recheck",
+                    "evidence": [{"kind": "approved", "text": f"{d.get('id')} 「{d.get('option', '')}」 기각 · 근거판 {rev} · 사유: {got['reason']}"}],
+                    "weakest_assumption": f"{label}의 벽 두께 · 공차 · 기준면이 {rev} 때와 같다는 가정",
+                    "counter_hypothesis": None,
+                    "minimal_check": {"kind": "calc", "topic": f"{label} 치수로 평면 여유 다시 계산"},
+                    "lifetime": {"status": "기각 · 근거판 한정", "basis_rev": rev, "reopen_on": ["벽 두께 변경", "개구 폭 변경", "공차 변경"]},
+                    "numbers": {}, "facts": got["facts"], "findings": [],
+                    "question": {"topic": "new_conditions", "text": f"{label}의 삽입 폭 · 개구 폭 · 벽 두께를 알려 주실 수 있을까요?"},
+                    "withdrawn": [], "kept": [], "target": dict(p.get("target") or {}), "usage": [], "proactive": [],
+                    "opinion": (f"지난번 「{d.get('option', '')}」 안은 {rev}에서 「{got['reason']}」 때문에 기각했습니다. "
+                                f"{label}에는 당시 판정을 물려주지 않고 새 치수로 다시 계산해야 합니다."),
+                    "model_calls": 0, "read_only": True}
         r = review({"kind": "clearance", "inputs": {}})
         out = {"decision": "needs_recheck", "evidence": [], "weakest_assumption": "당시 판 · 사유를 확인하지 못함",
                "counter_hypothesis": None, "minimal_check": {"kind": "existing_data", "topic": "decision_record"},

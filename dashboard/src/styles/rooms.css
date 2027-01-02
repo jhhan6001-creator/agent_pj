@@ -66,3 +66,32 @@
   .rooms-new, .rooms-pane { padding: 0.875rem 1rem 1rem; }
   .rooms-turn[data-role="user"] .rooms-q { max-width: 100%; }
 }
+
+/* Platform 4.90.0 · 팀에 제안: 공유 사본 (5.0 단위 07, ADR 092) */
+.share-body { display: grid; gap: 1rem; padding: 1rem 1.25rem; }
+.share-step { display: grid; gap: 0.5rem; }
+.share-step h3 { font-size: 0.9333rem; font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.share-sent { display: grid; gap: 0.25rem; max-height: 16rem; overflow-y: auto; }
+.share-sent label { display: flex; gap: 0.5rem; align-items: flex-start; line-height: 1.6; color: rgb(var(--c-fg-secondary)); word-break: keep-all; }
+.share-sent input { margin-top: 0.3rem; }
+.share-imgs { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+.share-img { display: grid; gap: 0.375rem; }
+.share-img-box { position: relative; touch-action: none; user-select: none; cursor: crosshair; border: 1px solid rgb(var(--c-line)); border-radius: 0.375rem; overflow: hidden; }
+.share-img-box img { display: block; width: 100%; height: auto; pointer-events: none; }
+.share-rect { position: absolute; border: 2px solid rgb(var(--c-accent)); box-shadow: 0 0 0 9999px rgb(var(--c-scrim) / 0.35); pointer-events: none; }
+.share-mask { position: absolute; background: rgb(var(--c-fg-strong)); pointer-events: none; }
+.share-field { display: grid; gap: 0.25rem; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.share-learn { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid rgb(var(--c-line)); border-radius: 0.5rem; }
+.share-err { font-size: 0.9333rem; color: rgb(var(--c-warn)); }
+.share-recv { padding: 0.875rem; border: 1px solid rgb(var(--c-line-strong)); border-radius: 0.5rem; }
+.share-facts { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 0.25rem 0.75rem; font-size: 0.8667rem; }
+.share-facts dt { color: rgb(var(--c-fg-muted)); }
+.share-facts dd { color: rgb(var(--c-fg-strong)); }
+.share-card { padding: 0.75rem; border-radius: 0.5rem; background: rgb(var(--c-surface-sunken)); line-height: 1.7; }
+.share-shots { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.share-shots figure { display: grid; gap: 0.25rem; max-width: 12rem; }
+.share-shots img { max-width: 100%; border: 1px solid rgb(var(--c-line)); border-radius: 0.375rem; }
+.share-flags, .share-dups { display: grid; gap: 0.375rem; font-size: 0.9333rem; }
+.share-dups li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.rooms-sent { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; font-size: 0.8667rem; color: rgb(var(--c-fg-secondary)); }
+.share-change { display: grid; gap: 0.375rem; } /* 4.91.0 과제 목적지: 바꿀 칸 · 제안 값 (ADR 093) */

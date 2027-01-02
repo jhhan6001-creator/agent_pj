@@ -38,7 +38,7 @@ from . import copilot_roles, copilot_surfaces, copilot_target, senior_review
 log = logging.getLogger("rdax.copilot")
 
 ROUTES = ("home", "urgent", "calendar", "research", "project", "improve", "models", "office", "settings")
-# Platform 4.88.0 (5.0 단위 10, ADR 090): 과제 탭은 화면 정의 단일 목록(copilot_surfaces)에서 가져온다. 13개.
+# Platform 4.88.0 (5.0 단위 10, ADR 090): 과제 탭은 화면 정의 단일 목록(copilot_surfaces)에서 가져온다. 14개(4.91.0 검토할 제안).
 PROJECT_TABS = copilot_surfaces.PROJECT_TAB_IDS
 ROUTE_LABELS = {
     "home": "현황 홈", "urgent": "긴급·단기업무", "calendar": "일정 및 달력", "research": "리서치·근거 DB",

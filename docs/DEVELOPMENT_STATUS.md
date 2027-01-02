@@ -1,14 +1,14 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.90.0 · Engine 4.30.0 · 펌웨어 근거 사슬 · 자연어 조건표 초안 · 검증 템플릿 · Claude Code · b960606(#178) 위 · claude/platform-18-fw-evidence-chain
+## Platform 4.93.0 · Engine 4.31.0 · 펌웨어 근거 사슬 · 자연어 조건표 초안 · 검증 템플릿 · Claude Code · 936e3be(#182) 위 · claude/platform-18-fw-evidence-chain
 
-RD-AX 5.0 통합설계안 v1.2 작업 단위 18(14.4 · 24.5 · 19.3, 지능개선안 6.1 · 6.2, 통합개발기준 4장 18행 · S17 HEX 행). [ADR 092](adr/092-fw-evidence-chain-and-bench-templates.md).
-번호는 main(#178, 4.89.0 · Engine 4.29.0 · ADR 091) 다음이다. P1 병합 순서(15 → 16 → 19 → 17 → 18)에서 마지막이라 병합할 때 Platform · Engine · ADR 번호를 다시 맞추고 dist 를 다시 빌드한다.
-완료 조건은 「보드 또는 기구 한 종류」라 보드(펌웨어)를 골랐다. 기구 템플릿은 하지 않았다(ADR 092 재검토 조건).
+RD-AX 5.0 통합설계안 v1.2 작업 단위 18(14.4 · 24.5 · 19.3, 지능개선안 6.1 · 6.2, 통합개발기준 4장 18행 · S17 HEX 행). [ADR 095](adr/095-fw-evidence-chain-and-bench-templates.md).
+번호는 main(#182, 4.92.0 · Engine 4.30.0 · ADR 094) 다음이다. P1 병합 순서(15 → 16 → 19 → 17 → 18)에서 마지막이라 병합할 때 Platform · Engine · ADR 번호를 다시 맞추고 dist 를 다시 빌드한다.
+완료 조건은 「보드 또는 기구 한 종류」라 보드(펌웨어)를 골랐다. 기구 템플릿은 하지 않았다(ADR 095 재검토 조건).
 새 모듈 `core/fw_chain.py`(근거 사슬 · 한 줄 판정 · 재현 근거 · 자연어 초안 · 템플릿 저장소), `core/fw_chain_routes.py`(주소). 고친 곳: `core/copilot_target.py`(`fw_hex` 재조회), `core/copilot_surfaces.py`(펌웨어 선택 종류),
 `core/api_server.py`(설치 두 줄). 화면: `components/fw/FwChain.tsx`(시험 근거), `lib/fwChain.ts`, `components/fw/FwMake.tsx`(하고 싶은 동작 칸), `FwBuildPanel.tsx` 한 줄, `api/client.ts`, `styles/fw-make.css`.
 
-자동: `tests/test_platform_4900_fw_chain.py` 19건 — 합성 시험판 하나로 전 과정 재현(글 → 초안 → 조건표 → 호스트 gcc 필수 시험 → 대상 빌드(대역) → HEX 검사 → 기록 후보 → 승인 전 S17 문장 · 코파일럿 재조회 →
+자동: `tests/test_platform_4930_fw_chain.py` 19건 — 합성 시험판 하나로 전 과정 재현(글 → 초안 → 조건표 → 호스트 gcc 필수 시험 → 대상 빌드(대역) → HEX 검사 → 기록 후보 → 승인 전 S17 문장 · 코파일럿 재조회 →
 팀장 승인 → 모의 Connect 기록 검증 → 실물 동작 → 다른 판본 시료 · 팀장 전용 결과 제외 → 합격 판정용 통과로 전 과정 확인 → 템플릿 저장(권한 · 판본/HEX/시료 없음 · 출처 분리 · 중복) →
 새 보드 적용(핀 대조 전 · 기존 보드 409 · 같은 시험 번호 건너뜀 · 핀 대조 전 만들기 멈춤)), 다른 과제 적용의 작업안 · 볼 수 없는 출처 비움, 새 조건표와 다시 볼 시험, 올린 HEX 의 빈 근거 · 템플릿 거절,
 권한, 자연어 초안(계획안 예시 · 14.4 시나리오 · 후보 둘이면 질문 · 별도 구현 검토 6종 · 문장별 분리), 한 줄 판정 · 시험 건수 순수 함수, 화면 낱말 · 패널 정적 검사.
@@ -17,6 +17,61 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 18(14.4 · 24.5 · 19.3, 지능개�
 미검증: 실제 보드(OpenOCD · GD-Link 기록 시험이 아직 없음, ADR 065), 실제 Arm GCC 대상 빌드(이 환경과 CI 에 없어 `build_gcc` 만 대역), 실제 계측 파일, 실제 브라우저 화면(이 환경에 브라우저 없음), 운영 서버.
 범위 밖: 기구 템플릿 · 기구 시험 사슬, 자연어 초안의 모델 보조, 기판(칩 고유 번호)별 사슬 나누기, 외부 C# 기록기 결과 연결(단위 21).
 다음 행동: 실물 보드 한 대 기록 시험이 끝나면 그 보드에서 「시험 근거」가 여덟 단계 모두 확인으로 바뀌는지 보고, 팀장 계정으로 검증 템플릿을 남긴 뒤 새 보드 이름으로 적용해 핀 대조 전 · 작업안이 생기는지 본다.
+## Platform 4.92.0 · Engine 4.30.0 · P17 비교와 평면 검토 한 건 연결 · Claude Code · f88919c(#179) 위 · claude/platform-13-p17-planar
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 13(14.1 ④–⑥ · 14.2 · 14.3 · 24.1, 통합개발기준 4장 13행 S05 · S09 · S10 · S18). [ADR 094](adr/094-p17-compare-planar-review.md).
+단위 10(#177) 브랜치 위에서 만들고 06 · 07 · 08 병합 뒤 main(f88919c) 으로 옮겼다. 다음은 14(#181)다.
+번호는 main(4.91.0 · Engine 4.29.0 · ADR 093) 다음인 Platform 4.92.0 · Engine 4.30.0 · ADR 094 다.
+새 모듈 `core/planar_review.py`(계산 · 기록 · 재검사 · 결정 · 코파일럿 글) · `core/planar_routes.py`(주소 `/api/projects/{id}/planar/...`), 화면 `components/baseline/PlanarReview.tsx` · `api/planar.ts` · `styles/planar.css`.
+바꾼 공유 파일: `core/baselines.py`(선택 칸 여섯), `core/api_server.py`, `core/copilot_target.py` · `core/copilot_surfaces.py`(선택 종류 `planar`), `core/senior_review.py`(S18), `core/ax_eval/subjects.py`,
+`components/BaselinePanel.tsx`, `pages/ProjectWorkspace.tsx`(`?planar=`), `main.tsx`.
+
+자동: `tests/test_platform_4920_planar_review.py` 9건(14.3 수치와 고정 자료 일치 · 정렬안 +0.40 · 공차/출처/좌표 확인 없으면 명목까지 · 경계 미판정 · 읽은 칸만 재검사(단가 · 다른 축 유지, 파일 교체 확인 필요, 삭제 노출 중지) ·
+지난 결정 승계 0 · 차이 행 → 검토 위치 → 기록 → 동료 수정 → 다시 확인 → 재검사 2회와 거둠 문구 · 같은 요청 번호 한 번 · 결정 기록과 다른 폭 재계산 · 권한 · 비공개 과제 · 팀장 전용 가림 ·
+코파일럿 선택 재조회와 선임 검토 계산 · 평가 세트 S18 통과), 기존 `test_engine_4280_ax_eval` · `test_platform_4880_screen_ax`.
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다(watchdog 이 필요한 시험은 이 환경에서 모으지 못해 CI 에 맡김).
+
+미검증: 실제 브라우저 화면(이 환경에 Chromium 이 없다), 실제 보드 · 하우징 자료의 좌표 · 폭, 두 사람이 동시에 재검사하는 흐름(한 번만 잇는 조건은 단위 시험만), 운영 서버.
+범위 밖: 정렬안을 기준판에 반영(단위 08 의 제안으로), 설계함 DXF 에서 중심 · 폭 자동 제안, 회전 · 곡선 개구 · Z · 벽 두께(단위 17), Slack · 주간보고 상태 문구(14.1 ⑧).
+다음 행동: 배포 뒤 합성 과제에서 승인판 → 작업안(J2 X +1.20)을 만들어 「평면 검토」 → 기록 → H02 중심을 고친 뒤 행에 「다시 확인」이 뜨는지, 재검사에서 정렬안이 +0.40 인지 본다.
+## Platform 4.91.0 · 기존 과제의 반영 위치 · 승인 · 결과 회신 · Claude Code · ce11fbb(#180) 위 · claude/platform-08-proposals
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 08(5.1 · 5.3 · 5.5 · 13.1 · 13.2 · 13.4 · 17장, 통합개발기준 2.2 9단계 · 2.7 · S06). [ADR 093](adr/093-proposals-apply-and-return.md).
+새 모듈 `core/proposals.py`(제안 · 반영 위치 · 상태 전환 · 반영 직전 재확인 · 변경 번호 · 회신함 · 학습 신호), `core/proposal_routes.py`(주소),
+화면 `components/ProposalPanel.tsx`(과제 「검토할 제안」 탭) · `components/RoomProposals.tsx`(개인방 「보낸 제안의 결과」) · `api/proposals.ts` · `lib/proposals.ts` · `styles/proposals.css`.
+공유 파일은 작게 바꿨다: `core/baselines.py`(`put_item` 이 변경 번호를 돌려줌), `core/api_server.py`(설치 세 줄), `ProjectWorkspace.tsx`(탭 한 줄), `MyRoomsPage.tsx`(카드 한 줄), `main.tsx`(스타일 한 줄).
+
+07(#180) 위에 얹었다: `core/me_share.py` 의 `DEST_KINDS` 에 project, `_commit_project`(공유 사본 · `ProposalStore.receive_in` · 전달 기록 한 거래), `origin_of`, 보낸 사본 목록의 PRP 상태, 과제 제안 철회.
+`core/me_share_routes.py` build() 의 과제 분기(반영 위치 · 바꿀 칸은 서버가 다시 읽음, 미리보기에 반영 위치 후보 · 비슷한 열린 제안), `ShareSheet.tsx` 받는 곳 「진행 과제」.
+
+자동: `tests/test_platform_4910_proposals.py` 24건(거래 안 접수 포함) · `tests/test_platform_4910_share_to_project.py` 3건(개인방 → 과제 제안 → 반영 → 검증 → 원래 방 인용 문장, 방에서 철회, 받는 곳 단계 · 대상 확인),(같은 요청 번호 · 다른 내용 거절 · 이전 값은 서버가 읽음 · 반영 위치 정확 일치 · 두 보드면 보드부터 · 문장만 비슷하면 고르지 않음 · 최대 3 ·
+다른 과제 제외 · 한 건 완주와 원래 방 회신(접수 · 결정 · 생성 · 사용 · 검증, 인용 문장에 변경 번호 · 판 · 바뀐 값) · 반영 직전 재확인과 세 값 · 다른 칸 변경은 통과 · 승인판 쓰기 없음 ·
+이미 같은 값 · 변경 번호 붙이기의 여섯 거절과 재사용 거절 · 늦은 단추 · 보완 사본 보존 · 보류 · 반려 사유 · 철회 · 일부 채택 · 합치기와 기여자 회신 · 정정 · 권한 잃은 제안자 · 학습 신호 본문 없음 ·
+변경 이력 · 주소 흐름(팀 화면에 방 · 계정 번호 없음, 팀원 채택 403, 검토자에게 회신함 없음) · 비공개 과제), 기존 `tests/test_engine_4140_baselines.py`,
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 브라우저 화면(이 작업 환경에 Chromium 이 없다), 두 사람이 같은 제안을 동시에 누르는 화면, 실제 팀원 문장에서의 반영 위치 적중, 운영 서버.
+범위 밖: 기존 제안에 근거 추가(과제 목적지의 「붙이기」), 의미 유사도 보조(5.3 ⑤), 기획 본문 · 주간보고 문단의 바로 반영(지금은 변경 번호 붙이기), Slack 에서의 제안 결정(16).
+다음 행동: 배포 뒤 합성 과제(진행 단계)에서 개인방 답 한 건을 「팀에 제안 → 진행 과제」로 보내고, 접수 → 채택 → 반영 → 검증까지 눌러
+개인방에 인용 문장이 오는지 본다.
+
+## Platform 4.90.0 · 팀에 제안: 공유 사본 · 아이디어방 · 간단한 중복 대조 · Claude Code · 06(#178, 1b7eaeb) + main(e5e3cb0, #177) 위 · claude/platform-07-share-snapshot
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 07(5.1 · 5.2 · 5.3 · 5.5 · 12.1 · 13.1 · 13.2, 통합개발기준 4장 07 행). [ADR 092](adr/092-share-snapshot-idea-room.md).
+가번호: 병합 순서 #177(10) · #178(06, Platform 4.89.0 · ADR 091) 다음 번호다. 06 이 먼저 병합돼야 하고, 순서가 바뀌거나 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
+새 모듈 `core/me_share.py`(문장 대조 · 그림 영역 사본 · 보내기 전 검사 · 중복 대조 · 저장소), `core/me_share_routes.py`(주소), `core/api_server.py` 설치 한 줄.
+표: `share_snapshots`(팀 사본, 개인방 번호 없음) · `me_handoffs`(본인 전달 기록) · `me_handoff_previews`, 아이디어방 `idea_notes` 에 `snapshot_id` · `parent_note_id` · `withdrawn_at` 열.
+화면: `components/ShareSheet.tsx`, `lib/share.ts`, `api/rooms.ts`(`meShare`), `MyRoomsPage.tsx`(답 아래 「팀에 제안」 · 사본 번호 · 철회 · 삭제 확인 건수), `IdeaRoomPanel.tsx`(S-n 표시 · 붙임 · 철회), `rooms.css`, `api/client.ts`(IdeaNote 열 3개).
+단위 08 이 이어 쓸 자리는 ADR 092 「08 이 이어 쓸 자리」.
+
+자동: `tests/test_platform_4900_share_snapshot.py`(발화에 없는 문장 거절 · 문장 나누기 · 비밀값 · 사적 링크 · 다른 과제 이름 · 연락처 · 네 줄의 수치 · 성향 ·
+중복 후보는 같이 쓴 낱말 · 그림 영역만 남고 가린 곳 칠함 · API: 표시한 영역 · 고른 문장만 동료 아이디어방에 도달, 고르지 않은 문장 · 기억 · 개인방 번호 없음, 확인 번호 · 한 번 접수 ·
+남의 방 · 남의 사본 404 · 강조 문구 막기와 연락처 허용 · 새 미리보기가 이전 확인을 만료 · 비슷한 의견에 붙이기 · 철회와 방 삭제 뒤 팀 사본 유지 · 정식 과제로는 안 보냄),
+고친 `test_platform_4290_changes.py`(보내기 · 철회는 의견 이력, 미리보기는 본인만). `npm run build`, `lint:design`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 브라우저에서 그림 영역 끌기 · 가릴 곳 칠하기(이 환경에 Chromium 없음), 휴대폰 아래 시트의 끌기, 실제 계정 두 명 사이의 도달, 운영 서버.
+하지 않은 것: 새 아이디어방 개설(권한 있는 사람의 새 아이디어), 원본 그림 선택 전송, 모델로 다섯 칸 초안 쓰기, 정식 과제 검토 요청(08).
+다음 행동: 06 병합 뒤 이 PR 을 다시 맞추고, 배포 뒤 두 계정으로 개인방 답 한 건을 「팀에 제안」 → 동료 계정의 아이디어방에서 표시한 영역 · 고른 문장만 보이는지 본다.
 
 ## Platform 4.89.0 · 개인방 그림 · PDF · 표 입력과 모델 경로 선택 · Claude Code · e5e3cb0(#177) 위 · claude/platform-06-personal-attachments
 

@@ -203,6 +203,8 @@ export interface IdeaNote {
   id: number; project_id: string; author_email: string; author_name: string; body: string; files: IdeaFile[];
   digest: string; provider: string; status: "waiting" | "running" | "done" | "error"; error: string;
   created_at: string; digested_at: string; mine: boolean;
+  /** 4.90.0 (단위 07): 개인방에서 보낸 공유 사본(S-n) · 붙인 의견 · 제안자가 철회한 시각 */
+  snapshot_id?: number | null; parent_note_id?: number | null; withdrawn_at?: string;
 }
 export interface IdeaDraft {
   feedback: string; base_id: number | null; note_ids: number[];
@@ -456,7 +458,7 @@ export interface FwMakeHome { board: string; mcu_part: string; spec: FwSpecRow |
   actions: Record<FwAction, string>; afters: Record<string, string>; modules: Record<string, string>;
   flash_board: { rev: string; keep: { start: string; end: string; label: string }[] } | null;
   limits: { rules: number; hold_ms: number; on_ms: number; debounce_ms: number; repeat_min: number } }
-// Platform 4.90.0 · 펌웨어 근거 사슬 · 조건표 초안 · 검증 템플릿 (5.0 단위 18, ADR 092)
+// Platform 4.93.0 · 펌웨어 근거 사슬 · 조건표 초안 · 검증 템플릿 (5.0 단위 18, ADR 095)
 export type FwChainState = "ok" | "failed" | "waiting" | "unknown" | "none";
 export interface FwChainStage { key: "spec" | "tests" | "hex" | "candidate" | "approve" | "write" | "behavior" | "lab"; name: string; state: FwChainState;
   label: string; detail: string; ref?: Record<string, any>; results?: { result_id: string; test_no: string; sample_id: string; verdict: string; purpose: string }[] }

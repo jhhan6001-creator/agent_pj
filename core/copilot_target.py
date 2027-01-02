@@ -51,7 +51,7 @@ def _brief_item(brief: dict[str, Any], path: str) -> Optional[tuple[str, str]]:
     return (f"{_BRIEF_LISTS[m.group(1)]} {i + 1}", text) if text else None
 
 
-def _read(engine: Any, pid: str, kind: str, oid: str) -> Optional[dict[str, Any]]:
+def _read(engine: Any, pid: str, kind: str, oid: str, ctx: Any = None) -> Optional[dict[str, Any]]:
     """원본 다시 읽기. 읽을 수 없는 종류는 None, 없어진 대상은 {"gone": True}."""
     if kind == "brief":
         ax = getattr(engine, "ax", None)
@@ -75,11 +75,15 @@ def _read(engine: Any, pid: str, kind: str, oid: str) -> Optional[dict[str, Any]
         text = f"{st.get('seq')}단계 {_norm(st.get('title'))}" + (f": {body}" if body else "")
         return {"label": f"{st.get('seq')}단계 {_norm(st.get('title'))}"[:60], "text": text[:MAX_TEXT],
                 "rev": str(st.get("updated_at") or rev_of(text)), "screen_text": _norm(st.get("title"))}
-    if kind == "fw_hex":  # Engine 4.30.0 (단위 18): 펌웨어 근거 사슬을 다시 읽는다. 팀장 전용 시험은 넣지 않는다
+    if kind == "planar":  # Platform 4.92.0 · 평면 검토 기록(5.0 단위 13): 지금 판과 견준 상태까지 다시 읽는다
+        svc = getattr(engine, "planar", None)
+        lead_ok = bool(ctx is not None and ctx.can("view_lead_only_artifacts"))
+        return svc.target_text(pid, oid, lead_ok=lead_ok) if svc is not None else None
+    if kind == "fw_hex":  # Engine 4.31.0 (단위 18): 펌웨어 근거 사슬을 다시 읽는다. 팀장 전용 시험은 볼 수 있는 사람만
         reader = getattr(engine, "fw_chain", None)
         if reader is None:
             return None
-        c = reader.one(pid, oid)
+        c = reader.one(pid, oid, lead=bool(ctx is not None and ctx.can("view_lead_only_artifacts")))
         if not c:
             return {"gone": True}
         parts = " · ".join(f"{s['name']} {s['label']}" for s in c["stages"])
@@ -134,7 +138,7 @@ def resolve(engine: Any, ctx: Any, view: dict[str, Any], message: str = "") -> d
                                    "label": _norm(sel.get("label"))[:60] or shown[:40], "verified": False,
                                    "text": shown, "changed": False}
             try:
-                got = _read(engine, pid, kind, oid)
+                got = _read(engine, pid, kind, oid, ctx)
             except Exception:  # noqa: BLE001 — 원본 읽기 실패가 답을 막지 않는다
                 log.debug("선택 대상 다시 읽기 실패", exc_info=True)
                 got = None

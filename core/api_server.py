@@ -2185,6 +2185,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                       design=app.state.design_box, firmware=firmware_store,
                       keep_draft=lambda r, pid, kind, tid, mine, drop=False, **kw: (
                           engine.drafts.drop_target(edit_owner(r), pid, kind, tid) if drop else keep_draft(r, pid, kind, tid, mine, **kw)))
+    from .planar_routes import install as install_planar  # Platform 4.92.0: 차이 행 → 평면 검토 위치 → 재검사 (5.0 단위 13)
+    install_planar(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit,
+                   hidden=lambda r, pid: set() if ctx_of(r).can("view_lead_only_artifacts") else lead_only_ids(pid), accept_once=accept_once,
+                   lead_only=lead_only_ids)
 
     def toolchain_admin(request: Request) -> UserContext:
         ctx = ctx_of(request)
@@ -3058,7 +3062,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                     audit=audit, manager=toolchains)
     from .lab_routes import install as install_lab  # Platform 4.67.0: 시험 결과 대조 (LAB-01, ADR 068)
     install_lab(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit)
-    from .fw_chain_routes import install as install_fw_chain  # Platform 4.90.0: 펌웨어 근거 사슬 · 조건표 초안 · 검증 템플릿 (5.0 단위 18, ADR 092)
+    from .fw_chain_routes import install as install_fw_chain  # Platform 4.93.0: 펌웨어 근거 사슬 · 조건표 초안 · 검증 템플릿 (5.0 단위 18, ADR 095)
     install_fw_chain(app, engine, ensure_visible=ensure_visible, who=lambda r: identity(ctx_of(r)) or "local", audit=audit)
     from .assistant_routes import install as install_assistant  # Platform 4.71.0: 개인 비서 일정 (PA-01, ADR 072)
     install_assistant(app, engine, ctx_of=ctx_of, identity=identity, project_filter=project_filter, audit=audit)
@@ -3075,12 +3079,19 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_status(app, engine, ctx_of=ctx_of, identity=identity, with_test=_with_test)
     from .me_room_routes import install as install_me_rooms  # Platform 4.83.0: 나의 워크스페이스 개인방 · 갈래 · 기억 (5.0 단위 05, ADR 083)
     install_me_rooms(app, engine, ctx_of=ctx_of, identity=identity, rate_limited=rate_limited)
-    from .lead_routes import install as install_lead  # Platform 4.87.0: 팀장 전용 결정 · 지원 · 근거 화면 (5.0 단위 12, ADR 089)
+    from .lead_routes import install as install_lead  # Platform 4.91.0: 팀장 전용 결정 · 지원 · 근거 화면 (5.0 단위 12, ADR 093)
     install_lead(app, engine, ctx_of=ctx_of, identity=identity, audit=audit)
+    from .proposal_routes import install as install_proposals  # Platform 4.91.0: 검토할 제안 · 반영 · 결과 회신 (5.0 단위 08, ADR 093)
+    install_proposals(app, engine, ctx_of=ctx_of, identity=identity, ensure_visible=ensure_visible, can_view=project_filter,
+                      display_name=lambda pid: project_names().get(pid) or display_name(pid), name_of=who_name,
+                      rate_limited=rate_limited)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
                       display_name=lambda pid: project_names().get(pid) or display_name(pid))
+    from .me_share_routes import install as install_me_share  # Platform 4.90.0: 팀에 제안 · 공유 사본 · 중복 대조 (5.0 단위 07, ADR 092)
+    install_me_share(app, engine, ctx_of=ctx_of, identity=identity, ensure_visible=ensure_visible, project_filter=project_filter,
+                     project_names=lambda: project_names(), audit=audit, rate_limited=rate_limited)
 
     def ui_owner(request: Request) -> str:
         """1.7.0 개인 화면 설정의 주인: 활성 계정의 로그인 이메일."""

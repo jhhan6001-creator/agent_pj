@@ -3,9 +3,11 @@
 //  · 승인한 기준판은 읽기만 한다. 고치려면 새 작업안을 열고, 이전 승인은 이전 내용에만 남는다.
 //  · 관계를 확인하지 않은 항목은 「영향 없음」이라고 하지 않고 「미확인」으로 보인다. 판정은 서버가 한다.
 // Engine 4.15.0 · 「회로 자료 읽기」로 부품표 · 네트리스트 · 좌표를 작업안에 넣고, 부품을 바꾸면 대체 검토 칸을 보인다(ADR 067).
+// Platform 4.92.0 · 위치 · 형상이 바뀐 부품 행에서 「평면 검토」를 열고, 그 부품 · 개구의 검토 기록 상태를 행에 붙인다(5.0 단위 13, ADR 094).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { api, ApiError, fmtNear, type BaselineCard, type BaselineHome, type BaselineItem, type BaselineLoose } from "../api/client";
+import { planarApi, type PlanarRow } from "../api/planar";
 import { useAuth } from "../context/AuthContext";
 import { useAccount } from "../hooks/useAccount";
 import { ask, askValue } from "../lib/ask";
@@ -15,6 +17,7 @@ import { tie } from "../lib/text";
 import ItemDialog from "./baseline/ItemDialog";
 import LinkDialog from "./baseline/LinkDialog";
 import OpenForm from "./baseline/OpenForm";
+import PlanarReview from "./baseline/PlanarReview";
 import RelationDialog from "./baseline/RelationDialog";
 import { IconApprove, IconEdit } from "./icons/AxIcons";
 import LoadState from "./LoadState";
@@ -40,7 +43,11 @@ function PartCheck({ check }: { check: Check }) {
 type Shown = { item?: BaselineItem; file?: BaselineLoose } | null;
 const RIGHTS = (a: BaselineCard["access"]) => ["보기", a.edit && "작업안 고치기", a.approve && "승인"].filter(Boolean).join(", ");
 
-export default function BaselinePanel({ projectId, tick, toast }: { projectId: string; tick: number; toast: Toast }) {
+type Planar = { part?: string; review?: string } | null;
+type PlanarRec = PlanarRow & { part_key: string };
+
+export default function BaselinePanel({ projectId, tick, toast, planarId = "" }: { projectId: string; tick: number; toast: Toast;
+  /** 공유 주소(?planar=)로 연 평면 검토 기록 */ planarId?: string }) {
   const me = useAccount()?.email, { can } = useAuth();
   const [home, setHome] = useState<BaselineHome | null>(null);
   const [want, setWant] = useState(""); // 사람이 고른 기준판. 비어 있으면 열린 작업안, 없으면 지금 쓰는 기준판
@@ -49,6 +56,9 @@ export default function BaselinePanel({ projectId, tick, toast }: { projectId: s
   const [shown, setShown] = useState<Shown>(null);
   const [relating, setRelating] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [planar, setPlanar] = useState<Planar>(null);
+  const [plans, setPlans] = useState<PlanarRec[]>([]);
+  useEffect(() => { if (planarId) setPlanar({ review: planarId }); }, [planarId]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const asked = useRef(0);
@@ -66,6 +76,13 @@ export default function BaselinePanel({ projectId, tick, toast }: { projectId: s
     catch (e) { if (n === asked.current) setErr((e as Error).message); }
   }, [projectId]);
   useEffect(() => { void loadCard(id); }, [loadCard, id, tick]);
+  const board = card?.baseline.board ?? "";
+  useEffect(() => { // 평면 검토 기록의 지금 상태. 못 읽어도 기준 화면은 그대로 쓴다
+    if (!board) return;
+    let live = true;
+    planarApi.list(projectId, board).then((r) => { if (live) setPlans(r.reviews.filter((x) => !x.superseded_by)); }).catch(() => { if (live) setPlans([]); });
+    return () => { live = false; };
+  }, [projectId, board, tick, planar]);
 
   const took = (c: BaselineCard, say: string) => { asked.current++; setCard(c); setWant(c.baseline.id); setErr(""); toast(say, "ok"); void loadHome(); };
   const run = async (work: () => Promise<BaselineCard>, say: string) => {
@@ -134,9 +151,13 @@ export default function BaselinePanel({ projectId, tick, toast }: { projectId: s
             <div className="rig-body">
               <div className="rig-main" aria-busy={busy || undefined}>
                 {c.changes.length > 0 && <section className="base-part"><div className="side-h"><h3>바뀐 것</h3><span className="num">{c.changes.length}</span></div>
-                  <ul className="base-list">{c.changes.map((x, i) => <li key={i}><div><b>{x.title}</b>
+                  <ul className="base-list">{c.changes.map((x, i) => { const mine = plans.filter((p) => p.part_key === x.key || p.mech_key === x.key); return <li key={i}><div><b>{x.title}</b>
                     {x.check ? <PartCheck check={x.check} /> : x.rows.length ? x.rows.map((r) => <p key={r.label}>{r.label} {r.before ? <del className="num">{amount(clip(r.before), r.unit)}</del> : "없음"} → <span className="num">{amount(clip(r.after), r.unit) || "없음"}</span></p>)
-                      : <p>{x.text}</p>}</div></li>)}</ul></section>}
+                      : <p>{x.text}</p>}
+                    {mine.length > 0 && <p className="shelf-meta">{mine.map((p) => <button key={p.id} type="button" className="btn-quiet" data-ax-sel={`planar:${p.id}`} data-ax-label={`${p.label} ${p.part_key} 평면 검토`}
+                      onClick={() => setPlanar({ review: p.id })}><Word tone={p.state.state === "keep" ? "accent" : "warn"} shape={p.state.state === "keep" ? "ok" : "warn"}>{p.label} {p.state.label}</Word></button>)}</p>}</div>
+                    {x.kind === "part" && x.change === "changed" && x.aspects.some((a) => a === "place" || a === "size") && x.rows.length > 0 &&
+                      <button type="button" className="btn-ghost" onClick={() => setPlanar({ part: x.key })}>평면 검토</button>}</li>; })}</ul></section>}
                 {recheck.length > 0 && <section className="base-part"><div className="side-h"><h3>다시 확인할 것</h3><span className="num">{left ? `${left}개 남음` : "모두 확인함"}</span></div>
                   <ul className="base-list">{recheck.map((r, i) => <li key={i}><div><b>{r.title}</b><p>{causeText(r, home.aspects)}</p>
                     {r.done && <p className="shelf-meta"><span>확인함</span><PersonTag email={r.done.email} />{r.done.note && <span>{r.done.note}</span>}</p>}</div>
@@ -202,6 +223,8 @@ export default function BaselinePanel({ projectId, tick, toast }: { projectId: s
       </section>}
       {shown && c && <ItemDialog key={shown.item?.key ?? shown.file?.id ?? "new"} projectId={projectId} home={home} card={c} item={shown.item} file={shown.file} onClose={() => { setShown(null); void loadCard(id); }} onCard={took} />}
       {linking && c && <LinkDialog projectId={projectId} card={c} onClose={() => setLinking(false)} onCard={took} />}
+      {planar && (planar.review || c) && <PlanarReview key={planar.review ?? planar.part} projectId={projectId} baselineId={planar.part ? c?.baseline.id : undefined} part={planar.part}
+        reviewId={planar.review} edit={can("edit_project_plans")} onClose={() => setPlanar(null)} toast={toast} />}
       {relating && c && <RelationDialog projectId={projectId} card={c} items={loose} onClose={() => setRelating(false)} onCard={took} />}
     </div>
   );

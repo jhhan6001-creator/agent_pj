@@ -1,12 +1,19 @@
 # RD-AX Engine 변경 이력
 
-## 4.30.0 · 펌웨어 근거 사슬 · 자연어 조건표 초안 · 검증 템플릿
+## 4.31.0 · 펌웨어 근거 사슬 · 자연어 조건표 초안 · 검증 템플릿
 
-RD-AX 5.0 통합설계안 v1.2 작업 단위 18(14.4 · 24.5 · 19.3), 지능개선안 6.1 · 6.2. [ADR 092](adr/092-fw-evidence-chain-and-bench-templates.md). 새 라이브러리 없음. 모델 호출 없음.
+RD-AX 5.0 통합설계안 v1.2 작업 단위 18(14.4 · 24.5 · 19.3), 지능개선안 6.1 · 6.2. [ADR 095](adr/095-fw-evidence-chain-and-bench-templates.md). 새 라이브러리 없음. 모델 호출 없음.
 
 - `core/fw_chain.py`: `ChainReader`(보드 핀표 · 만들기 · 보드 기록 · 시험 대조를 읽어 HEX 마다 여덟 단계), `headline`(처음 막힌 단계 한 줄), `replay_basis`,
   `draft_spec`(정해진 낱말로 조건표 초안, 읽은 칸 · 가정한 칸 · 질문 · 별도 구현 검토 · 기대 동작), `TemplateStore` · `template_body` · `fresh_bindings` · `applicable`.
 - `core/copilot_target.py`: 선택 대상 `fw_hex` 를 서버가 다시 읽는다(없어진 HEX 는 gone). `core/copilot_surfaces.py`: 펌웨어 화면의 선택 가능 종류 `fw_hex`.
+## 4.30.0 · 결정 기록으로 지난 결정을 다른 조건에 쓰기(S18)와 평면 검토 기록의 코파일럿 연결
+
+RD-AX 5.0 작업 단위 13(v1.2 24.1, 통합개발기준 S18). [ADR 094](adr/094-p17-compare-planar-review.md). 새 라이브러리 없음. 모델 호출 없음.
+
+- `core/senior_review.review_eval` 의 S18: 고정 자료의 결정 기록(근거판 · 사유)을 읽어 「다시 확인 필요」로 답하고 근거판 · 사유를 사실로 남긴다. 새 폭의 판정은 내지 않는다(당시 판정 승계 0).
+- `core/ax_eval/subjects.ReviewCoreSubject.payload` 가 J2 대상에 고정 자료의 `decisions` 를 넣는다. `review_core` 평가에서 S18 이 통과한다.
+- `core/copilot_target`: 과제 기준 화면의 선택 종류 `planar`(평면 검토 기록)를 서버가 다시 읽는다. 팀장 전용 자료가 연결된 기록은 볼 수 없는 사람에게 없는 것으로 답한다.
 
 ## 4.29.0 · 역할 자동 전환(A · B · C)과 선임 연구원(B) 읽기 전용 검토 핵심
 

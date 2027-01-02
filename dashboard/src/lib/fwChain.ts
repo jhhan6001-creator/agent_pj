@@ -1,4 +1,4 @@
-// Platform 4.90.0 · 펌웨어 근거 사슬과 조건표 초안을 읽는 말 (RD-AX 5.0 작업 단위 18, ADR 092, 순수 함수)
+// Platform 4.93.0 · 펌웨어 근거 사슬과 조건표 초안을 읽는 말 (RD-AX 5.0 작업 단위 18, ADR 095, 순수 함수)
 //  · 판정은 서버가 한다. 화면은 단계마다 받은 상태를 낱말로만 바꾸고, 앞 단계가 통과했다고 뒤 단계를 채우지 않는다
 //  · 확인된 단계에는 표시를 붙이지 않는다. 색은 막힌 것과 확인할 것에만 쓴다(lib/bench 의 말투)
 import type { FwChain, FwChainStage, FwChainState, FwDraft } from "../api/client";

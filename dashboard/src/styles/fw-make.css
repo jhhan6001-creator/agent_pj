@@ -18,7 +18,7 @@
   .fw-make-pad, .fw-verdicts { padding-inline: 1rem; }
   .fw-why { margin-inline: 1rem; }
 }
-/* Platform 4.90.0 · 하고 싶은 동작 → 조건표 초안 · 시험 근거 (5.0 단위 18) */
+/* Platform 4.93.0 · 하고 싶은 동작 → 조건표 초안 · 시험 근거 (5.0 단위 18) */
 .fw-wish { display: grid; gap: 0.4rem; padding-block: 0.5rem 0.25rem; }
 .fw-wish > label { display: grid; gap: 0.25rem; }
 .fw-wish textarea { resize: vertical; min-height: 3.2rem; }
