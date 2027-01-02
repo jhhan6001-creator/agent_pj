@@ -13,6 +13,7 @@ from core.api_server import create_app
 from core.me_rooms import RoomError, RoomStore
 
 from .conftest import make_engine
+from .personal_route import use_personal
 from .test_v092 import KIM, KIM_H, LEE, LEE_H
 
 A, B = "acct_a", "acct_b"
@@ -279,13 +280,15 @@ def wait_done(c: TestClient, rid: str, tid: str, h: dict) -> dict:
 def test_api_general_question_answers_without_project_context(settings):
     settings.require_cf_access = True
     engine = make_engine(settings)
-    with TestClient(create_app(engine)) as c:
+    app = create_app(engine)
+    with TestClient(app) as c:
+        calls = use_personal(engine, app)  # 4.89.0(단위 06): 개인방 기본 경로는 내 연결
         r = c.post("/api/me/rooms", json={"text": "에자일 뜻이 뭐야?"}, headers={**KIM_H, "X-Request-Id": "rq_agile_00001"}).json()
         rid, tid = r["room"]["room_id"], r["assistant"]["turn_id"]
         t = wait_done(c, rid, tid, KIM_H)
         assert t["status"] == "done" and "에자일" in t["content"]
-        call = engine.llm.calls[-1]
-        assert call["kind"] == "stream" and call["tools"] == 0  # 도구(과제 조회) 없이 답한다(S08, 18.1)
+        assert len(calls) == 1 and "과제 · 일정 · 팀원 자료는 이 방에 연결되어 있지 않다" in calls[0]["prompt"]  # 과제 자료 없이(S08, 18.1)
+        assert not [x for x in engine.llm.calls if x.get("kind") == "stream"]  # 팀 경로로 넘기지 않았다
         again = c.post("/api/me/rooms", json={"text": "에자일 뜻이 뭐야?"}, headers={**KIM_H, "X-Request-Id": "rq_agile_00001"}).json()
         assert again["repeated"] and again["room"]["room_id"] == rid
         assert len(c.get("/api/me/rooms", headers=KIM_H).json()["rooms"]) == 1
@@ -311,7 +314,9 @@ def test_api_owner_follows_account_id_not_email(settings):
 def test_api_memory_command_busy_resume_and_delete(settings):
     settings.require_cf_access = True
     engine = make_engine(settings)
-    with TestClient(create_app(engine)) as c:
+    app = create_app(engine)
+    with TestClient(app) as c:
+        use_personal(engine, app)
         r = c.post("/api/me/rooms", json={"text": "기억해: 표에는 단위 열을 넣어"}, headers=KIM_H).json()
         rid, tid = r["room"]["room_id"], r["assistant"]["turn_id"]
         assert r["assistant"]["memory_created"]["scope_label"] == "이 방에만"
@@ -339,7 +344,9 @@ def test_api_memory_command_busy_resume_and_delete(settings):
 def test_api_stop_and_regenerate(settings):
     settings.require_cf_access = True
     engine = make_engine(settings)
-    with TestClient(create_app(engine)) as c:
+    app = create_app(engine)
+    with TestClient(app) as c:
+        use_personal(engine, app)
         r = c.post("/api/me/rooms", json={"text": "길게 설명해 줘"}, headers=KIM_H).json()
         rid, tid = r["room"]["room_id"], r["assistant"]["turn_id"]
         c.post(f"/api/me/rooms/{rid}/turns/{tid}/stop", headers=KIM_H)
@@ -359,7 +366,9 @@ def test_api_no_model_keeps_question_with_recovery(settings):
         engine.llm = None
         r = c.post("/api/me/rooms", json={"text": "모델 없이"}, headers=KIM_H).json()
         t = wait_done(c, r["room"]["room_id"], r["assistant"]["turn_id"], KIM_H)
-        assert t["status"] == "error" and t["reason"] == "no_model"
+        # 4.89.0(단위 06): 기본 경로는 내 연결. 연결이 없으면 팀 경로로 넘기지 않고 복구 행동을 남긴다
+        assert t["status"] == "error" and t["reason"] in ("no_pc", "no_connect", "not_eligible") and "질문은 남아" in t["recovery"]
+        assert not [x for x in (engine.llm.calls if engine.llm else []) if x.get("kind") == "stream"]
         room = c.get(f"/api/me/rooms/{r['room']['room_id']}", headers=KIM_H).json()
         assert room["turns"][0]["content"] == "모델 없이"  # 질문은 남는다
         assert c.get("/api/me/rooms?q=모델", headers=KIM_H).json()["rooms"]  # 연결이 없어도 검색은 된다

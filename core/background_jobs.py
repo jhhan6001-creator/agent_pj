@@ -106,7 +106,7 @@ class BackgroundJobs:
         self._jobs: "OrderedDict[str, dict[str, Any]]" = OrderedDict()
         self._max = max_jobs
         self.notify = notify
-        # 4.91.0 (ADR 091): 새 작업을 받기 전 운영 전환 스위치. 멈췄으면 rollout.Paused 를 던지고 아무것도 적지 않는다
+        # 4.91.0 (ADR 095): 새 작업을 받기 전 운영 전환 스위치. 멈췄으면 rollout.Paused 를 던지고 아무것도 적지 않는다
         self.gate: Optional[Callable[[str], None]] = None
         self._conn: Optional[sqlite3.Connection] = None
         if db_path is not None:

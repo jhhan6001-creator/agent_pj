@@ -1,4 +1,4 @@
-"""Platform 4.91.0 · 운영 전환 스위치 (RD-AX 5.0 작업 단위 14, ADR 091).
+"""Platform 4.91.0 · 운영 전환 스위치 (RD-AX 5.0 작업 단위 14, ADR 095).
 
 통합설계안 v1.2 16.4(단계별 공개와 실패 시 복구) · 30.3(구현 순서와 중지 기준), 통합개발기준 2.13(즉시 보류 합집합) · 4장 단위 14 행.
 
@@ -57,7 +57,8 @@ SWITCHES: dict[str, Switch] = {s.key: s for s in (
            "개인방 새 질문 · 답 다시 받기 · 고치기 · 갈래 · 지우기 · 방 기억 바꾸기 · 임시 대화 보관",
            "개인방 목록 · 열기 · 찾기 · 내보내기 · 답 생성 중지 · 읽음 표시",
            writes=((_W, r"^/api/me/rooms(?:/|$)"), (_W, r"^/api/me/room-memories(?:/|$)")),
-           exempt=((_P, r"^/api/me/rooms/[^/]+/read$"), (_P, r"^/api/me/rooms/[^/]+/turns/[^/]+/stop$"))),
+           exempt=((_P, r"^/api/me/rooms/[^/]+/read$"), (_P, r"^/api/me/rooms/[^/]+/turns/[^/]+/stop$"),
+                   (_P, r"^/api/me/rooms/preview$"))),  # 06 의 보내기 전 미리 보기는 저장하지 않는다
     Switch("assets", "개인 자료 입력", "06",
            "개인방 그림 · PDF · 표 올리기와 다시 읽기 · 지우기",
            "이미 올린 자료 열기 · 읽은 범위 보기", writes=((_W, r"^/api/me/assets(?:/|$)"),)),

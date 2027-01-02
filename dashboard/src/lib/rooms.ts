@@ -2,6 +2,8 @@
 //  · 방 · 발화 · 기억 본문은 서버에만 둔다. 이 브라우저에는 아무것도 저장하지 않는다(계정 전환 때 남는 것이 없다, ADR 078)
 //  · 다른 기기에서 열면 서버의 마지막 위치 · 초안을 그대로 연다(resume)
 
+import type { AssetRef, RouteUsed, TurnAsset } from "./assets";
+
 export type RoomKind = "general" | "work" | "temp";
 export type MemoryMode = "on" | "room" | "off";
 export type TurnStatus = "pending" | "done" | "error" | "stopped" | "interrupted";
@@ -10,6 +12,7 @@ export interface Room {
   room_id: string; kind: RoomKind; kind_label: string; title: string; memory_mode: MemoryMode; active_leaf: string;
   last_read: string; created_at: string; updated_at: string; pinned: boolean; archived: boolean; deleted_at: string;
   purge_after?: string; project_reference: "none"; last_line?: string; pending?: boolean; unread?: boolean;
+  /** 4.89.0 (단위 06): 답을 보낼 경로와 팀 경로 동의 */ model_route: string; team_consent: boolean;
   match?: { where: "title" | "turn"; turn_id?: string; snippet: string };
 }
 export interface Turn {
@@ -17,6 +20,9 @@ export interface Turn {
   reason: string; memory_rev: number; memory_ids: string[]; excluded_memory_ids: string[]; created_at: string; updated_at: string;
   siblings?: string[]; branch_index?: number; stale?: boolean; memory_notice?: string; recovery?: string;
   memory_created?: { memory_id: string; text: string; scope_label: string; replaced?: string };
+  /** 4.89.0 (단위 06): 질문에 붙인 자료 · 답이 참조한 자료와 읽은 범위 · 실제 경로 · 복구 행동 · 진행 단계 */
+  assets?: TurnAsset[]; refs?: AssetRef[]; route_used?: RouteUsed; recovery_actions?: string[]; other_families?: string[];
+  stage?: string; stage_label?: string; excluded_assets?: string[];
 }
 export interface Memory {
   memory_id: string; scope: "room" | "all"; scope_label: string; room_id: string; room_title?: string; text: string;
@@ -60,8 +66,8 @@ export function conflictAction(detail: unknown): { kind: "busy" | "stale" | "reu
 }
 
 /** 답 상태의 한 줄 */
-export function statusLine(t: Pick<Turn, "status" | "reason" | "recovery">): string {
-  if (t.status === "pending") return "답을 준비하는 중입니다.";
+export function statusLine(t: Pick<Turn, "status" | "reason" | "recovery"> & Partial<Pick<Turn, "stage_label">>): string {
+  if (t.status === "pending") return (t as Pick<Turn, "stage_label">).stage_label || "답을 준비하는 중입니다.";
   if (t.status === "stopped") return t.reason === "room_deleted" ? "방을 지워 답을 멈췄습니다." : "멈춘 답입니다. 받은 곳까지 남겼습니다.";
   if (t.status === "interrupted") return "서버가 다시 켜져 답이 멈췄습니다. 질문은 남아 있습니다.";
   if (t.status === "error") return t.recovery || "AI 답변을 받지 못했습니다. 질문은 남아 있습니다.";

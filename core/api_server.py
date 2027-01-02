@@ -725,7 +725,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     app.state.tasks = tasks
     app.state.started_at = time.time()
     settings = engine.settings
-    # Platform 4.91.0 (5.0 단위 14, ADR 091): 멈춘 기능의 쓰기를 라우트 전에 돌려보낸다. 로그인 확인 안쪽에서 계정을 알고 판정한다
+    # Platform 4.91.0 (5.0 단위 14, ADR 095): 멈춘 기능의 쓰기를 라우트 전에 돌려보낸다. 로그인 확인 안쪽에서 계정을 알고 판정한다
     from .rollout import Paused
     from .rollout_routes import RolloutGate, paused_response
 
@@ -1134,7 +1134,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     request_gate = request_numbers.RequestGate(ops)
 
     def delegation_gate(request: Request, draft: Any = None) -> None:
-        """4.91.0 (ADR 091): 새 백그라운드 작업을 받기 전 운영 전환 스위치. 멈췄으면 Paused(423, 보낸 내용 돌려줌)."""
+        """4.91.0 (ADR 095): 새 백그라운드 작업을 받기 전 운영 전환 스위치. 멈췄으면 Paused(423, 보낸 내용 돌려줌)."""
         engine.rollout.gate("new_delegation", identity(ctx_of(request)) or "", draft)
 
     def accept_once(request: Request, kind: str, scope: str, request_id: str, content: Any,
@@ -1169,7 +1169,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         """대시보드 지시 공통 경로 (과제 지시 · Engine 3.0.0 코파일럿 작업 위임).
         4.79.0: request_id 가 있으면 새로 고침 · 연속 클릭 뒤에도 작업 한 건만 선다.
         4.80.0: origin = 일을 맡긴 자리(오른쪽 「내 작업」의 범위 카드가 보인다).
-        4.91.0: 「새 AI 작업 맡기기」가 멈췄으면 기록 · 감사 · 대화 줄을 남기기 전에 돌려준다(ADR 091)."""
+        4.91.0: 「새 AI 작업 맡기기」가 멈췄으면 기록 · 감사 · 대화 줄을 남기기 전에 돌려준다(ADR 095)."""
         delegation_gate(request, {"message": message})
         return accept_once(request, "job", project_id, request_id, {"message": message},
                            lambda: _start_web_command(request, project_id, message, project_name, label, audit_kind,
@@ -3090,7 +3090,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_me_rooms(app, engine, ctx_of=ctx_of, identity=identity, rate_limited=rate_limited)
     from .lead_routes import install as install_lead  # Platform 4.87.0: 팀장 전용 결정 · 지원 · 근거 화면 (5.0 단위 12, ADR 089)
     install_lead(app, engine, ctx_of=ctx_of, identity=identity, audit=audit)
-    from .rollout_routes import install as install_rollout  # Platform 4.91.0: 운영 전환 · 사용자 복구 · 측정 (5.0 단위 14, ADR 091)
+    from .rollout_routes import install as install_rollout  # Platform 4.91.0: 운영 전환 · 사용자 복구 · 측정 (5.0 단위 14, ADR 095)
     install_rollout(app, engine, ctx_of=ctx_of, identity=identity, need=need, audit=audit, rate_limited=rate_limited)
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
@@ -5274,7 +5274,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             project_id = ""
         u = proactive_user(ctx)
         if not engine.rollout.allowed("auto_intervention", u.email or ""):
-            # 4.91.0 (ADR 091, 30.3 ②): 자동 개입만 멈춘다. 직접 질문 · 요청 시 근거 보기는 그대로
+            # 4.91.0 (ADR 095, 30.3 ②): 자동 개입만 멈춘다. 직접 질문 · 요청 시 근거 보기는 그대로
             return {"greeting": "", "route": route or "home", "project_id": project_id, "tab": tab, "items": [],
                     "llm_polished": False, "confidence": 0.0, "teaser_line": "", "inferred_intent": "", "secondary_note": "",
                     "active_directives_count": 0, "state_hash": "", "paused": "auto_intervention",

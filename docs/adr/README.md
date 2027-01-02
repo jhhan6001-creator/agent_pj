@@ -90,4 +90,5 @@
 | [088 공개 자료 검색: 키 없는 논문 · 미국 FDA 자료원, 철회 논문 제외와 심사 전 논문의 등급 상한](088-keyless-public-sources.md) | 시험 적용 |
 | [089 팀장 전용 결정 · 지원 · 근거 화면: 개인방 없이 병목 원인과 지원 행동을 검토한다 (ADR 078 · 080 보완)](089-lead-desk-decision-support-evidence.md) | 시험 적용 |
 | [090 화면별 AX · 선택 문단 · 범위 고정, 역할 자동 전환과 선임 연구원(B) 읽기 전용 검토 (ADR 070 · 080 보완)](090-screen-ax-and-senior-review.md) | 시험 적용 |
-| [091 운영 전환 · 사용자 복구 · 측정: 기능별 세 상태 스위치, 중지 징후는 그 경로만, 이전 화면과 5.0 자료 보존 (ADR 079 · 081 · 083 · 087 보완)](091-rollout-recovery-and-measurement.md) | 시험 적용 |
+| [091 개인방 그림 · PDF · 표 입력과 모델 경로 선택: 읽은 범위와 실패 복구가 보인다 (ADR 011 · 078 · 083 보완)](091-personal-assets-and-model-route.md) | 시험 적용 |
+| [095 운영 전환 · 사용자 복구 · 측정: 기능별 세 상태 스위치, 중지 징후는 그 경로만, 이전 화면과 5.0 자료 보존 (ADR 079 · 081 · 083 · 087 보완)](095-rollout-recovery-and-measurement.md) | 시험 적용 |

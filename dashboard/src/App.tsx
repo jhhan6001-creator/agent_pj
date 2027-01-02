@@ -273,7 +273,7 @@ export default function App() {
   useEffect(() => { setBgJobs([]); clearExecs(); if (me?.active) void reloadMyJobs(); }, [me?.email, me?.active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useTeamNowFeed(route.page === "project" ? route.id : "", !!me?.active); // 4.29.0 지금 누가 접속해 무엇을 보는지
-  useRolloutFeed(me?.active ? me.email || "" : ""); // 4.91.0 운영 전환 상태 · 화면 세대 (ADR 091)
+  useRolloutFeed(me?.active ? me.email || "" : ""); // 4.91.0 운영 전환 상태 · 화면 세대 (ADR 095)
 
   const project = route.page === "project" ? projects.find((p) => p.project_id === route.id) : undefined;
   const open = (projectId: string) => go({ page: "project", id: projectId });
@@ -302,7 +302,7 @@ export default function App() {
       {route.page === "calendar" && <ScheduleCalendarPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "models" && <MyAiConnectionPage toast={toast} />}
-      {route.page === "rooms" && <MyRoomsPage roomId={route.id} go={(id) => go({ page: "rooms", id })} toast={toast} />}
+      {route.page === "rooms" && <MyRoomsPage roomId={route.id} go={(id) => go({ page: "rooms", id })} toast={toast} openModels={() => go({ page: "models" })} />}
       {route.page === "more" && <MorePage go={go} connected={connected} health={health} />}
       {route.page === "settings" && <MySettingsPage toast={toast} go={go} />}
       {route.page === "history" && <HistoryPage by={route.by} go={go} tick={tick} />}

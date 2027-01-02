@@ -1,4 +1,4 @@
-"""Platform 4.91.0: 운영 전환 · 사용자 복구 · 측정 (5.0 설계안 작업 단위 14, ADR 091).
+"""Platform 4.91.0: 운영 전환 · 사용자 복구 · 측정 (5.0 설계안 작업 단위 14, ADR 095).
 
 완료 조건: 이전 과제 열람, 새 대화 보존, 구 UI 복귀. 통합개발기준 단위 14 행: 중지 징후 재현 시 해당 경로만 꺼지고 읽기 유지.
 계정 · 과제 · 대화는 모두 합성이다. 모델은 모의 LLM 이다."""
@@ -16,6 +16,7 @@ from core.background_jobs import BackgroundJobs
 from core.rollout import SIGNALS, SWITCHES, Paused, RolloutStore
 
 from .conftest import make_engine
+from .personal_route import use_personal
 
 LEAD, KIM, LEE = "lead@example.com", "kim@example.com", "lee@example.com"
 P = "synth-p17"
@@ -49,8 +50,10 @@ def test_only_writes_of_that_feature_are_blocked_reads_and_exempt_paths_pass(sto
     assert store.blocked("DELETE", "/api/me/rooms/r_1", KIM) == "rooms"
     assert store.blocked("POST", "/api/me/room-memories", KIM) == "rooms"
     assert store.blocked("POST", "/api/me/rooms/keep", KIM) == "rooms"
+    store.set_state("assets", "off", by=LEAD, reason="합성")
+    assert store.blocked("POST", "/api/me/assets", KIM) == "assets" and store.blocked("GET", "/api/me/assets/a_1/file", KIM) is None
     for method, path in (("GET", "/api/me/rooms"), ("GET", "/api/me/rooms/r_1/export"),
-                         ("POST", "/api/me/rooms/r_1/read"), ("POST", "/api/me/rooms/r_1/turns/t_1/stop"),
+                         ("POST", "/api/me/rooms/r_1/read"), ("POST", "/api/me/rooms/r_1/turns/t_1/stop"), ("POST", "/api/me/rooms/preview"),
                          ("POST", "/api/projects/P1/command"), ("PUT", "/api/me/ui-prefs")):
         assert store.blocked(method, path, KIM) is None, (method, path)
 
@@ -117,6 +120,7 @@ def client(settings):
     engine.bb.get_project(P, "[합성] P17 저전력 구강기기")
     with TestClient(create_app(engine)) as c:
         c.engine = engine
+        use_personal(engine, c.app)  # 06 뒤 개인방 기본 경로는 내 연결이다. 합성 연결로 답을 받는다
         yield c
 
 

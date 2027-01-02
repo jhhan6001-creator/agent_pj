@@ -164,7 +164,7 @@ export default function GlobalCopilot({
   const [open, setOpen] = useState(false);
   // 4.80.0: 오른쪽 자리의 갈래(대화 · 내 작업)와 그 건수. 건수는 닫혀 있을 때도 접힌 단추 옆에 보인다
   const panelTab = usePanelTab();
-  // 4.91.0 (5.0 단위 14, ADR 091): 이전 화면이면 「내 작업」 갈래를 숨긴다(작업은 그대로 돌고 홈 작업함에서 본다)
+  // 4.91.0 (5.0 단위 14, ADR 095): 이전 화면이면 「내 작업」 갈래를 숨긴다(작업은 그대로 돌고 홈 작업함에서 본다)
   const rollout = useRollout();
   const tab = rollout.classic ? "chat" : panelTab;
   const myJobs = useBgJobs();
@@ -222,7 +222,7 @@ export default function GlobalCopilot({
   const { msgs, patch, draft: askText, setDraft: setAskText } = chat;
   const sending = chat.running.includes(scope);
   const scopeName = (s: string) => (s ? nameOf(s) : "전체 업무");
-  // 4.91.0 (5.0 단위 14, ADR 091 · v1.2 16.3): 이 대화를 개인방 하나로 보관. 같은 대화를 두 번 눌러도 방은 하나(요청 번호)
+  // 4.91.0 (5.0 단위 14, ADR 095 · v1.2 16.3): 이 대화를 개인방 하나로 보관. 같은 대화를 두 번 눌러도 방은 하나(요청 번호)
   const [keeping, setKeeping] = useState(false);
   const keepChat = async () => {
     const turns = msgs.filter((m) => m.text.trim() && !m.streaming).map((m) => ({ role: m.role, text: m.text }));
