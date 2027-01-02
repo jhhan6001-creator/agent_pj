@@ -401,8 +401,36 @@ export interface DesignBoxData { files: DesignFile[]; pairs: DesignPairBrief[]; 
   rules: Record<string, { board: string; rules: DesignRules; set_by: string; set_at: string }> }
 export interface DesignViewState { center?: [number, number]; zoom?: number; item_id?: string }
 // Platform 4.23.0: 펌웨어 검증 빌드
-export interface FwBinding { signal_id: string; pin: string; function: string; resource: string; active_level: "" | "high" | "low";
+export interface FwBinding { signal_id: string; pin: string; function: string; resource: string; active_level: "" | "high" | "low"; pull?: "up" | "down" | "none";
   voltage_v?: number | null; epistemic_state: "verified" | "unverified" }
+// Engine 4.20.0 · 핀표 · 조건표로 펌웨어 만들기 (FW-03, ADR 073)
+export type FwAction = "pulse" | "on" | "off" | "toggle";
+export type FwAfter = "" | "wait_release" | "repeat";
+export interface FwRule { id: string; input: string; output: string; action: FwAction; hold_ms: number; on_ms: number | null; after: FwAfter; note: string }
+export interface FwSpec { debounce_ms: number; rules: FwRule[] }
+export interface FwSpecProblem { code: string; rule: string; field: string; message: string }
+export interface FwSpecQuestion { rule: string; field: string; ask: string; choices: { value: string; label: string }[] }
+export interface FwSpecCheck { spec: FwSpec; problems: FwSpecProblem[]; questions: FwSpecQuestion[]; ready: boolean }
+export interface FwSpecDiff { first: boolean; changes: { rule: string; field: string; label: string; before: string; after: string }[]; recheck: string[]; text: string }
+export interface FwSpecRow { id: string; board: string; seq: number; spec: FwSpec; made_by: string; made_at: string }
+export interface FwMakeTest { id: string; rule: string; name: string; status: "passed" | "failed" | "skipped"; detail: string }
+export interface FwHexCheck { key: string; label: string; ok: boolean; detail: string }
+export interface FwMakeRun { id: string; board: string; spec_id: string; template_id: string; status: "running" | "done" | "incomplete";
+  steps: FwStep[]; started_by: string; started_at: string; finished_at: string;
+  result: null | { spec_seq?: number; modules?: Record<string, string>; bench: { status: string };
+    pins?: { ok: boolean; violations: Record<string, any>[]; unknown: Record<string, any>[] };
+    compose?: { startup: string; port: string }; tests?: { status: string; passed?: number; total?: number; skipped?: number; tests?: FwMakeTest[]; compile_error?: string };
+    target?: { status: string; code?: string; flash_bytes?: number; ram_bytes?: number; startup?: string; log_tail?: string };
+    hex?: { ok: boolean; checks: FwHexCheck[]; sha256: string; bytes?: number; pages?: number; segments?: { start: string; end: string; bytes: number }[];
+      erase?: { first?: string; last?: string }; vs_previous?: { changed_bytes?: number; changed_pages?: number } };
+    write?: { ok: boolean; why: string[] }; bundle?: { name: string } } }
+export interface FwMakeHome { board: string; mcu_part: string; spec: FwSpecRow | null; check: FwSpecCheck | null; diff: FwSpecDiff | null;
+  specs: { id: string; seq: number; made_by: string; made_at: string }[]; makes: FwMakeRun[];
+  templates: { id: string; revision: string; usable: boolean; startup: string; port: string; problems: string[]; uploaded_at: string }[];
+  signals: { signal_id: string; function: string; pin: string; active_level: string; verified: boolean }[];
+  actions: Record<FwAction, string>; afters: Record<string, string>; modules: Record<string, string>;
+  flash_board: { rev: string; keep: { start: string; end: string; label: string }[] } | null;
+  limits: { rules: number; hold_ms: number; on_ms: number; debounce_ms: number; repeat_min: number } }
 export interface FwBoard { board: string; mcu_part: string; bindings: FwBinding[]; pc_tests_allowed: boolean; pc_tests_by: string; set_by: string; set_at: string }
 export interface FwSource { id: string; board: string; revision: string; tree_sha: string; origin: "upload" | "change"; parent_id: string;
   original_name: string; uploaded_by: string; uploaded_at: string; file_count: number; c_files: number; has_tests: boolean; has_ewp: boolean;
@@ -1639,6 +1667,16 @@ export const api = {
     req<{ run: FwRun; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/fw/runs`, { source_id: sourceId }),
   fwRun: (projectId: string, runId: string) => req<FwRun>("GET", `/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}`),
   fwBundleUrl: (projectId: string, runId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}/bundle`,
+  // Engine 4.20.0: 핀표 · 조건표로 펌웨어 만들기
+  fwMakeHome: (projectId: string, board: string) => req<FwMakeHome>("GET", `/api/projects/${enc(projectId)}/fw/make?board=${enc(board)}`),
+  saveFwSpec: (projectId: string, board: string, spec: FwSpec) =>
+    req<{ spec: FwSpecRow; new: boolean; check: FwSpecCheck; diff: FwSpecDiff }>("PUT", `/api/projects/${enc(projectId)}/fw/make/spec`, { board, spec }),
+  startFwMake: (projectId: string, board: string, specId: string, templateId: string) =>
+    req<{ make: FwMakeRun; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/fw/make`, { board, spec_id: specId, template_id: templateId }),
+  fwMake: (projectId: string, makeId: string) => req<FwMakeRun>("GET", `/api/projects/${enc(projectId)}/fw/make/${enc(makeId)}`),
+  offerFwMake: (projectId: string, makeId: string) => req<{ id: string; duplicate: boolean }>("POST", `/api/projects/${enc(projectId)}/fw/make/${enc(makeId)}/offer`),
+  fwMakeHexUrl: (projectId: string, makeId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/make/${enc(makeId)}/hex`,
+  fwMakeBundleUrl: (projectId: string, makeId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/make/${enc(makeId)}/bundle`,
   // Engine 4.14.0: 과제 기준판 · 변경 영향
   baselineHome: (projectId: string) => load<BaselineHome>(`/api/projects/${enc(projectId)}/baselines`, "baselines", "loose", "kinds"),
   baseline: (projectId: string, id: string) => load<BaselineCard>(`/api/projects/${enc(projectId)}/baselines/${enc(id)}`, "baseline", "items", "impact"),

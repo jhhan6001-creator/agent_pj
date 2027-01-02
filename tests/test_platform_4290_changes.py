@@ -545,6 +545,7 @@ baseline_link_apply
 flash_switch flash_pc flash_board flash_hex flash_hex_decide flash_request flash_cancel flash_behavior flash_close flash_release
 flash_begin flash_stop flash_result
 lab_plan_open lab_plan_edit lab_plan_drop lab_plan_approve lab_run
+fw_make_spec fw_make_run fw_make_offer
 """.split()
 NOT_RECORDED = {
     "내 계정만의 설정 · 메일 · 연결 (남에게 보이지 않는 값)": """
