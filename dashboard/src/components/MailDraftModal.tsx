@@ -296,7 +296,7 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
           <label className="wide"><span className="label">본문</span>
             <textarea className="input min-h-[14rem] leading-relaxed" disabled={busy === "write"} value={bodyText} onChange={(e) => setBodyText(e.target.value)} /></label>
           {draft?.scope && (
-            <p className="wide text-t5 text-fg-secondary"><Word tone="warn" shape="warn">팀 한정</Word> {draft.scope.source} · {draft.scope.label}.
+            <p className="wide text-sm text-fg-secondary"><Word tone="warn" shape="warn">팀 한정</Word> {draft.scope.source} · {draft.scope.label}.
               {" "}보내기 전에 받는 사람이 이 범위 안인지 다시 확인합니다{draft.scope.private ? ". 비공개 과제라 참여한 팀원에게만 보낼 수 있습니다" : ""}.</p>
           )}
           {(attached.length > 0 || addable.length > 0) && (
