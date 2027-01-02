@@ -358,6 +358,7 @@ class IdeaStore:
                 raise HTTPException(409, "다른 팀원이 초안을 수정했습니다. 최신 버전을 확인하세요.")
             notes = [self._note(r) for r in conn.execute("SELECT * FROM idea_notes WHERE project_id=? ORDER BY id",
                                                           (project_id,))]
+            notes = [n for n in notes if not n.get("withdrawn_at")]  # 4.87.0(ADR 089): 제안자가 철회한 공유 사본은 초안에 넣지 않는다
             excluded = [{"note_id": n["id"], "name": f["name"], "stored": f["stored"]} for n in notes for f in unread_files(n)]
             cur = conn.execute("INSERT INTO idea_drafts(project_id, author_email, author_name, note_count, created_at, "
                                "feedback, base_id, note_ids, excluded_files) VALUES (?,?,?,?,?,?,?,?,?)",
@@ -383,7 +384,7 @@ def idea_markdown(title: str, notes: list[dict[str, Any]], draft: Optional[dict[
     if draft:
         lines += [f"## 최신 제안서 초안 v{draft.get('version', '')} ({draft.get('author_name') or draft.get('author_email')} · "
                   f"{PROVIDER_LABEL.get(draft.get('provider', ''), draft.get('provider', ''))})", "", draft.get("content_md", "").strip(), ""]
-    done = [n for n in notes if n.get("digest") or n.get("body")]
+    done = [n for n in notes if (n.get("digest") or n.get("body")) and not n.get("withdrawn_at")]  # 4.87.0: 철회한 사본 제외
     if done:
         lines += ["## 팀원 자유의견", ""]
         for n in done:

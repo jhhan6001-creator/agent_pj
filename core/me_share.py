@@ -555,9 +555,10 @@ class ShareStore:
             body = render_body(payload["title"], payload["fields"], payload["quotes"], payload["learn"], n_files=len(files),
                                snapshot_label=label)
             cur = conn.execute(
-                "INSERT INTO idea_notes(project_id, author_email, author_name, body, files_json, digest, status, created_at, digested_at, "
+                # 사람이 고르고 다듬은 사본이라 AI 정리가 없다(digest 빈 값, 상태 done). 초안 · 정리 파일은 본문을 그대로 읽는다
+            "INSERT INTO idea_notes(project_id, author_email, author_name, body, files_json, digest, status, created_at, digested_at, "
                 "snapshot_id, parent_note_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                (pid, author_email, author_name, body, json.dumps(files, ensure_ascii=False), body, "done", now, now, sid,
+                (pid, author_email, author_name, body, json.dumps(files, ensure_ascii=False), "", "done", now, now, sid,
                  payload.get("parent_note_id")))
             note_id = int(cur.lastrowid)
             NOTE.write(conn, note_id, None, NOTE.row(conn, note_id))
@@ -611,14 +612,13 @@ class ShareStore:
         if s["withdrawn_at"]:
             return {"ok": True, "repeated": True, "snapshot_label": f"S-{s['snapshot_id']}"}
         from .idea_room import NOTE
-        from .change_log import tracking
 
         now = self._now()
         with closing(connect(self._db)) as conn, conn:
             conn.execute("UPDATE share_snapshots SET status='withdrawn', withdrawn_at=? WHERE snapshot_id=?", (now, s["snapshot_id"]))
             if s["note_id"] is not None:
-                with tracking(conn, NOTE.at(s["note_id"], verb="철회")):
-                    conn.execute("UPDATE idea_notes SET withdrawn_at=? WHERE id=?", (now, s["note_id"]))
+                conn.execute("UPDATE idea_notes SET withdrawn_at=? WHERE id=?", (now, s["note_id"]))
+                NOTE.note(conn, s["note_id"], "철회", summary=f"제안자가 공유 사본 S-{s['snapshot_id']} 을 철회했습니다.")
         return {"ok": True, "snapshot_label": f"S-{s['snapshot_id']}", "project_id": s["project_id"], "withdrawn_at": now}
 
     def count_for_room(self, owner: str, room_id: str) -> int:

@@ -254,7 +254,13 @@ def test_withdraw_keeps_team_record_and_room_purge_keeps_snapshot(world):
     w = c.post(f"/api/me/handoffs/{s['handoff_id']}/withdraw", headers=KIM_H).json()
     assert w["ok"]
     n = next(n for n in c.get(f"/api/projects/{p1}/idea", headers=LEE_H).json()["notes"] if n.get("snapshot_id"))
-    assert n["withdrawn_at"]
+    assert n["withdrawn_at"] and n["digest"] == ""
+    with sqlite3.connect(engine.settings.db_path) as db:
+        verbs = [r[0] for r in db.execute("SELECT verb FROM change_log WHERE entity='idea_note' AND entity_id=?", (str(n["id"]),))]
+    assert "남김" in verbs and "철회" in verbs                      # 보내기 · 철회 모두 의견 이력에 남는다
+    from core.idea_room import DraftIn
+    _, notes, _ = c.app.state.idea_store.add_draft(p1, KIM, "김가상", DraftIn())
+    assert all(x["id"] != n["id"] for x in notes)                   # 철회한 사본은 제안서 초안에 넣지 않는다
     # 방 영구 삭제: 본인 전달 기록만 지우고 팀 사본은 남는다
     c.delete(f"/api/me/rooms/{world['rid']}", headers=KIM_H)
     c.delete(f"/api/me/rooms/{world['rid']}?purge=true", headers=KIM_H)
