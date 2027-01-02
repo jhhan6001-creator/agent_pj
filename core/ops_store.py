@@ -172,6 +172,11 @@ class OpsStore:
                     created_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '',
                     owner_email TEXT NOT NULL DEFAULT '', owner_set_by TEXT NOT NULL DEFAULT '',
                     owner_set_at TEXT NOT NULL DEFAULT '');
+                -- Platform 4.77.0 (ADR 078): 불변 계정 번호. 이메일이 바뀌어도 번호는 그대로이고,
+                -- 팀원을 지우면 번호를 은퇴시켜 같은 이메일을 새로 받은 사람에게 이어 주지 않는다.
+                CREATE TABLE IF NOT EXISTS account_ids(account_id TEXT PRIMARY KEY, email TEXT NOT NULL,
+                    created_at TEXT NOT NULL, retired_at TEXT NOT NULL DEFAULT '');
+                CREATE UNIQUE INDEX IF NOT EXISTS account_ids_live ON account_ids(email) WHERE retired_at='';
             """)
             # Platform 1.9.0: 일정 · 마일스톤의 담당자와 작성 · 수정 · 메모 작성자(추적용). 이전 행은 빈 값(미상)으로 둔다.
             have = {r[1] for r in self._conn.execute("PRAGMA table_info(milestones_and_meetings)")}
@@ -401,7 +406,46 @@ class OpsStore:
 
     def delete_user(self, email: str) -> bool:
         email = (email or "").strip().lower()
-        return self._exec("DELETE FROM users WHERE lower(email) = ?", (email,), USER.at(email)) > 0
+        gone = self._exec("DELETE FROM users WHERE lower(email) = ?", (email,), USER.at(email)) > 0
+        if gone:
+            self.retire_account(email)
+        return gone
+
+    # ================================================================ Platform 4.77.0 · 불변 계정 번호 (ADR 078)
+    def account_id(self, email: str, *, create: bool = True) -> str:
+        """이메일(또는 'local')의 현재 계정 번호. 처음 보는 계정이면 새 번호를 만든다. 이메일이 비면 빈 값."""
+        em = (email or "").strip().lower()
+        if not em:
+            return ""
+        row = self._one("SELECT account_id FROM account_ids WHERE email=? AND retired_at=''", (em,))
+        if row or not create:
+            return row["account_id"] if row else ""
+        with self._lock, self._conn:
+            self._conn.execute("INSERT OR IGNORE INTO account_ids(account_id, email, created_at) VALUES(?,?,?)",
+                               (f"acct_{uuid.uuid4().hex}", em, now_iso()))
+        row = self._one("SELECT account_id FROM account_ids WHERE email=? AND retired_at=''", (em,))
+        return row["account_id"] if row else ""
+
+    def retire_account(self, email: str) -> bool:
+        """퇴사 · 삭제: 번호를 은퇴시킨다. 같은 이메일이 다시 들어오면 새 번호를 받는다(개인 공간을 잇지 않는다)."""
+        em = (email or "").strip().lower()
+        with self._lock, self._conn:
+            cur = self._conn.execute("UPDATE account_ids SET retired_at=? WHERE email=? AND retired_at=''", (now_iso(), em))
+        return cur.rowcount > 0
+
+    def move_account_email(self, old: str, new: str) -> str:
+        """로그인 이메일 변경: 같은 번호를 새 이메일에 잇는다. 새 이메일에 이미 번호가 있으면 ValueError."""
+        o, n = (old or "").strip().lower(), (new or "").strip().lower()
+        if not o or not n or "@" not in n:
+            raise ValueError("이메일이 올바르지 않습니다.")
+        if o == n:
+            return self.account_id(o)
+        if self.account_id(n, create=False):
+            raise ValueError("새 이메일에 이미 다른 계정이 있습니다.")
+        acct = self.account_id(o)
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE account_ids SET email=? WHERE account_id=?", (n, acct))
+        return acct
 
     # ================================================================ 팀원 활동
     @retry_locked

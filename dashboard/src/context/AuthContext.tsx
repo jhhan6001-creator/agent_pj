@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, DEV_ROLE_KEY, type AuthMe, type Perm } from "../api/client";
 import AccountGate, { AccountWait } from "../components/AccountGate";
+import { applyAccount } from "../lib/accountScope";
 
 interface AuthValue {
   me: AuthMe | null;
@@ -23,10 +24,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<AuthMe | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // 4.77.0 (ADR 078): 계정이 바뀌어 첫 화면부터 다시 여는 중. 앞 사람의 화면을 한순간도 그리지 않는다
+  const [reopening, setReopening] = useState(false);
 
   const reload = useCallback(async () => {
     try {
       const m = await api.authMe();
+      if (applyAccount({ key: m.account_key || "", role: m.role, preview: m.preview })) {
+        setReopening(true);
+        return true;
+      }
       // 미리보기 헤더가 거부되면(외부 접속 등) 저장된 값을 지운다
       if (localStorage.getItem(DEV_ROLE_KEY) && !m.preview) localStorage.removeItem(DEV_ROLE_KEY);
       setMe(m);
@@ -59,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(timer);
   }, [me, reload]);
 
-  if (loading) return <AccountWait />;
+  if (loading || reopening) return <AccountWait />;
   if (me && !me.active) return <AccountGate me={me} reload={reload} />;
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
