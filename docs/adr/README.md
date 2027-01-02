@@ -82,4 +82,5 @@
 | [080 공통 과제 현황 조회: 웹 · Slack · AX 가 같은 사실을 읽는다 (ADR 078 보완)](080-project-status-one-query.md) | 시험 적용 |
 | [081 오른쪽 「내 작업」 패널과 축소 오피스: 어느 화면에서든 이어지는 작업 목록, 작업 중지와 범위 카드 (ADR 079 보완)](081-task-panel-and-mini-office.md) | 시험 적용 |
 | [082 Slack 조회 분기와 과제 이름 찾기: 현황 질문은 새 방을 만들지 않는다 (ADR 080 보완)](082-slack-lookup-branch.md) | 시험 적용 |
+| [083 나의 워크스페이스: 개인방 · 갈래 · 명시 기억 · 찾기 · 지우기 (ADR 078 · 079 보완)](083-personal-rooms-branches-memory.md) | 시험 적용 |
 | [088 공개 자료 검색: 키 없는 논문 · 미국 FDA 자료원, 철회 논문 제외와 심사 전 논문의 등급 상한](088-keyless-public-sources.md) | 시험 적용 |
