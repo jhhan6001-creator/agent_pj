@@ -42,7 +42,7 @@ export function greetingFor(hour: number): string {
 }
 
 export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, onProjects, onRead, toast }: {
-  /** 4.83.0: 데스크를 새로 받은 때(머리의 갱신 시각) */ onRead?: () => void;
+  /** 4.84.0: 데스크를 새로 받은 때(머리의 갱신 시각) */ onRead?: () => void;
   tick: number; mobile?: boolean; onOpen: (projectId: string) => void; onUrgent?: () => void;
   /** 4.19.0: 할 일이 없을 때 「참여 과제 보기」 (모바일은 과제 탭, 없으면 아래 과제 구역으로) */ onProjects?: () => void;
   toast: (t: string, tone?: Tone) => void;

@@ -213,7 +213,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
     setLost(why);
     if (got.some((r) => r.status === "fulfilled")) setUpdatedAt(new Date());
   }, [can, mobile]);
-  // 4.83.0 (ADR 083): 팀 자료는 팀 화면이나 옆 창이 열려 있을 때만 읽는다. 내 업무 데스크는 자기 자료를 따로 읽는다
+  // 4.84.0 (ADR 084): 팀 자료는 팀 화면이나 옆 창이 열려 있을 때만 읽는다. 내 업무 데스크는 자기 자료를 따로 읽는다
   const onDesk = homeTab === "desk" && (!mobile || mobileView === "today");
   const teamShown = !onDesk || !!inspect;
   useEffect(() => { if (teamShown) void load(); }, [load, tick, teamShown]);

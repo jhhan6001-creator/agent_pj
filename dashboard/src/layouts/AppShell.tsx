@@ -6,7 +6,7 @@ import SeoulClock from "../components/SeoulClock";
 // 4.29.0 내 계정과 접속 중인 사람은 로고 바로 아래(AccountCard). 하단: 글자 크기와 시계 · 버전
 // 4.30.0 과제 목록이 가장 길게 보이게: 명판 한 줄, 과제 이름이 자리를 다 쓰고(코드는 과제 머리와 도움말), 내 AI 상태는 메뉴 줄 하나로
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconCalendar, IconConnect, IconHistory, IconHome, IconLock, IconResearch, IconSettings, IconUrgent } from "../components/icons/AxIcons";
+import { IconCalendar, IconConnect, IconDigest, IconHistory, IconHome, IconLock, IconResearch, IconSettings, IconUrgent } from "../components/icons/AxIcons";
 import { BrandNameplate, OpticalDial } from "../components/fx";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
@@ -27,14 +27,16 @@ import { NavGroup, linkTo } from "../components/NavGroup";
 // 1.24.0: projects = 모바일 「과제」 탭 (데스크톱에서는 현황 홈으로 넘긴다)
 export type Route = { page: "home" } | { page: "projects" } | { page: "urgent" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
   | { page: "more" } | { page: "office" } | { page: "settings" } | { page: "project"; id: string }
-  /** 4.29.0 팀 전체 변경 이력. by: 한 사람만 (이메일 · 나는 "me" · AI 가 바꾼 것은 "ai") */ | { page: "history"; by?: string };
+  /** 4.29.0 팀 전체 변경 이력. by: 한 사람만 (이메일 · 나는 "me" · AI 가 바꾼 것은 "ai") */ | { page: "history"; by?: string }
+  /** 4.83.0 나의 워크스페이스(5.0 단위 05). id: 연 방 */ | { page: "rooms"; id?: string };
 
 export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}`
-  : r.page === "history" && r.by ? `history?by=${encodeURIComponent(r.by)}` : r.page);
+  : r.page === "history" && r.by ? `history?by=${encodeURIComponent(r.by)}` : r.page === "rooms" && r.id ? `rooms/${encodeURIComponent(r.id)}` : r.page);
 export const hashToRoute = (h: string): Route => {
   const v = h.replace(/^#/, "");
   if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2).split("?")[0]) };
   if (v.startsWith("research")) return { page: "research" };
+  if (v.startsWith("rooms")) return { page: "rooms", id: v.startsWith("rooms/") ? decodeURIComponent(v.slice(6).split("?")[0]) || undefined : undefined };
   if (v.split("?")[0] === "history") return { page: "history", by: new URLSearchParams(v.split("?")[1]).get("by") || undefined };
   const page = v.split("?")[0]; // 4.52.0: Slack 알림의 항목 링크는 뒤에 ?item= · ?task= 를 단다
   if (page === "projects" || page === "urgent" || page === "calendar" || page === "improve" || page === "models" || page === "more" || page === "office" || page === "settings") return { page };
@@ -164,6 +166,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     { r: { page: "improve" }, label: "지식·기준 관리", icon: OpticalDial, show: isLead, lock: true },
   ];
   const personal: Item[] = [
+    { r: { page: "rooms" }, label: "나의 워크스페이스", icon: IconDigest, show: true },
     { r: { page: "models" }, label: "내 AI 연결", icon: IconConnect, show: can("use_personal_llm") },
     { r: { page: "settings" }, label: "내 설정 · 메일", icon: IconSettings, show: true },
   ];

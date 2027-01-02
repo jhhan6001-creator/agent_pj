@@ -22,16 +22,17 @@ const ProjectWorkspace = lazy(() => import("./pages/ProjectWorkspace"));
 const ResearchDbPage = lazy(() => import("./pages/ResearchDbPage"));
 const PipelineImprovePage = lazy(() => import("./pages/PipelineImprovePage"));
 const MyAiConnectionPage = lazy(() => import("./pages/MyAiConnectionPage"));
+const MyRoomsPage = lazy(() => import("./pages/MyRoomsPage")); // 4.83.0 나의 워크스페이스 (5.0 단위 05)
 const ScheduleCalendarPage = lazy(() => import("./pages/ScheduleCalendarPage"));
 const UrgentTasksPage = lazy(() => import("./pages/UrgentTasksPage"));
 const LiveOfficePage = lazy(() => import("./pages/LiveOfficePage"));
 const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const HistoryPage = lazy(() => import("./pages/HistoryPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
-/** 4.83.0 (ADR 083): 메뉴에 손이 닿으면 받을 파일 */
+/** 4.84.0 (ADR 084): 메뉴에 손이 닿으면 받을 파일 */
 const FILES: Partial<Record<Route["page"], { preload: () => Promise<void> }>> = {
   project: ProjectWorkspace, calendar: ScheduleCalendarPage, urgent: UrgentTasksPage, research: ResearchDbPage, models: MyAiConnectionPage,
-  settings: MySettingsPage, history: HistoryPage, office: LiveOfficePage, improve: PipelineImprovePage,
+  settings: MySettingsPage, history: HistoryPage, office: LiveOfficePage, improve: PipelineImprovePage, rooms: MyRoomsPage,
 };
 import { Word, clean } from "./components/ui";
 import { StatusMark } from "./components/Glyphs";
@@ -120,7 +121,7 @@ export default function App() {
   }, []);
 
   const bump = useCallback(() => {
-    if (document.hidden) { missed.current = true; return; } // 4.83.0: 안 보는 탭은 다시 볼 때 한 번만 읽는다
+    if (document.hidden) { missed.current = true; return; } // 4.84.0: 안 보는 탭은 다시 볼 때 한 번만 읽는다
     window.clearTimeout(refreshTimer.current);
     refreshTimer.current = window.setTimeout(() => {
       setTick((t) => t + 1);
@@ -221,7 +222,7 @@ export default function App() {
   }, [loadProjects]);
   usePoll(refreshList, connected ? LIST_POLL_MS.live : LIST_POLL_MS.lost);
 
-  // 4.83.0 (ADR 083): 첫 목록이 뜬 뒤 자주 가는 화면부터 한가할 때 받아 둔다. 크고 드문 화면(기준 관리 · 라이브 오피스)은 손이 닿을 때만
+  // 4.84.0 (ADR 084): 첫 목록이 뜬 뒤 자주 가는 화면부터 한가할 때 받아 둔다. 크고 드문 화면(기준 관리 · 라이브 오피스)은 손이 닿을 때만
   useEffect(() => warmOnIntent((hash) => FILES[hashToRoute(hash).page]), []);
   useEffect(() => {
     if (!list.ready) return;
@@ -296,6 +297,7 @@ export default function App() {
       {route.page === "calendar" && <ScheduleCalendarPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "models" && <MyAiConnectionPage toast={toast} />}
+      {route.page === "rooms" && <MyRoomsPage roomId={route.id} go={(id) => go({ page: "rooms", id })} toast={toast} />}
       {route.page === "more" && <MorePage go={go} connected={connected} health={health} />}
       {route.page === "settings" && <MySettingsPage toast={toast} go={go} />}
       {route.page === "history" && <HistoryPage by={route.by} go={go} tick={tick} />}
