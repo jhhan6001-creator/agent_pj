@@ -764,7 +764,8 @@ export type Perm =
   | "propose_rules" | "report_bottlenecks" // v0.85
   | "edit_project_plans" // 3.1.0 과제 계획
   | "create_ideas" // 4.25.0 새 아이디어방 만들기 (팀원 포함)
-  | "manage_reference_vault"; // 코어 PR 2: 팀장 전용 사내 기준 자료실
+  | "manage_reference_vault" // 코어 PR 2: 팀장 전용 사내 기준 자료실
+  | "view_team_operations"; // 4.87.0: 팀 운영(팀장 전용 결정 · 지원 · 근거, 5.0 단위 12)
 
 // 코어 PR 2: 팀장 전용 사내 기준 자료실 (외부 AI 미전송)
 export interface VaultItem {
@@ -1208,7 +1209,7 @@ export interface CopilotTelemetryEvent {
 export interface WorkProfile {
   email: string; display_name: string; discipline: string; role: string;
   preferred_channel: string; work_rhythm: string;
-  strengths: string[]; bottleneck_patterns: string[]; action_weights: Record<string, number>;
+  strengths: string[]; bottleneck_patterns: string[]; /** 4.87.0 (C5): 팀장 · 관리자 응답에서 뺐다 */ action_weights?: Record<string, number>;
   lead_notes: string; profile_md: string; updated_at: string;
 }
 export interface MailAccount {
@@ -1548,7 +1549,8 @@ async function postPartFile<T>(url: string, file: File): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-async function req<T>(method: string, url: string, body?: unknown, requestId?: string): Promise<T> {
+/** 4.87.0: 기능별 API 파일(api/lead.ts)도 같은 요청 함수를 쓴다 */
+export async function req<T>(method: string, url: string, body?: unknown, requestId?: string): Promise<T> {
   let res: Response;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";

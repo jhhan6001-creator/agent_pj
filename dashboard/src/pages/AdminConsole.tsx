@@ -320,14 +320,13 @@ function UserForm({ from, isNew = false, roles, onSave, onRemove, onCancel }: {
 
 function ProfileRow({ p, onSave }: { p: WorkProfile; onSave: (note: string) => Promise<boolean> }) {
   const [note, setNote] = useState(p.lead_notes || "");
-  const weights = Object.entries(p.action_weights || {}).sort((a, b) => b[1] - a[1]);
+  // 4.87.0 (5.0 C5): 팀원별 「제안 반응」(제안 수락 성향)은 보이지 않는다. 서버도 보내지 않는다
   const facts = ([["주로 쓰는 곳", CHANNEL_LABEL[p.preferred_channel] ?? p.preferred_channel], ["일하는 방식", RHYTHM_LABEL[p.work_rhythm] ?? p.work_rhythm],
-    ["잘하는 일", p.strengths?.join(" · ")], ["반복된 병목", p.bottleneck_patterns?.join(" · ")],
-    ["제안 반응", weights.map(([k, v]) => `${suggestionName(k)} ${Number(v).toFixed(2)}`).join(" · ")]] as [string, string | undefined][]).filter(([, v]) => v);
+    ["잘하는 일", p.strengths?.join(" · ")], ["반복된 병목", p.bottleneck_patterns?.join(" · ")]] as [string, string | undefined][]).filter(([, v]) => v);
   return (
     <li className="profile">
       <p className="flex items-center gap-2"><PersonTag email={p.email} name={p.display_name || p.email} size={24} className="text-sm font-semibold text-fg-strong" /><span className="shrink-0">{DISCIPLINE_LABEL[p.discipline] ?? p.discipline} · {roleName(p.role)}</span></p>
-      <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={k === "제안 반응" ? "num" : undefined} title={k === "제안 반응" ? "1보다 크면 자주 실행하고 작으면 자주 넘긴 제안입니다" : undefined}>{v}</dd></div>)}</dl>
+      <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       <label className="block"><span className="label">코칭 메모 (AI의 다음 작업 제안과 브리핑에 반영)</span>
         <span className="flex items-end gap-2">
           <textarea rows={2} className="input flex-1 text-sm" placeholder="예: 회로 리뷰는 열해석 수치와 BOM 단가를 먼저 보여 줄 것" value={note} onChange={(e) => setNote(e.target.value)} />
