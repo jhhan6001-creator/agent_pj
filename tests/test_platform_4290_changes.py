@@ -533,7 +533,7 @@ update_milestone parts_library_upload project_kickoff brief_regenerate revise_pr
 create_project_collab_api command start_design design_upload design_units design_pair design_align design_comment design_review
 design_roles design_pin design_pin_check
 design_rules external_commit accept fw_board fw_run fw_upload fw_change gate_approve gate_revise add_golden new_draft add_note
-remove_note redigest upload_project_input_api delete_project_input_api put_lifecycle rename_project project_note
+remove_note redigest me_handoff_submit me_handoff_withdraw upload_project_input_api delete_project_input_api put_lifecycle rename_project project_note
 put_project_owner project_photo plan_update_header plan_preview_run plan_ai_revise plan_add_comment plan_resolve_comment
 plan_convert plan_draft plan_handoff plan_lock plan_add_stage plan_delete_stage plan_update_stage plan_move_stage
 plan_stage_progress set_project_pm_api revise_ppt_endpoint promote retry_run rerun slide_feedback put_track rag_delete add_rule
@@ -548,6 +548,7 @@ flash_begin flash_stop flash_result
 lab_plan_open lab_plan_edit lab_plan_drop lab_plan_approve lab_run
 fw_make_spec fw_make_run fw_make_offer
 part_case_add part_case_review
+proposal_new proposal_act
 """.split()
 NOT_RECORDED = {
     "내 계정만의 설정 · 메일 · 연결 (남에게 보이지 않는 값)": """
@@ -560,10 +561,11 @@ NOT_RECORDED = {
         generate_my_mail_draft update_my_mail_draft save_my_mail_draft_imap send_my_mail_draft save_my_mail_signature
         extract_my_mail_signature test_my_mail_account issue_token revoke_token my_next_action_feedback quick_ask put_prefs
         put_my_worker issue_worker_token upload_avatar delete_avatar put_notify_prefs""",
-    "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read my_job_seen",
+    "본인 읽음 표시 · 반응": "plan_read_comments plan_react_comment mark_change_read baseline_read my_job_seen me_proposal_read",
     "읽거나 미리 보기만 함": "toolchain_check parse_bottleneck parse_urgent_task_api promote_draft_generate plan_preview "
                             "parts_recommend design_view_make generate_thumb generate_personal_thumb baseline_link_preview lab_preview "
-                            "schedule_read schedule_find schedule_preview ecount_check parts_ledger_preview part_case_replay copilot_review",
+                            "schedule_read schedule_find schedule_preview ecount_check parts_ledger_preview part_case_replay copilot_review proposal_places "
+                            "planar_view planar_reapply",
     "내 PC 연결 프로그램끼리의 신호": """
         connect_report report_accounts claim disconnect pending decline download wait_for_job decide login_step ping report
         update_manifest update_file enqueue flash_pending flash_file flash_engine_file""",
@@ -592,9 +594,13 @@ NOT_RECORDED = {
                   "me_room_memory_patch", "me_room_memory_forget", "me_room_memory_forget_all"]),
     "개인방 자료 올리기 · 다시 올리기 · 치우기 · 보내기 전 미리보기 (본인만 보는 개인 자료, 팀 변경 이력에 남기지 않음 — ADR 091)":
         "me_asset_upload me_asset_table me_asset_retry me_asset_delete me_room_preview",
+    "팀에 제안 미리보기 (보내기 전 본인만 보는 사본 준비, 팀 변경 이력에 남기지 않음. 보내기 · 철회는 아이디어방 의견 이력에 남김 — ADR 092)":
+        "me_handoff_preview",
     "팀장 1:1 질문 · 상담 메모 (작성한 팀장만 보는 자료, 팀 변경 이력에 남기지 않음 — ADR 089)": "add_lead_note delete_lead_note",
     "팀장 지원 약속 · 근거 정정 (지원 · 정정 표에 요청자 · 받는 사람 · 답 · 판단 사유 · 시각을 남기고, 약속과 정정 판단은 감사 기록에도 남김 — ADR 089)":
         "add_lead_support close_lead_support answer_my_support request_my_correction decide_lead_correction",
+    "평면 검토 기록 · 재검사 · 결정 (기록 표에 만든 사람 · 시각 · 근거판 · 칸 값을 남기고 감사 기록에도 남김. 기준판은 바꾸지 않음 — ADR 094)":
+        "planar_record planar_recheck planar_decide",
     "구매 건 · ERP 대응표 · 이카운트 등록 (건 · 표마다 판 번호 · 고친 사람 · 시각, 등록은 작업 기록에 보낸 사람 · 결과를 남기고 감사 기록에도 남김)":
         "erp_map_put erp_item_link purchase_open purchase_edit purchase_table purchase_rows purchase_draft purchase_external "
         "ecount_sync ecount_purchase ecount_job_resolve",

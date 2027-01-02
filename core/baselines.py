@@ -43,12 +43,17 @@ KINDS: dict[str, dict[str, Any]] = {
         ("rating", "정격", "", "part", False), ("footprint", "풋프린트", "", "part", False),
         ("x_mm", "X 좌표", "mm", "place", True), ("y_mm", "Y 좌표", "mm", "place", True), ("rotation_deg", "회전", "°", "place", True),
         ("side", "부품면", "", "place", False), ("height_mm", "높이", "mm", "size", True),
+        # 4.92.0: 평면 검토(단위 13)가 읽는 외형 폭. 좌표와 같은 보드 좌표계의 값
+        ("size_x_mm", "외형 X 폭", "mm", "size", True), ("size_y_mm", "외형 Y 폭", "mm", "size", True),
         ("unit_price", "단가", "원", "price", True), ("supplier", "공급처", "", "price", False),
         # 4.15.0: 미실장과 핀 연결(「1 GND · 2 LED_EN」). 핀 순서나 연결이 바뀌면 「핀 · 극성」 변경이다
         ("dnp", "미실장", "", "part", False), ("nets", "핀 연결", "", "signal", False))},
     "board": {"label": "기판 · 회로 파일", "file": ("signal", "part", "place", "size"), "fields": ()},
     "mech": {"label": "기구 파일", "file": ("place", "size"), "fields": (
-        ("dimension", "주요 치수", "", "size", False), ("max_height_mm", "부품 높이 한도", "mm", "size", True))},
+        ("dimension", "주요 치수", "", "size", False), ("max_height_mm", "부품 높이 한도", "mm", "size", True),
+        # 4.92.0: 개구 · 기구 특징의 중심과 폭(보드 좌표계). 평면 검토(단위 13)가 부품 좌표와 같은 축에서 견준다
+        ("x_mm", "중심 X 좌표", "mm", "place", True), ("y_mm", "중심 Y 좌표", "mm", "place", True),
+        ("size_x_mm", "X 폭", "mm", "size", True), ("size_y_mm", "Y 폭", "mm", "size", True))},
     "firmware": {"label": "펌웨어", "file": ("code",), "fields": ()},
     "test": {"label": "시험", "file": ("result",), "fields": (("criteria", "합격 기준", "", "result", False),)},
     "doc": {"label": "도면 · 조립 문서", "file": ("content",), "fields": ()},
@@ -447,8 +452,8 @@ class BaselineStore:
 
     @staticmethod
     def _log(conn: Any, b: Mapping[str, Any], verb: str, *, title: str = "", summary: str = "", action: str = "update",
-             changes: Iterable[Mapping[str, Any]] = (), secret: bool = False) -> None:
-        change_log.write(conn, entity="baseline", area="info", label="과제 기준", project_id=b["project_id"], entity_id=b["id"],
+             changes: Iterable[Mapping[str, Any]] = (), secret: bool = False) -> int:
+        return change_log.write(conn, entity="baseline", area="info", label="과제 기준", project_id=b["project_id"], entity_id=b["id"],
                          title=title or f"{b['board']} {b['board_rev']} {step_name(b)}", action=action, verb=verb, summary=summary,
                          changes=changes, need="view_lead_only_artifacts" if secret else "view_artifacts")
 
@@ -564,9 +569,10 @@ class BaselineStore:
                 rows = [{"label": label, "before": "", "after": new["fields"][k], "unit": unit}
                         for k, (label, unit, _a, _n) in field_specs(kind).items() if k in new["fields"]]
                 rows += [{"label": "파일", "before": "", "after": new["source"]["label"], "unit": ""}] if new["source"] else []
-            self._log(conn, b, "기준 항목 수정" if old else "기준 항목 추가", title=title, secret=secret or bool(old and old["source"].get("secret")),
-                      changes=[change_log.change(r["label"], *(value_text(r, s) if r[s] else "" for s in ("before", "after"))) for r in rows])
-        return self.get(project_id, baseline_id) or {}
+            cid = self._log(conn, b, "기준 항목 수정" if old else "기준 항목 추가", title=title, secret=secret or bool(old and old["source"].get("secret")),
+                            changes=[change_log.change(r["label"], *(value_text(r, s) if r[s] else "" for s in ("before", "after"))) for r in rows])
+        # Platform 4.91.0 (ADR 093): 이 저장이 남긴 변경 번호. 제안의 「반영」은 이 번호가 있어야 된다
+        return {**(self.get(project_id, baseline_id) or {}), "change_id": cid}
 
     @retry_locked
     def put_many(self, project_id: str, baseline_id: str, add: list[Mapping[str, Any]], remove: list[str], who: str, *,

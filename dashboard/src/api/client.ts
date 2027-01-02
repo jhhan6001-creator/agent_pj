@@ -203,6 +203,8 @@ export interface IdeaNote {
   id: number; project_id: string; author_email: string; author_name: string; body: string; files: IdeaFile[];
   digest: string; provider: string; status: "waiting" | "running" | "done" | "error"; error: string;
   created_at: string; digested_at: string; mine: boolean;
+  /** 4.90.0 (단위 07): 개인방에서 보낸 공유 사본(S-n) · 붙인 의견 · 제안자가 철회한 시각 */
+  snapshot_id?: number | null; parent_note_id?: number | null; withdrawn_at?: string;
 }
 export interface IdeaDraft {
   feedback: string; base_id: number | null; note_ids: number[];

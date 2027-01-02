@@ -1,10 +1,10 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.94.0 · Engine 4.30.0 · 주간보고 · 캘린더 · 협조 요청의 결과 연결 · Claude Code · b960606(#178) 위 · claude/platform-15-weekly-links
+## Platform 4.94.0 · Engine 4.31.0 · 주간보고 · 캘린더 · 협조 요청의 결과 연결 · Claude Code · 936e3be(#182) 위 · claude/platform-15-weekly-links
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 15(15.1 · 15.2 · 18.1), 통합개발기준 4장 15행(개선안 6.3) · S07 · S17(보고 행) · C1. [ADR 096](adr/096-weekly-report-links.md).
-P1 첫 단위다. 번호는 병합 대기 중인 07(4.90.0 · ADR 092) · 08 · 13 · 14(4.91.0 · ADR 095) 뒤를 가정해 미리 매겼다. 병합 때 main 의 다음 번호로 다시 맞추고 dist 를 다시 빌드한다.
-08(#179, 제안 표)이 아직 main 에 없어 제안 근거는 표가 있을 때만 읽는다. 시험은 08 이 있으면 그 표를, 없으면 읽는 칸만 만들어 쓴다.
+P1 첫 단위다. main 936e3be(#182, 4.92.0 · Engine 4.30.0 · ADR 094)를 합쳤다. 병합 대기 중인 14(ADR 095)를 앞에 두어 Platform 4.94.0 · Engine 4.31.0 · ADR 096 으로 매겼다. 14 가 먼저 병합되면 main 을 다시 합치고 dist 를 다시 빌드한다.
+08(#179)이 main 에 들어와 제안 시험은 실제 `ProposalStore` 표로 돈다.
 새 모듈 `core/weekly_links.py`(제안 · 협조 · 일정 근거, 줄 분류, 점검 · 옮기기, 시범 지표). 고친 곳: `weekly_evidence.py`(`contribution` · `support`), `weekly_writer.py`(지시 두 줄),
 `weekly_flow.py`(초안 화면의 지원 요청 · 처음 본 시각, 제출 때 지표), `engine.py`(한 줄), `api_server.py`(주소 둘 · 응답 칸 둘), `morning_desk.py`(칩), `copilot_surfaces.py`(주석),
 화면 `components/WeeklyDraftCard.tsx`, `api/client.ts`.
@@ -20,6 +20,61 @@ P1 첫 단위다. 번호는 병합 대기 중인 07(4.90.0 · ADR 092) · 08 · 
 실제 브라우저 화면(PC · 휴대폰, 이 환경에 브라우저 확인 없음), Slack 창의 점검(웹만 붙였다), 운영 서버.
 범위 밖: Slack 모달의 「이대로 진행해도 돼?」, 양식의 지원 요청 칸, 메일 발송 결과 연결(단위 19), 개인 이력 학습(단위 24).
 다음 행동: 배포 뒤 목요일에 가상 과제 하나로 초안 카드의 「이대로 진행해도 돼?」를 눌러 답 · 변경 전후가 보이는지, 옮긴 뒤 제출하고 금요일 취합에 그 문장만 들어가는지, 취합 화면의 시범 합계를 본다.
+## Platform 4.92.0 · Engine 4.30.0 · P17 비교와 평면 검토 한 건 연결 · Claude Code · f88919c(#179) 위 · claude/platform-13-p17-planar
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 13(14.1 ④–⑥ · 14.2 · 14.3 · 24.1, 통합개발기준 4장 13행 S05 · S09 · S10 · S18). [ADR 094](adr/094-p17-compare-planar-review.md).
+단위 10(#177) 브랜치 위에서 만들고 06 · 07 · 08 병합 뒤 main(f88919c) 으로 옮겼다. 다음은 14(#181)다.
+번호는 main(4.91.0 · Engine 4.29.0 · ADR 093) 다음인 Platform 4.92.0 · Engine 4.30.0 · ADR 094 다.
+새 모듈 `core/planar_review.py`(계산 · 기록 · 재검사 · 결정 · 코파일럿 글) · `core/planar_routes.py`(주소 `/api/projects/{id}/planar/...`), 화면 `components/baseline/PlanarReview.tsx` · `api/planar.ts` · `styles/planar.css`.
+바꾼 공유 파일: `core/baselines.py`(선택 칸 여섯), `core/api_server.py`, `core/copilot_target.py` · `core/copilot_surfaces.py`(선택 종류 `planar`), `core/senior_review.py`(S18), `core/ax_eval/subjects.py`,
+`components/BaselinePanel.tsx`, `pages/ProjectWorkspace.tsx`(`?planar=`), `main.tsx`.
+
+자동: `tests/test_platform_4920_planar_review.py` 9건(14.3 수치와 고정 자료 일치 · 정렬안 +0.40 · 공차/출처/좌표 확인 없으면 명목까지 · 경계 미판정 · 읽은 칸만 재검사(단가 · 다른 축 유지, 파일 교체 확인 필요, 삭제 노출 중지) ·
+지난 결정 승계 0 · 차이 행 → 검토 위치 → 기록 → 동료 수정 → 다시 확인 → 재검사 2회와 거둠 문구 · 같은 요청 번호 한 번 · 결정 기록과 다른 폭 재계산 · 권한 · 비공개 과제 · 팀장 전용 가림 ·
+코파일럿 선택 재조회와 선임 검토 계산 · 평가 세트 S18 통과), 기존 `test_engine_4280_ax_eval` · `test_platform_4880_screen_ax`.
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다(watchdog 이 필요한 시험은 이 환경에서 모으지 못해 CI 에 맡김).
+
+미검증: 실제 브라우저 화면(이 환경에 Chromium 이 없다), 실제 보드 · 하우징 자료의 좌표 · 폭, 두 사람이 동시에 재검사하는 흐름(한 번만 잇는 조건은 단위 시험만), 운영 서버.
+범위 밖: 정렬안을 기준판에 반영(단위 08 의 제안으로), 설계함 DXF 에서 중심 · 폭 자동 제안, 회전 · 곡선 개구 · Z · 벽 두께(단위 17), Slack · 주간보고 상태 문구(14.1 ⑧).
+다음 행동: 배포 뒤 합성 과제에서 승인판 → 작업안(J2 X +1.20)을 만들어 「평면 검토」 → 기록 → H02 중심을 고친 뒤 행에 「다시 확인」이 뜨는지, 재검사에서 정렬안이 +0.40 인지 본다.
+## Platform 4.91.0 · 기존 과제의 반영 위치 · 승인 · 결과 회신 · Claude Code · ce11fbb(#180) 위 · claude/platform-08-proposals
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 08(5.1 · 5.3 · 5.5 · 13.1 · 13.2 · 13.4 · 17장, 통합개발기준 2.2 9단계 · 2.7 · S06). [ADR 093](adr/093-proposals-apply-and-return.md).
+새 모듈 `core/proposals.py`(제안 · 반영 위치 · 상태 전환 · 반영 직전 재확인 · 변경 번호 · 회신함 · 학습 신호), `core/proposal_routes.py`(주소),
+화면 `components/ProposalPanel.tsx`(과제 「검토할 제안」 탭) · `components/RoomProposals.tsx`(개인방 「보낸 제안의 결과」) · `api/proposals.ts` · `lib/proposals.ts` · `styles/proposals.css`.
+공유 파일은 작게 바꿨다: `core/baselines.py`(`put_item` 이 변경 번호를 돌려줌), `core/api_server.py`(설치 세 줄), `ProjectWorkspace.tsx`(탭 한 줄), `MyRoomsPage.tsx`(카드 한 줄), `main.tsx`(스타일 한 줄).
+
+07(#180) 위에 얹었다: `core/me_share.py` 의 `DEST_KINDS` 에 project, `_commit_project`(공유 사본 · `ProposalStore.receive_in` · 전달 기록 한 거래), `origin_of`, 보낸 사본 목록의 PRP 상태, 과제 제안 철회.
+`core/me_share_routes.py` build() 의 과제 분기(반영 위치 · 바꿀 칸은 서버가 다시 읽음, 미리보기에 반영 위치 후보 · 비슷한 열린 제안), `ShareSheet.tsx` 받는 곳 「진행 과제」.
+
+자동: `tests/test_platform_4910_proposals.py` 24건(거래 안 접수 포함) · `tests/test_platform_4910_share_to_project.py` 3건(개인방 → 과제 제안 → 반영 → 검증 → 원래 방 인용 문장, 방에서 철회, 받는 곳 단계 · 대상 확인),(같은 요청 번호 · 다른 내용 거절 · 이전 값은 서버가 읽음 · 반영 위치 정확 일치 · 두 보드면 보드부터 · 문장만 비슷하면 고르지 않음 · 최대 3 ·
+다른 과제 제외 · 한 건 완주와 원래 방 회신(접수 · 결정 · 생성 · 사용 · 검증, 인용 문장에 변경 번호 · 판 · 바뀐 값) · 반영 직전 재확인과 세 값 · 다른 칸 변경은 통과 · 승인판 쓰기 없음 ·
+이미 같은 값 · 변경 번호 붙이기의 여섯 거절과 재사용 거절 · 늦은 단추 · 보완 사본 보존 · 보류 · 반려 사유 · 철회 · 일부 채택 · 합치기와 기여자 회신 · 정정 · 권한 잃은 제안자 · 학습 신호 본문 없음 ·
+변경 이력 · 주소 흐름(팀 화면에 방 · 계정 번호 없음, 팀원 채택 403, 검토자에게 회신함 없음) · 비공개 과제), 기존 `tests/test_engine_4140_baselines.py`,
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 브라우저 화면(이 작업 환경에 Chromium 이 없다), 두 사람이 같은 제안을 동시에 누르는 화면, 실제 팀원 문장에서의 반영 위치 적중, 운영 서버.
+범위 밖: 기존 제안에 근거 추가(과제 목적지의 「붙이기」), 의미 유사도 보조(5.3 ⑤), 기획 본문 · 주간보고 문단의 바로 반영(지금은 변경 번호 붙이기), Slack 에서의 제안 결정(16).
+다음 행동: 배포 뒤 합성 과제(진행 단계)에서 개인방 답 한 건을 「팀에 제안 → 진행 과제」로 보내고, 접수 → 채택 → 반영 → 검증까지 눌러
+개인방에 인용 문장이 오는지 본다.
+
+## Platform 4.90.0 · 팀에 제안: 공유 사본 · 아이디어방 · 간단한 중복 대조 · Claude Code · 06(#178, 1b7eaeb) + main(e5e3cb0, #177) 위 · claude/platform-07-share-snapshot
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 07(5.1 · 5.2 · 5.3 · 5.5 · 12.1 · 13.1 · 13.2, 통합개발기준 4장 07 행). [ADR 092](adr/092-share-snapshot-idea-room.md).
+가번호: 병합 순서 #177(10) · #178(06, Platform 4.89.0 · ADR 091) 다음 번호다. 06 이 먼저 병합돼야 하고, 순서가 바뀌거나 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
+새 모듈 `core/me_share.py`(문장 대조 · 그림 영역 사본 · 보내기 전 검사 · 중복 대조 · 저장소), `core/me_share_routes.py`(주소), `core/api_server.py` 설치 한 줄.
+표: `share_snapshots`(팀 사본, 개인방 번호 없음) · `me_handoffs`(본인 전달 기록) · `me_handoff_previews`, 아이디어방 `idea_notes` 에 `snapshot_id` · `parent_note_id` · `withdrawn_at` 열.
+화면: `components/ShareSheet.tsx`, `lib/share.ts`, `api/rooms.ts`(`meShare`), `MyRoomsPage.tsx`(답 아래 「팀에 제안」 · 사본 번호 · 철회 · 삭제 확인 건수), `IdeaRoomPanel.tsx`(S-n 표시 · 붙임 · 철회), `rooms.css`, `api/client.ts`(IdeaNote 열 3개).
+단위 08 이 이어 쓸 자리는 ADR 092 「08 이 이어 쓸 자리」.
+
+자동: `tests/test_platform_4900_share_snapshot.py`(발화에 없는 문장 거절 · 문장 나누기 · 비밀값 · 사적 링크 · 다른 과제 이름 · 연락처 · 네 줄의 수치 · 성향 ·
+중복 후보는 같이 쓴 낱말 · 그림 영역만 남고 가린 곳 칠함 · API: 표시한 영역 · 고른 문장만 동료 아이디어방에 도달, 고르지 않은 문장 · 기억 · 개인방 번호 없음, 확인 번호 · 한 번 접수 ·
+남의 방 · 남의 사본 404 · 강조 문구 막기와 연락처 허용 · 새 미리보기가 이전 확인을 만료 · 비슷한 의견에 붙이기 · 철회와 방 삭제 뒤 팀 사본 유지 · 정식 과제로는 안 보냄),
+고친 `test_platform_4290_changes.py`(보내기 · 철회는 의견 이력, 미리보기는 본인만). `npm run build`, `lint:design`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 브라우저에서 그림 영역 끌기 · 가릴 곳 칠하기(이 환경에 Chromium 없음), 휴대폰 아래 시트의 끌기, 실제 계정 두 명 사이의 도달, 운영 서버.
+하지 않은 것: 새 아이디어방 개설(권한 있는 사람의 새 아이디어), 원본 그림 선택 전송, 모델로 다섯 칸 초안 쓰기, 정식 과제 검토 요청(08).
+다음 행동: 06 병합 뒤 이 PR 을 다시 맞추고, 배포 뒤 두 계정으로 개인방 답 한 건을 「팀에 제안」 → 동료 계정의 아이디어방에서 표시한 영역 · 고른 문장만 보이는지 본다.
 
 ## Platform 4.89.0 · 개인방 그림 · PDF · 표 입력과 모델 경로 선택 · Claude Code · e5e3cb0(#177) 위 · claude/platform-06-personal-attachments
 

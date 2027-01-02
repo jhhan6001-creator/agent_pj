@@ -2,6 +2,8 @@
 import { checkSession, onFetchFailure } from "../lib/apiClient";
 import { noteRequestJob, requestIdFor } from "../lib/requestNumber";
 import type { AiRoutes, Asset } from "../lib/assets";
+import type { ProposalTarget } from "./proposals";
+import type { Handoff, LearnFields, ShareFields, ShareImage, SharePreview, ShareResult } from "../lib/share";
 import type { Memory, MemoryMode, Room, RoomKind, RoomView, Turn } from "../lib/rooms";
 import { API_BASE_URL, ApiError, SESSION_EXPIRED, devRole } from "./client";
 
@@ -92,4 +94,18 @@ export const meAssets = {
   remove: (id: string) => call<{ deleted: string }>("DELETE", `/api/me/assets/${enc(id)}`),
   fileUrl: (id: string, display = false) => `${API_BASE_URL}/api/me/assets/${enc(id)}/file${display ? "?display=1" : ""}`,
   routes: () => call<AiRoutes>("GET", "/api/me/ai-routes"),
+};
+
+/** 4.90.0 팀에 제안 · 공유 사본 (5.0 단위 07, ADR 092). 미리보기가 받는 화면을 고정하고, 보내기는 그 확인 번호로 한 번만 접수한다 */
+export const meShare = {
+  preview: (body: {
+    room_id: string; turn_id: string; project_id: string; title: string; quotes: string[]; fields: ShareFields; images: ShareImage[];
+    mode: "new" | "attach"; note_id?: number | null; learn?: LearnFields; team_learning?: boolean; allow_contacts?: boolean;
+    dest_kind?: "idea" | "project"; target?: ProposalTarget; changes?: { field: string; after: string }[];
+  }) => call<SharePreview>("POST", "/api/me/handoffs/preview", body),
+  /** 같은 미리보기는 몇 번 눌러도 한 건(서버가 처음 결과를 돌려준다) */
+  submit: (previewId: string, confirm: string) =>
+    call<ShareResult>("POST", `/api/me/handoffs/${enc(previewId)}/submit`, { confirm }, `share-${previewId}`),
+  list: (roomId = "") => call<{ handoffs: Handoff[]; count: number }>("GET", `/api/me/handoffs${roomId ? `?room_id=${enc(roomId)}` : ""}`),
+  withdraw: (handoffId: string) => call<{ ok: boolean; snapshot_label: string }>("POST", `/api/me/handoffs/${enc(handoffId)}/withdraw`),
 };
