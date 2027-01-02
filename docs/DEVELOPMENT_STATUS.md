@@ -1,5 +1,21 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.87.0 · 팀장 전용 결정 · 지원 · 근거 화면 · Claude Code · 8c6de6d(#175) 위 · claude/5.0-12-lead-desk
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 12(9장 · 12.1 · 18.1 「지원 · 근거 확인과 본인 정정, 직원 자동 점수 없음」), 통합개발기준 C5. [ADR 089](adr/089-lead-desk-decision-support-evidence.md).
+3차 병렬(06 · 10 · 12 · 23). 번호는 main(#175, Platform 4.86.0 · Engine 4.28.0 · ADR 087, ADR 088 은 #168) 다음이다. 뒤에 병합하는 쪽이 번호를 다시 맞추고 dist 를 다시 빌드한다.
+새 모듈 `core/lead_desk.py`(여는 조건 · 요약 · 팀원 근거 · 지원 약속 · 1:1 메모 · 정정 저장), `core/lead_routes.py`(주소), 화면 `pages/LeadDeskPage.tsx` · `components/MyLeadEvidenceCard.tsx` · `api/lead.ts`.
+공유 파일은 작게 바꿨다: `api_server.py`(설치 두 줄 · 업무 성향 응답 세 곳), `rbac.py`(권한 한 줄), `work_profiles.py`(`lead_view` · .md 가중치 줄 제거), `plan_architect.py`(읽기 함수 하나),
+`api/client.ts`(`req` 내보내기 · 권한 이름), `AppShell.tsx` · `App.tsx` · `MorePage.tsx` · `MySettingsPage.tsx` 한두 줄, `AdminConsole.tsx`(「제안 반응」 줄 삭제), 변경 이력 시험 목록 두 묶음.
+
+자동: `tests/test_platform_4870_lead_desk.py`(여는 조건: 관리자 권한만 · 권한 없는 팀장 · 미리보기 · 비활성 거절 · 역할 회수 즉시 403, 요약 섹션 순서 · 볼 수 없는 과제 미포함 · 공통 원인 묶음 ·
+막힌 단계 · 자료 불충분 · 주간보고 N/M, 팀원 카드에 점수 · 순위 · 활동 문장 · 수락 성향 없음과 이름 순 · 숨은 기여 · 자료 부족 표시, 정정 요청 한 건 · 사유 없는 판단 거절 · 반영 뒤 요약 제외와 근거판 보존,
+지원 약속 한 건 · 미응답 유지 · 받는 사람에게 팀장 정보 없음 · 조율 제안 → 내 결정 → 새 기한, 1:1 메모 작성자만, C5 관리 콘솔 응답의 가중치 제거),
+기존 `tests/test_platform_4290_changes.py`, `npx tsc --noEmit`, `npm run build`. 이 작업 환경에는 worker 의존성(watchdog 등)이 없어 그 모듈을 읽는 시험 22개 파일은 모으지 못했다. 전체 결과는 CI 를 따른다.
+
+미검증: 실제 팀 자료(실제 과제 · 병목 · 협조 요청)에서 섹션과 건수가 맞는지, 실제 브라우저 화면(PC · 휴대폰), 운영 서버.
+범위 밖: 팀장 AX 대화(「이번 주 내가 결정할 일을 영향 순으로」, 단위 10 이후), 세 안 비교(일정 유지 · 검토자 분산 · 범위 조정), 협조 요청 자동 발송, 후임 인계, 여러 팀 소속.
+다음 행동: 배포 뒤 팀장 계정으로 「팀 운영」을 열어 실제 과제의 먼저 풀 일과 건수를 보고, 팀원 계정 내 설정에서 근거 하나를 정정 요청해 팀장 판단이 다음 요약에 반영되는지 본다.
 ## Engine 4.28.0 · AX 평가 세트와 비교 기록 · Claude Code · 492340a(#172) 위 · claude/engine-23-ax-eval
 
 RD-AX 5.0 보조 단위 23(통합개발기준 4.1 · 2.8 · 2.9, 통합설계안 v1.2 17.2 · 26.3 · 30.1 · 30.2). [ADR 087](adr/087-ax-eval-set.md). 3차(06 · 10 · 12 · 23) 병렬이며 엔진 전용이다.

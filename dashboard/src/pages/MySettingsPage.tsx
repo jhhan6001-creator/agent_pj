@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { SegChoice } from "../components/SegTabs";
 import { SubNav } from "../components/SubNav";
+import MyLeadEvidenceCard from "../components/MyLeadEvidenceCard";
 import { Card, PageHeader } from "../components/ui";
 import MailPersonalSettings from "../components/MailPersonalSettings";
 import MemorySettings from "../components/MemorySettings";
@@ -59,6 +60,10 @@ export default function MySettingsPage({ toast, go }: { toast: Toast; go: (r: Ro
         </section>
         <section id="settings-mail" aria-label="회사 메일" className="scroll-mt-20">
           <MailPersonalSettings toast={toast} />
+        </section>
+        {/* 4.87.0 (5.0 단위 12): 팀장 화면에 나에게 연결된 공식 근거 · 정정 요청 · 받은 지원 */}
+        <section id="settings-evidence" aria-label="팀장 화면에 보이는 내 근거" className="scroll-mt-20">
+          <MyLeadEvidenceCard toast={toast} />
         </section>
         <section id="settings-view" aria-label="화면" className="scroll-mt-20">
           <Card title="화면">

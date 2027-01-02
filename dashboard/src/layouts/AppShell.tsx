@@ -6,7 +6,8 @@ import SeoulClock from "../components/SeoulClock";
 // 4.29.0 내 계정과 접속 중인 사람은 로고 바로 아래(AccountCard). 하단: 글자 크기와 시계 · 버전
 // 4.30.0 과제 목록이 가장 길게 보이게: 명판 한 줄, 과제 이름이 자리를 다 쓰고(코드는 과제 머리와 도움말), 내 AI 상태는 메뉴 줄 하나로
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconCalendar, IconConnect, IconDigest, IconHistory, IconHome, IconLock, IconResearch, IconSettings, IconUrgent } from "../components/icons/AxIcons";
+import { IconCalendar, IconConnect, IconDigest, IconHistory, IconHome, IconLock, IconResearch, IconSettings, IconTeam, IconUrgent } from "../components/icons/AxIcons";
+import { canLeadDesk } from "../api/lead";
 import { BrandNameplate, OpticalDial } from "../components/fx";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
@@ -26,6 +27,7 @@ import { NavGroup, linkTo } from "../components/NavGroup";
 
 // 1.24.0: projects = 모바일 「과제」 탭 (데스크톱에서는 현황 홈으로 넘긴다)
 export type Route = { page: "home" } | { page: "projects" } | { page: "urgent" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
+  /** 4.87.0 팀 운영(팀장 전용 결정 · 지원 · 근거, 5.0 단위 12) */ | { page: "lead" }
   | { page: "more" } | { page: "office" } | { page: "settings" } | { page: "project"; id: string }
   /** 4.29.0 팀 전체 변경 이력. by: 한 사람만 (이메일 · 나는 "me" · AI 가 바꾼 것은 "ai") */ | { page: "history"; by?: string }
   /** 4.83.0 나의 워크스페이스(5.0 단위 05). id: 연 방 */ | { page: "rooms"; id?: string };
@@ -39,7 +41,7 @@ export const hashToRoute = (h: string): Route => {
   if (v.startsWith("rooms")) return { page: "rooms", id: v.startsWith("rooms/") ? decodeURIComponent(v.slice(6).split("?")[0]) || undefined : undefined };
   if (v.split("?")[0] === "history") return { page: "history", by: new URLSearchParams(v.split("?")[1]).get("by") || undefined };
   const page = v.split("?")[0]; // 4.52.0: Slack 알림의 항목 링크는 뒤에 ?item= · ?task= 를 단다
-  if (page === "projects" || page === "urgent" || page === "calendar" || page === "improve" || page === "models" || page === "more" || page === "office" || page === "settings") return { page };
+  if (page === "projects" || page === "urgent" || page === "calendar" || page === "improve" || page === "models" || page === "more" || page === "office" || page === "settings" || page === "lead") return { page };
   return { page: "home" };
 };
 
@@ -163,6 +165,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     { r: { page: "calendar" }, label: "일정 및 달력", icon: IconCalendar, show: can("view_milestones_meetings") },
     { r: { page: "research" }, label: "리서치 · 근거 DB", icon: IconResearch, show: can("view_artifacts") },
     { r: { page: "history" }, label: "변경 이력", icon: IconHistory, show: can("view_team_pulse") },
+    { r: { page: "lead" }, label: "팀 운영", icon: IconTeam, show: canLeadDesk(me, can) },
     { r: { page: "improve" }, label: "지식·기준 관리", icon: OpticalDial, show: isLead, lock: true },
   ];
   const personal: Item[] = [

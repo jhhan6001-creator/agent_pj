@@ -181,6 +181,14 @@ class WorkProfileStore:
         row = self._one("SELECT * FROM member_work_profiles WHERE lower(email)=lower(?)", (em,))
         return self._decode(row) if row else None
 
+    @staticmethod
+    def lead_view(profile: dict[str, Any]) -> dict[str, Any]:
+        """Platform 4.87.0 (5.0 C5): 팀장 · 관리자 화면용. 개인별 제안 수락 성향(가중치 · 그 줄)을 뺀다."""
+        out = {k: v for k, v in profile.items() if k not in ("action_weights", "action_weights_json")}
+        md = str(out.get("profile_md") or "")
+        out["profile_md"] = "".join(ln for ln in md.splitlines(keepends=True) if not ln.startswith("- **제안 선호 가중치**"))
+        return out
+
     def list_profiles(self) -> list[dict[str, Any]]:
         rows = self._rows("SELECT * FROM member_work_profiles ORDER BY role, display_name, email")
         return [self._decode(r) for r in rows]
@@ -339,9 +347,7 @@ class WorkProfileStore:
             f"- **관찰된 강점**: {', '.join(strengths) if strengths else '데이터 누적 중'}",
             f"- **주요 병목 패턴**: {', '.join(bn_patterns) if bn_patterns else '특이 병목 없음'}",
         ]
-        if weights:
-            top_w = ", ".join(f"{k}={v:.2f}" for k, v in sorted(weights.items(), key=lambda x: -x[1])[:5])
-            md_lines.append(f"- **제안 선호 가중치**: {top_w}")
+        # Platform 4.87.0 (5.0 C5): 팀장 PC 의 .md 에 팀원별 제안 수락 성향(가중치)을 적지 않는다. 가중치는 본인 제안 순서에만 쓴다
         if lead_notes:
             md_lines += ["", "## 팀장 업무 지침 메모", lead_notes]
         profile_md = "\n".join(md_lines) + "\n"

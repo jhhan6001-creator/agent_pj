@@ -15,6 +15,7 @@ import { reloadMyJobs } from "./lib/myWork";
 import { emitProactiveUpdate } from "./lib/copilotBus";
 import { api, useEventStream, type BusEvent, type ExecEvent, type Health, type Project } from "./api/client";
 import AppShell, { hashToRoute, routeToHash, type Route } from "./layouts/AppShell";
+import { canLeadDesk } from "./api/lead";
 import StatusHome from "./pages/StatusHome";
 import PageBoundary from "./components/PageBoundary";
 // 1.24.0: 첫 화면(현황 홈)에 필요 없는 화면은 들어갈 때 받는다 → 폰에서 첫 화면이 빨리 뜬다
@@ -28,6 +29,7 @@ const UrgentTasksPage = lazy(() => import("./pages/UrgentTasksPage"));
 const LiveOfficePage = lazy(() => import("./pages/LiveOfficePage"));
 const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const HistoryPage = lazy(() => import("./pages/HistoryPage"));
+const LeadDeskPage = lazy(() => import("./pages/LeadDeskPage")); // 4.87.0 팀 운영(5.0 단위 12)
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
 /** 4.84.0 (ADR 084): 메뉴에 손이 닿으면 받을 파일 */
 const FILES: Partial<Record<Route["page"], { preload: () => Promise<void> }>> = {
@@ -261,6 +263,7 @@ export default function App() {
     if (route.page === "projects" && !isMobile) { go({ page: "home" }, true); return; }
     if ((route.page === "improve" && !isLead) || (route.page === "research" && !can("view_artifacts"))
       || (route.page === "history" && !can("view_team_pulse"))
+      || (route.page === "lead" && !canLeadDesk(me, can))
       || (route.page === "calendar" && !can("view_milestones_meetings"))) go({ page: "home" }, true);
   }, [me, route, isLead, can, go, isMobile]);
   useEffect(() => { if (me) { loadProjects(); setTick((t) => t + 1); } }, [me?.role, me?.preview, me?.permissions, loadProjects]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -301,6 +304,7 @@ export default function App() {
       {route.page === "more" && <MorePage go={go} connected={connected} health={health} />}
       {route.page === "settings" && <MySettingsPage toast={toast} go={go} />}
       {route.page === "history" && <HistoryPage by={route.by} go={go} tick={tick} />}
+      {route.page === "lead" && <LeadDeskPage tick={tick} toast={toast} />}
       {route.page === "office" && <LiveOfficePage execs={execs} projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "improve" && <PipelineImprovePage projects={projects} tick={tick} toast={toast} reloadProjects={loadProjects} />}
       {route.page === "project" && (

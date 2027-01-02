@@ -891,6 +891,15 @@ class PlanStore:
                           (e,))
         return [r for r in rows if r["project_id"] in project_ids]
 
+    def official_stages(self, project_ids: set[str]) -> list[dict[str, Any]]:
+        """Platform 4.87.0 팀장 화면(5.0 단위 12): 합의(잠금)했거나 고친 판본 계획의 단계만. 담당 · 기한 · 상태 · 마지막 변경."""
+        if not project_ids:
+            return []
+        rows = self._rows("SELECT s.stage_id, s.project_id, s.seq, s.title, s.stage_deliverable, s.owner_email, s.owner_discipline, "
+                          "s.status, s.due_date, s.updated_at FROM project_plan_stages s JOIN project_plans p ON p.plan_id = s.plan_id "
+                          "WHERE (p.status = 'locked' OR p.version > 1) ORDER BY s.project_id, s.seq")
+        return [r for r in rows if r["project_id"] in project_ids]
+
     def projects_with_owner(self, email: str) -> set[str]:
         """Engine 3.2.0 내 업무 데스크: 내가 어느 단계든 담당으로 들어간 계획의 과제."""
         e = (email or "").strip().lower()

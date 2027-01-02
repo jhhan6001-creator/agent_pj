@@ -590,6 +590,9 @@ NOT_RECORDED = {
         " ".join(["me_room_start", "me_room_patch", "me_room_delete", "me_room_restore", "me_room_draft", "me_room_read", "me_room_send",
                   "me_room_regenerate", "me_room_edit", "me_room_select", "me_room_fork", "me_room_stop", "me_room_memory_add",
                   "me_room_memory_patch", "me_room_memory_forget", "me_room_memory_forget_all"]),
+    "팀장 1:1 질문 · 상담 메모 (작성한 팀장만 보는 자료, 팀 변경 이력에 남기지 않음 — ADR 089)": "add_lead_note delete_lead_note",
+    "팀장 지원 약속 · 근거 정정 (지원 · 정정 표에 요청자 · 받는 사람 · 답 · 판단 사유 · 시각을 남기고, 약속과 정정 판단은 감사 기록에도 남김 — ADR 089)":
+        "add_lead_support close_lead_support answer_my_support request_my_correction decide_lead_correction",
     "구매 건 · ERP 대응표 · 이카운트 등록 (건 · 표마다 판 번호 · 고친 사람 · 시각, 등록은 작업 기록에 보낸 사람 · 결과를 남기고 감사 기록에도 남김)":
         "erp_map_put erp_item_link purchase_open purchase_edit purchase_table purchase_rows purchase_draft purchase_external "
         "ecount_sync ecount_purchase ecount_job_resolve",

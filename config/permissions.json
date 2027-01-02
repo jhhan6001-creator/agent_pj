@@ -24,7 +24,8 @@
     "create_ideas": true,
     "manage_reference_vault": true,
     "manage_erp_mapping": true,
-    "register_erp_entries": true
+    "register_erp_entries": true,
+    "view_team_operations": true
   },
   "member": {
     "view_all_projects": true,
@@ -51,6 +52,7 @@
     "create_ideas": true,
     "manage_reference_vault": false,
     "manage_erp_mapping": false,
-    "register_erp_entries": false
+    "register_erp_entries": false,
+    "view_team_operations": false
   }
 }
