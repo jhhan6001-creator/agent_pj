@@ -3,7 +3,7 @@
 ## Platform 4.91.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · e5e3cb0(#177) 위 · claude/platform-14-rollout
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 30.3, 통합개발기준 4장 14 행 · 2.9 · 2.13 · C4 · C5). [ADR 095](adr/095-rollout-recovery-and-measurement.md).
-번호는 가번호다(Platform 4.91.0 · ADR 095). 07 · 08 · 13 이 먼저 병합되므로 병합 때 다시 매기고 dist 를 다시 빌드한다.
+번호는 가번호다(Platform 4.91.0 · ADR 095). 08 · 13 이 먼저 병합되므로 병합 때 다시 매기고 dist 를 다시 빌드한다.
 새 모듈 `core/rollout.py`(스위치 · 징후 · 화면 세대) · `core/rollout_routes.py`(관문 · 주소) · `core/rollout_metrics.py` · `core/rollout_audit.py`,
 화면 `components/RolloutNotice.tsx`(안내 띠 · 화면 세대 고르기) · `components/RolloutAdmin.tsx` · `lib/rollout.ts` · `api/rollout.ts`.
 06 · 07 · 08 · 10 · 12 의 쓰기 주소는 정규식으로 미리 묶어 그 파일을 건드리지 않았다. 병합 뒤 주소가 바뀌었으면 `SWITCHES` 의 정규식만 맞춘다.
@@ -19,6 +19,24 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 
 여러 프로세스가 같은 DB 를 볼 때 스위치 캐시(3초). 06 · 07 · 08 · 10 · 12 병합 후의 실제 주소 대조.
 범위 밖: 징후 자동 탐지, 돌려받은 draft 를 각 화면 입력칸에 다시 채우기, 「연결 전」 지표(07 · 08 · 02/03 · 12 · 15 기록과 잇기), 실무 관찰(2.9 ⑤), 운영 배포.
 다음 행동: 배포 뒤 관리 화면에서 「개인방 쓰기」를 시범 명단만으로 바꿔 명단 밖 계정이 읽기만 되는지 보고, 다시 모두 사용으로 돌린다. 「과제 열람 점검」을 한 번 돌려 열리지 않는 과제가 없는지 본다.
+## Platform 4.90.0 · 팀에 제안: 공유 사본 · 아이디어방 · 간단한 중복 대조 · Claude Code · 06(#178, 1b7eaeb) + main(e5e3cb0, #177) 위 · claude/platform-07-share-snapshot
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 07(5.1 · 5.2 · 5.3 · 5.5 · 12.1 · 13.1 · 13.2, 통합개발기준 4장 07 행). [ADR 092](adr/092-share-snapshot-idea-room.md).
+가번호: 병합 순서 #177(10) · #178(06, Platform 4.89.0 · ADR 091) 다음 번호다. 06 이 먼저 병합돼야 하고, 순서가 바뀌거나 겹치면 뒤에 병합하는 쪽이 다시 맞춘다.
+새 모듈 `core/me_share.py`(문장 대조 · 그림 영역 사본 · 보내기 전 검사 · 중복 대조 · 저장소), `core/me_share_routes.py`(주소), `core/api_server.py` 설치 한 줄.
+표: `share_snapshots`(팀 사본, 개인방 번호 없음) · `me_handoffs`(본인 전달 기록) · `me_handoff_previews`, 아이디어방 `idea_notes` 에 `snapshot_id` · `parent_note_id` · `withdrawn_at` 열.
+화면: `components/ShareSheet.tsx`, `lib/share.ts`, `api/rooms.ts`(`meShare`), `MyRoomsPage.tsx`(답 아래 「팀에 제안」 · 사본 번호 · 철회 · 삭제 확인 건수), `IdeaRoomPanel.tsx`(S-n 표시 · 붙임 · 철회), `rooms.css`, `api/client.ts`(IdeaNote 열 3개).
+단위 08 이 이어 쓸 자리는 ADR 092 「08 이 이어 쓸 자리」.
+
+자동: `tests/test_platform_4900_share_snapshot.py`(발화에 없는 문장 거절 · 문장 나누기 · 비밀값 · 사적 링크 · 다른 과제 이름 · 연락처 · 네 줄의 수치 · 성향 ·
+중복 후보는 같이 쓴 낱말 · 그림 영역만 남고 가린 곳 칠함 · API: 표시한 영역 · 고른 문장만 동료 아이디어방에 도달, 고르지 않은 문장 · 기억 · 개인방 번호 없음, 확인 번호 · 한 번 접수 ·
+남의 방 · 남의 사본 404 · 강조 문구 막기와 연락처 허용 · 새 미리보기가 이전 확인을 만료 · 비슷한 의견에 붙이기 · 철회와 방 삭제 뒤 팀 사본 유지 · 정식 과제로는 안 보냄),
+고친 `test_platform_4290_changes.py`(보내기 · 철회는 의견 이력, 미리보기는 본인만). `npm run build`, `lint:design`. 전체 pytest 결과는 PR 본문과 CI 를 따른다.
+
+미검증: 실제 브라우저에서 그림 영역 끌기 · 가릴 곳 칠하기(이 환경에 Chromium 없음), 휴대폰 아래 시트의 끌기, 실제 계정 두 명 사이의 도달, 운영 서버.
+하지 않은 것: 새 아이디어방 개설(권한 있는 사람의 새 아이디어), 원본 그림 선택 전송, 모델로 다섯 칸 초안 쓰기, 정식 과제 검토 요청(08).
+다음 행동: 06 병합 뒤 이 PR 을 다시 맞추고, 배포 뒤 두 계정으로 개인방 답 한 건을 「팀에 제안」 → 동료 계정의 아이디어방에서 표시한 영역 · 고른 문장만 보이는지 본다.
+
 ## Platform 4.89.0 · 개인방 그림 · PDF · 표 입력과 모델 경로 선택 · Claude Code · e5e3cb0(#177) 위 · claude/platform-06-personal-attachments
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 06(4.2 · 4.3 · 4.4 · 11.3 · 11.4 · 11.6, 통합개발기준 2.4 · 4장 06 행). [ADR 091](adr/091-personal-assets-and-model-route.md).
