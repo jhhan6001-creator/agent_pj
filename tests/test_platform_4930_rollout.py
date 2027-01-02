@@ -57,6 +57,12 @@ def test_only_writes_of_that_feature_are_blocked_reads_and_exempt_paths_pass(sto
                          ("POST", "/api/me/rooms/r_1/read"), ("POST", "/api/me/rooms/r_1/turns/t_1/stop"), ("POST", "/api/me/rooms/preview"),
                          ("POST", "/api/projects/P1/command"), ("PUT", "/api/me/ui-prefs")):
         assert store.blocked(method, path, KIM) is None, (method, path)
+    store.set_state("planar", "off", by=LEAD, reason="합성")  # 13 의 평면 검토: 기록 · 재검사 · 결정만 멈추고 보기는 그대로
+    for path in ("/api/projects/P1/planar/reviews", "/api/projects/P1/planar/reviews/v1/recheck",
+                 "/api/projects/P1/planar/reviews/v1/decisions", "/api/projects/P1/planar/decisions/d1/reapply"):
+        assert store.blocked("POST", path, KIM) == "planar", path
+    assert store.blocked("POST", "/api/projects/P1/planar/view", KIM) is None
+    assert store.blocked("GET", "/api/projects/P1/planar/reviews/v1", KIM) is None
 
 
 def test_pilot_opens_only_to_the_list_and_env_override_wins(tmp_path):
@@ -290,7 +296,7 @@ def test_personalization_off_answers_without_memory_and_keeps_it(client):
 def test_signal_via_api_turns_off_paths_and_reads_stay(client):
     c = client
     out = c.post("/api/admin/rollout/signals", headers=H(LEAD), json={"signal": "draft_loss", "note": "합성 장면 D"}).json()
-    assert set(out["turned_off"]) == {"rooms", "proposals"} and out["first"]
+    assert set(out["turned_off"]) == {"rooms", "proposals", "planar"} and out["first"]
     assert c.post("/api/admin/rollout/signals", headers=H(LEAD), json={"signal": "nope"}).status_code == 400
     assert c.post("/api/me/rooms", json={"text": "막힘"}, headers=H(KIM)).status_code == 423
     assert c.get("/api/me/rooms", headers=H(KIM)).status_code == 200

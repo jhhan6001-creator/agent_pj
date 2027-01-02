@@ -1,9 +1,9 @@
 # RD-AX 개발 현황과 인수인계
 
-## Platform 4.93.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · f88919c(#179) 위 · claude/platform-14-rollout
+## Platform 4.93.0 · 운영 전환 · 사용자 복구 · 측정 · Claude Code · 936e3be(#182) 위 · claude/platform-14-rollout
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 30.3, 통합개발기준 4장 14 행 · 2.9 · 2.13 · C4 · C5). [ADR 095](adr/095-rollout-recovery-and-measurement.md).
-번호는 가번호다(Platform 4.93.0 · ADR 095). 13(Platform 4.92.0 · ADR 094)이 먼저 병합되므로 병합 때 다시 매기고 dist 를 다시 빌드한다.
+07 · 08 · 13 이 먼저 병합되어 그 위로 옮겼다(Platform 4.93.0 · Engine 4.30.0 유지 · ADR 095). 13 의 평면 검토 기록 · 재검사 · 결정은 「평면 검토 기록」 스위치로 묶었다(평면 보기는 읽기라 그대로).
 새 모듈 `core/rollout.py`(스위치 · 징후 · 화면 세대) · `core/rollout_routes.py`(관문 · 주소) · `core/rollout_metrics.py` · `core/rollout_audit.py`,
 화면 `components/RolloutNotice.tsx`(안내 띠 · 화면 세대 고르기) · `components/RolloutAdmin.tsx` · `lib/rollout.ts` · `api/rollout.ts`.
 06 · 07 · 08 · 10 · 12 의 쓰기 주소는 정규식으로 미리 묶어 그 파일을 건드리지 않았다. 병합 뒤 주소가 바뀌었으면 `SWITCHES` 의 정규식만 맞춘다.
@@ -20,6 +20,23 @@ RD-AX 5.0 통합설계안 v1.2 작업 단위 14(16.3 · 16.4 · 17.1 · 17.2 · 
 범위 밖: 징후 자동 탐지, 돌려받은 draft 를 각 화면 입력칸에 다시 채우기, 「연결 전」 지표(07 · 08 · 02/03 · 12 · 15 기록과 잇기), 실무 관찰(2.9 ⑤), 운영 배포.
 다음 행동: 배포 뒤 관리 화면에서 「개인방 쓰기」를 시범 명단만으로 바꿔 명단 밖 계정이 읽기만 되는지 보고, 다시 모두 사용으로 돌린다. 「과제 열람 점검」을 한 번 돌려 열리지 않는 과제가 없는지 본다.
 
+## Platform 4.92.0 · Engine 4.30.0 · P17 비교와 평면 검토 한 건 연결 · Claude Code · f88919c(#179) 위 · claude/platform-13-p17-planar
+
+RD-AX 5.0 통합설계안 v1.2 작업 단위 13(14.1 ④–⑥ · 14.2 · 14.3 · 24.1, 통합개발기준 4장 13행 S05 · S09 · S10 · S18). [ADR 094](adr/094-p17-compare-planar-review.md).
+단위 10(#177) 브랜치 위에서 만들고 06 · 07 · 08 병합 뒤 main(f88919c) 으로 옮겼다. 다음은 14(#181)다.
+번호는 main(4.91.0 · Engine 4.29.0 · ADR 093) 다음인 Platform 4.92.0 · Engine 4.30.0 · ADR 094 다.
+새 모듈 `core/planar_review.py`(계산 · 기록 · 재검사 · 결정 · 코파일럿 글) · `core/planar_routes.py`(주소 `/api/projects/{id}/planar/...`), 화면 `components/baseline/PlanarReview.tsx` · `api/planar.ts` · `styles/planar.css`.
+바꾼 공유 파일: `core/baselines.py`(선택 칸 여섯), `core/api_server.py`, `core/copilot_target.py` · `core/copilot_surfaces.py`(선택 종류 `planar`), `core/senior_review.py`(S18), `core/ax_eval/subjects.py`,
+`components/BaselinePanel.tsx`, `pages/ProjectWorkspace.tsx`(`?planar=`), `main.tsx`.
+
+자동: `tests/test_platform_4920_planar_review.py` 9건(14.3 수치와 고정 자료 일치 · 정렬안 +0.40 · 공차/출처/좌표 확인 없으면 명목까지 · 경계 미판정 · 읽은 칸만 재검사(단가 · 다른 축 유지, 파일 교체 확인 필요, 삭제 노출 중지) ·
+지난 결정 승계 0 · 차이 행 → 검토 위치 → 기록 → 동료 수정 → 다시 확인 → 재검사 2회와 거둠 문구 · 같은 요청 번호 한 번 · 결정 기록과 다른 폭 재계산 · 권한 · 비공개 과제 · 팀장 전용 가림 ·
+코파일럿 선택 재조회와 선임 검토 계산 · 평가 세트 S18 통과), 기존 `test_engine_4280_ax_eval` · `test_platform_4880_screen_ax`.
+`npm run build`, `lint:design --strict` 0건, `lint:impeccable -- --strict`. 전체 pytest 결과는 PR 본문과 CI 를 따른다(watchdog 이 필요한 시험은 이 환경에서 모으지 못해 CI 에 맡김).
+
+미검증: 실제 브라우저 화면(이 환경에 Chromium 이 없다), 실제 보드 · 하우징 자료의 좌표 · 폭, 두 사람이 동시에 재검사하는 흐름(한 번만 잇는 조건은 단위 시험만), 운영 서버.
+범위 밖: 정렬안을 기준판에 반영(단위 08 의 제안으로), 설계함 DXF 에서 중심 · 폭 자동 제안, 회전 · 곡선 개구 · Z · 벽 두께(단위 17), Slack · 주간보고 상태 문구(14.1 ⑧).
+다음 행동: 배포 뒤 합성 과제에서 승인판 → 작업안(J2 X +1.20)을 만들어 「평면 검토」 → 기록 → H02 중심을 고친 뒤 행에 「다시 확인」이 뜨는지, 재검사에서 정렬안이 +0.40 인지 본다.
 ## Platform 4.91.0 · 기존 과제의 반영 위치 · 승인 · 결과 회신 · Claude Code · ce11fbb(#180) 위 · claude/platform-08-proposals
 
 RD-AX 5.0 통합설계안 v1.2 작업 단위 08(5.1 · 5.3 · 5.5 · 13.1 · 13.2 · 13.4 · 17장, 통합개발기준 2.2 9단계 · 2.7 · S06). [ADR 093](adr/093-proposals-apply-and-return.md).

@@ -1,0 +1,6 @@
+import{c as k,eY as p,j as s,w as r,bZ as o}from"./index-DA8kcff6.js";/**
+ * @license lucide-react v0.460.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const h=k("Paperclip",[["path",{d:"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48",key:"1u3ebp"}]]),m=({children:a,label:e})=>s.jsx("ul",{className:"task-list","aria-label":e,children:a});function N({id:a,title:e,detail:d,meta:t,cta:n,disabled:c=!1,onRun:l}){const x=p(a),i=s.jsxs(s.Fragment,{children:[s.jsx("span",{className:"task-plate","aria-hidden":!0,children:s.jsx(x,{size:20})}),s.jsxs("span",{className:"task-text",children:[s.jsx("span",{className:"task-title",children:e}),s.jsx("span",{className:"task-detail",children:r(d)})]})]});return s.jsx("li",{children:n?s.jsxs("div",{className:"task-row",children:[i,s.jsxs("button",{type:"button",className:"btn-ghost task-end",disabled:c,onClick:l,children:[n,s.jsx(o,{className:"h-4 w-4"})]})]}):s.jsxs("button",{type:"button",className:"task-row","data-bare":t?void 0:"",disabled:c,onClick:l,children:[i,s.jsxs("span",{className:"task-end task-meta",children:[t&&r(t),s.jsx(o,{className:"h-4 w-4"})]})]})})}export{h as P,m as T,N as a};

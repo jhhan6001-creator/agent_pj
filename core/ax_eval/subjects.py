@@ -224,7 +224,8 @@ class ReviewCoreSubject:
                 "target": {"project": fx["project"]["id"], **sel}, "facts": copy.deepcopy(facts),
                 "evidence_changes": [fx["evidence_changes"][e] for e in [req.get("event")] if e in fx["evidence_changes"]],
                 "changed": list(req.get("changed") or []), "prior_claims": list(req.get("prior_claims") or []),
-                "fixture_patch": req.get("fixture_patch") or {}, "delivery": "core", "read_only": True}
+                "fixture_patch": req.get("fixture_patch") or {}, "delivery": "core", "read_only": True,
+                "decisions": copy.deepcopy(fx.get("decisions") or {}) if obj == "J2" else {}}  # 단위 13: 24.1 결정 기록
 
     def respond(self, scene, cond, stage, fx):  # noqa: D102
         if (cond.get("expect") or {}).get("role") != "B":

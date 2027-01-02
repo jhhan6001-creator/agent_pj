@@ -43,12 +43,17 @@ KINDS: dict[str, dict[str, Any]] = {
         ("rating", "정격", "", "part", False), ("footprint", "풋프린트", "", "part", False),
         ("x_mm", "X 좌표", "mm", "place", True), ("y_mm", "Y 좌표", "mm", "place", True), ("rotation_deg", "회전", "°", "place", True),
         ("side", "부품면", "", "place", False), ("height_mm", "높이", "mm", "size", True),
+        # 4.92.0: 평면 검토(단위 13)가 읽는 외형 폭. 좌표와 같은 보드 좌표계의 값
+        ("size_x_mm", "외형 X 폭", "mm", "size", True), ("size_y_mm", "외형 Y 폭", "mm", "size", True),
         ("unit_price", "단가", "원", "price", True), ("supplier", "공급처", "", "price", False),
         # 4.15.0: 미실장과 핀 연결(「1 GND · 2 LED_EN」). 핀 순서나 연결이 바뀌면 「핀 · 극성」 변경이다
         ("dnp", "미실장", "", "part", False), ("nets", "핀 연결", "", "signal", False))},
     "board": {"label": "기판 · 회로 파일", "file": ("signal", "part", "place", "size"), "fields": ()},
     "mech": {"label": "기구 파일", "file": ("place", "size"), "fields": (
-        ("dimension", "주요 치수", "", "size", False), ("max_height_mm", "부품 높이 한도", "mm", "size", True))},
+        ("dimension", "주요 치수", "", "size", False), ("max_height_mm", "부품 높이 한도", "mm", "size", True),
+        # 4.92.0: 개구 · 기구 특징의 중심과 폭(보드 좌표계). 평면 검토(단위 13)가 부품 좌표와 같은 축에서 견준다
+        ("x_mm", "중심 X 좌표", "mm", "place", True), ("y_mm", "중심 Y 좌표", "mm", "place", True),
+        ("size_x_mm", "X 폭", "mm", "size", True), ("size_y_mm", "Y 폭", "mm", "size", True))},
     "firmware": {"label": "펌웨어", "file": ("code",), "fields": ()},
     "test": {"label": "시험", "file": ("result",), "fields": (("criteria", "합격 기준", "", "result", False),)},
     "doc": {"label": "도면 · 조립 문서", "file": ("content",), "fields": ()},
