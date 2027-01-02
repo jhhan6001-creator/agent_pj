@@ -1,4 +1,4 @@
-"""Platform 4.86.0 · 팀에 제안: 공유 사본 주소 (RD-AX 5.0 작업 단위 07, ADR 086).
+"""Platform 4.87.0 · 팀에 제안: 공유 사본 주소 (RD-AX 5.0 작업 단위 07, ADR 089).
 
 - `POST /api/me/handoffs/preview`        고른 문장 · 표시한 그림 영역 · 받는 아이디어방 → 받는 화면 그대로, 확인 번호, 강조 문구, 비슷한 의견
 - `GET  /api/me/handoffs/previews/{id}/files/{n}`   받을 그림 사본(본인만, 보내기 전)

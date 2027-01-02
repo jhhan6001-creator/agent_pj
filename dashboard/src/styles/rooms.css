@@ -67,7 +67,7 @@
   .rooms-turn[data-role="user"] .rooms-q { max-width: 100%; }
 }
 
-/* Platform 4.86.0 · 팀에 제안: 공유 사본 (5.0 단위 07, ADR 086) */
+/* Platform 4.87.0 · 팀에 제안: 공유 사본 (5.0 단위 07, ADR 089) */
 .share-body { display: grid; gap: 1rem; padding: 1rem 1.25rem; }
 .share-step { display: grid; gap: 0.5rem; }
 .share-step h3 { font-size: 0.9333rem; font-weight: 600; color: rgb(var(--c-fg-strong)); }

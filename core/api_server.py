@@ -2999,7 +2999,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
                       display_name=lambda pid: project_names().get(pid) or display_name(pid))
-    from .me_share_routes import install as install_me_share  # Platform 4.86.0: 팀에 제안 · 공유 사본 · 중복 대조 (5.0 단위 07, ADR 086)
+    from .me_share_routes import install as install_me_share  # Platform 4.87.0: 팀에 제안 · 공유 사본 · 중복 대조 (5.0 단위 07, ADR 089)
     install_me_share(app, engine, ctx_of=ctx_of, identity=identity, ensure_visible=ensure_visible, project_filter=project_filter,
                      project_names=lambda: project_names(), audit=audit, rate_limited=rate_limited)
 
