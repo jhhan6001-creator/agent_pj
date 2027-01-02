@@ -1,5 +1,14 @@
 # RD-AX Engine 변경 이력
 
+## 4.23.0 · 팀 부품 대장 · 회로 사례 비교
+
+전 분야 통합 상세실행계획안의 HW-01(04장 2 · 3 · 6절, 13장 3절). [ADR 077](adr/077-parts-ledger-and-circuit-cases.md). 새 라이브러리 없음.
+
+- 새 모듈 `core/parts_ledger.py`: 열 이름 · 단위 대응(`map_columns`), 대장 읽기와 미리 보기 보고(`read`), 판 차이(`diff`), 사례 스냅숏 · 지문 · 비교(`snapshot`, `fingerprint`, `compare`),
+  탈락 사례 대조(`check_expect`), 대장에 없는 품번(`unregistered`), 저장 `PartLedger`(판 · 사례 · 검토).
+- `part_select.recommend`: 출처 없는 구동 IC 기준 전압은 쓰지 않고 감지 저항 계산을 보류한다. `screen`: 생산 상태 단종 제외, 근거에 개정판 · 표 번호 · 적용 조건 · 등급 · 생산 상태.
+- DB: `part_ledger_versions`, `part_cases`(과제 · 사례 번호 유일), `part_case_reviews`.
+
 ## 4.22.0 · 구매 품의: ERP 대응표 · 부족량 · 품의 초안 · 부분 검수, 이카운트 연결
 
 전 분야 통합 상세실행계획안의 ERP-01(12장 2 ~ 7절, 13장 3절). [ADR 076](adr/076-erp-purchase-ecount.md). 새 라이브러리 없음(httpx 사용).

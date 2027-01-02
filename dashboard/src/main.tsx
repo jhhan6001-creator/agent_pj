@@ -17,6 +17,7 @@ import "./styles/baseline.css"; // Engine 4.14.0 과제 기준(ADR 064)
 import "./styles/lab.css"; // Engine 4.16.0 시험 대조(ADR 068)
 import "./styles/weekly-collect.css"; // Engine 4.18.0 주간보고 취합(ADR 071)
 import "./styles/fw-make.css"; // Engine 4.20.0 펌웨어 만들기(ADR 073)
+import "./styles/parts-ledger.css"; // Platform 4.76.0 부품 대장 · 회로 사례(ADR 077)
 import "./styles/assistant.css"; // Platform 4.71.0 개인 비서 일정(ADR 072)
 import "./styles/ai-observe.css";
 import "./styles/purchase.css"; // Engine 4.22.0 구매 품의(ADR 076)
